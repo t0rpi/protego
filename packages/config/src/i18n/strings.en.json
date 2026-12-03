@@ -242,7 +242,15 @@
     "kindClub": "Leaving a club",
     "detailsPh": "Anything the agent should know…",
     "humanNote": "High-risk answers go to a human dispatcher for confirmation — never automatic.",
-    "seeQuote": "See your quote"
+    "seeQuote": "See your quote",
+    "abandon": "Give up this booking",
+    "abandonConfirm": "Give up this booking?",
+    "abandonHint": "Nothing has been held on your card. You can make another one anytime.",
+    "abandonYes": "Yes, give up",
+    "abandonNo": "No, continue",
+    "abandonedTitle": "Booking cancelled",
+    "abandonedBody": "Nothing was held on your card.",
+    "abandonError": "The booking couldn't be cancelled. Please try again."
   },
   "quote": {
     "title": "Your quote",
@@ -290,7 +298,7 @@
     "cta": "Confirm and pre-authorize payment",
     "processing": "Pre-authorizing…",
     "done": "Payment pre-authorized. Finding the right agent…",
-    "canceled": "The payment was canceled.",
+    "canceled": "The payment wasn't made and nothing was held on your card. You can try again.",
     "loadError": "The payment form could not be loaded. Please try again."
   },
   "review": {

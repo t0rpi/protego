@@ -242,7 +242,15 @@
     "kindClub": "Ieșire din club",
     "detailsPh": "Orice ar trebui să știe agentul…",
     "humanNote": "Răspunsurile cu risc ridicat merg la un dispecer uman pentru confirmare — niciodată automat.",
-    "seeQuote": "Vezi oferta"
+    "seeQuote": "Vezi oferta",
+    "abandon": "Renunță la rezervare",
+    "abandonConfirm": "Renunți la această rezervare?",
+    "abandonHint": "Nu s-a blocat nicio sumă pe card. Poți face oricând alta.",
+    "abandonYes": "Da, renunț",
+    "abandonNo": "Nu, continui",
+    "abandonedTitle": "Rezervarea a fost anulată",
+    "abandonedBody": "Nu s-a blocat nicio sumă pe card.",
+    "abandonError": "Rezervarea nu a putut fi anulată. Încearcă din nou."
   },
   "quote": {
     "title": "Oferta ta",
@@ -290,7 +298,7 @@
     "cta": "Confirmă și preautorizează plata",
     "processing": "Se preautorizează…",
     "done": "Plata preautorizată. Căutăm agentul potrivit…",
-    "canceled": "Plata a fost anulată.",
+    "canceled": "Plata nu a fost făcută și nu s-a blocat nicio sumă pe card. Poți încerca din nou.",
     "loadError": "Formularul de plată nu s-a putut încărca. Încearcă din nou."
   },
   "review": {
