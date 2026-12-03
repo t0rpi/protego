@@ -274,7 +274,9 @@
     "cardMeta": "Preautorizare acum, încasare la final",
     "cta": "Confirmă și preautorizează plata",
     "processing": "Se preautorizează…",
-    "done": "Plata preautorizată. Căutăm agentul potrivit…"
+    "done": "Plata preautorizată. Căutăm agentul potrivit…",
+    "canceled": "Plata a fost anulată.",
+    "loadError": "Formularul de plată nu s-a putut încărca. Încearcă din nou."
   },
   "review": {
     "pill": "Misiune în verificare",

@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "./supabase";
 
@@ -40,6 +41,11 @@ try {
  * capability) fails quietly rather than crashing the screen that calls this.
  */
 export async function registerForPushNotifications(userId: string): Promise<void> {
+  // Expo push tokens are for the installed iOS/Android app. In a browser
+  // there is nothing to register, and asking would only raise the
+  // browser's own notification-permission prompt right after sign-in.
+  if (Platform.OS === "web") return;
+
   try {
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
@@ -75,6 +81,10 @@ export async function registerForPushNotifications(userId: string): Promise<void
  * received while signed in.
  */
 export function setupNotificationNavigation(): () => void {
+  // No push notifications are delivered to the web build (see above),
+  // so there is no tap to listen for.
+  if (Platform.OS === "web") return () => {};
+
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
     const data = response.notification.request.content.data as { offer_id?: string } | undefined;
     if (data?.offer_id) {

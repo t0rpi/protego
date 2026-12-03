@@ -274,7 +274,9 @@
     "cardMeta": "Pre-authorize now, capture at the end",
     "cta": "Confirm and pre-authorize payment",
     "processing": "Pre-authorizing…",
-    "done": "Payment pre-authorized. Finding the right agent…"
+    "done": "Payment pre-authorized. Finding the right agent…",
+    "canceled": "The payment was canceled.",
+    "loadError": "The payment form could not be loaded. Please try again."
   },
   "review": {
     "pill": "Mission under review",

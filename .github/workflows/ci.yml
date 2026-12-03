@@ -35,6 +35,18 @@ jobs:
       - name: Test
         run: pnpm run test
 
+      # The mobile app must also build for the browser (client web is in
+      # scope, and the staging/QA build is the web export). This step is
+      # what catches a native-only module leaking into a shared screen:
+      # it fails the same way the 2026-12-03 health check did, with
+      # "__fbBatchedBridgeConfig is not set". Placeholder env values are
+      # enough: the export only needs the Supabase client to construct.
+      - name: Mobile app builds for web
+        run: pnpm --filter @protego/mobile exec expo export --platform web --output-dir "$RUNNER_TEMP/mobile-web"
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://ci.invalid
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+
   supabase-rls-tests:
     runs-on: ubuntu-latest
     steps:

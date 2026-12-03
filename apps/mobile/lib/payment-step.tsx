@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { useTranslation } from "react-i18next";
-import { StripeProvider, useStripe } from "@stripe/stripe-react-native";
+import { StripeProvider, useStripe } from "./stripe";
 import { supabase } from "./supabase";
 import { authorizeMissionPayment } from "./payments";
 import { bookingStyles as s } from "./booking-styles";
