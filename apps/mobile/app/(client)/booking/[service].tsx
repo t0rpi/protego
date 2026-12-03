@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import type { Database } from "@protego/supabase";
-import { Button, Map, QuoteBox, tokens } from "@protego/ui";
+import {
+  BackButton,
+  Button,
+  Card,
+  Chip,
+  Counter,
+  Map,
+  OptionCard,
+  QuoteBox,
+  RowLine,
+  StatusPill,
+  Stepper,
+  TopBar,
+  tokens,
+  ui,
+} from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
@@ -30,6 +47,46 @@ const MIN_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
   escort: 1,
   hourly: 2,
+};
+
+// The pilot runs in one city (MASTERPROMPT: oraș pilot Oradea); missions
+// and the pricing lookup both use it.
+const PILOT_CITY = "Oradea";
+
+// Escortă is the 1–2 hour service (catalog; booking.durationEscort says
+// so to the client) — longer than that is Protecție cu ora.
+const MAX_DURATION: Record<ServiceKey, number> = {
+  protect_ride: 1,
+  escort: 2,
+  hourly: 24,
+};
+
+// The design's booking flow has 10 steps; step 1 is picking the service
+// on Home, so the wizard starts at 2 (design/claude-design-export,
+// ui_kits/client: s-b2 … s-b9, then the confirmation).
+const STEP_NUMBER: Record<Step, number> = {
+  where: 2,
+  when: 3,
+  who: 4,
+  team: 5,
+  mobility: 6,
+  context: 7,
+  quote: 8,
+  payment: 9,
+  result: 10,
+};
+
+// Where the back button leads. From "where" it leaves the wizard. From
+// "quote" there is deliberately no way back: by then the mission has
+// been priced server-side, and re-pricing an already quoted mission is
+// not a path the state machine has been tested for.
+const PREVIOUS_STEP: Partial<Record<Step, Step>> = {
+  when: "where",
+  who: "when",
+  team: "who",
+  mobility: "team",
+  context: "mobility",
+  payment: "quote",
 };
 
 const QUOTE_LINE_KEYS: Record<string, string> = {
@@ -93,6 +150,7 @@ export default function BookingWizardScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { session } = useAuth();
+  const insets = useSafeAreaInsets();
   const { service } = useLocalSearchParams<{ service: string }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
     ? (service as ServiceKey)
@@ -257,7 +315,7 @@ export default function BookingWizardScreen() {
       if (!cancelled) setServiceId(svc.id);
       const { data, error: insertError } = await supabase
         .from("missions")
-        .insert({ client_id: session.user.id, service_id: svc.id, city: "Oradea" })
+        .insert({ client_id: session.user.id, service_id: svc.id, city: PILOT_CITY })
         .select("id")
         .single();
       if (insertError) {
@@ -451,7 +509,7 @@ export default function BookingWizardScreen() {
         "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate"
       )
       .eq("service_id", serviceId)
-      .eq("city", "Oradea")
+      .eq("city", PILOT_CITY)
       .single()
       .then(({ data }) => {
         if (cancelled || !data) return;
@@ -616,42 +674,84 @@ export default function BookingWizardScreen() {
     setStep("payment");
   }
 
+  const stepTitle =
+    step === "where"
+      ? t(SERVICE_TITLE_KEY[serviceKey])
+      : step === "when"
+        ? t("booking.whenTitle")
+        : step === "who"
+          ? t("booking.whoTitle")
+          : step === "team"
+            ? t("booking.teamTitle")
+            : step === "mobility"
+              ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
+              : step === "context"
+                ? t("booking.contextTitle")
+                : step === "quote"
+                  ? t("quote.title")
+                  : t("pay.title");
+
+  function goBack() {
+    const previous = PREVIOUS_STEP[step];
+    if (previous) {
+      setError(null);
+      setStep(previous);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }
+
   if (step === "result") {
+    const inReview = riskLevel === "high" && !reviewDeclined;
     return (
       <View style={s.container}>
-        <ScrollView contentContainerStyle={s.scroll}>
-          {riskLevel === "high" ? (
-            reviewDeclined ? (
-              <>
-                <Text style={s.title}>{t("review.declinedTitle")}</Text>
-                <Text style={s.intro}>{t("review.declinedBody")}</Text>
-              </>
-            ) : (
-              <>
-                <Text style={s.reviewPill}>{t("review.pill")}</Text>
-                <Text style={s.title}>{t("review.headline")}</Text>
-                <Text style={s.intro}>{t("review.body", { min: 15 })}</Text>
-                <Text style={s.note}>{t("review.nothingCharged")}</Text>
-                <ActivityIndicator color={tokens.color.base.gold} style={{ marginTop: 12 }} />
-              </>
-            )
+        <ScrollView contentContainerStyle={[s.scroll, s.scrollStep, { paddingTop: insets.top + tokens.spacing[5] }]}>
+          {riskLevel === "high" && reviewDeclined ? (
+            <>
+              <Text style={s.title}>{t("review.declinedTitle")}</Text>
+              <Text style={s.intro}>{t("review.declinedBody")}</Text>
+            </>
+          ) : inReview ? (
+            // Design `s-review`: high risk is "în verificare" — calm
+            // gold, a person confirms, never an error treatment.
+            <>
+              <View style={local.disc}>
+                <Ionicons name="time-outline" size={34} color={tokens.color.base.goldHi} />
+              </View>
+              <View style={local.center}>
+                <StatusPill status="review" label={t("review.pill")} />
+              </View>
+              <Text style={[s.title, local.centerText]}>{t("review.headline")}</Text>
+              <Text style={[s.note, local.centerText]}>{t("review.body", { min: 15 })}</Text>
+              <Card>
+                <RowLine label={t("pay.title")} value={t("review.nothingCharged")} last />
+              </Card>
+            </>
           ) : (
             <>
-              <Text style={s.title}>{t("pay.done")}</Text>
+              <View style={local.disc}>
+                <Ionicons name="checkmark" size={34} color={tokens.color.base.goldHi} />
+              </View>
+              <Text style={[s.title, local.centerText]}>{t("pay.done")}</Text>
               {verificationCode ? (
-                <Text style={s.quoteTotal}>{verificationCode}</Text>
+                <Card style={local.codeCard}>
+                  <Text style={local.codeLabel}>{t("agentAssigned.code")}</Text>
+                  <Text style={local.code}>{verificationCode}</Text>
+                </Card>
               ) : null}
               <Text style={s.note}>{t("agentAssigned.codeHint")}</Text>
-              {missionId ? (
-                <Pressable style={s.button} onPress={() => router.push(`/mission/${missionId}`)}>
-                  <Text style={s.buttonText}>{t("agentAssigned.track")}</Text>
-                </Pressable>
-              ) : null}
             </>
           )}
-          <Pressable style={s.ghostButton} onPress={() => router.replace("/")}>
-            <Text style={s.ghostButtonText}>{t("common.close")}</Text>
-          </Pressable>
+          <View style={s.grow} />
+          {riskLevel !== "high" && missionId ? (
+            <Button label={t("agentAssigned.track")} onPress={() => router.push(`/mission/${missionId}`)} />
+          ) : null}
+          <Button
+            variant="ghost"
+            label={inReview ? t("review.backHome") : t("common.close")}
+            onPress={() => router.replace("/")}
+          />
         </ScrollView>
       </View>
     );
@@ -659,15 +759,27 @@ export default function BookingWizardScreen() {
 
   return (
     <View style={s.container}>
-      <ScrollView contentContainerStyle={s.scroll}>
-        <Text style={s.stepLabel}>{t(SERVICE_TITLE_KEY[serviceKey])}</Text>
+      <TopBar
+        title={stepTitle}
+        topInset={insets.top}
+        leading={
+          step === "quote" ? undefined : (
+            <BackButton label={t("common.back")} onPress={goBack}>
+              <Ionicons name="chevron-back" size={18} color={tokens.color.semantic.textSecondary} />
+            </BackButton>
+          )
+        }
+      />
+      <Stepper steps={10} current={STEP_NUMBER[step]} />
+      <ScrollView contentContainerStyle={[s.scroll, s.scrollStep]} keyboardShouldPersistTaps="handled">
 
         {step === "where" && (
           <>
-            <Text style={s.title}>{t("booking.route")}</Text>
+            <Text style={s.label}>{t("booking.route")}</Text>
             <View>
-              <Text style={s.label}>{t("booking.pickupPh")}</Text>
               <PlaceAutocompleteInput
+                dot="gold"
+                placeholder={t("booking.pickupPh")}
                 value={pickupAddress}
                 isConfirmed={Boolean(pickupPlaceId)}
                 onChangeText={(text) => {
@@ -691,8 +803,9 @@ export default function BookingWizardScreen() {
             {isRide ? (
               <>
                 <View>
-                  <Text style={s.label}>{t("booking.destPh")}</Text>
                   <PlaceAutocompleteInput
+                    dot="dim"
+                    placeholder={t("booking.destPh")}
                     value={destinationAddress}
                     isConfirmed={Boolean(destinationPlaceId)}
                     onChangeText={(text) => {
@@ -732,23 +845,24 @@ export default function BookingWizardScreen() {
               </>
             ) : (
               <View>
-                <Text style={s.label}>{t("booking.durationNote")}</Text>
-                <View style={s.row}>
-                  <Pressable
-                    style={s.chip}
-                    onPress={() => setDurationHours((h) => Math.max(MIN_DURATION[serviceKey], h - 1))}
-                  >
-                    <Text style={s.chipText}>-</Text>
-                  </Pressable>
-                  <Text style={s.chipText}>{durationHours}h</Text>
-                  <Pressable style={s.chip} onPress={() => setDurationHours((h) => h + 1)}>
-                    <Text style={s.chipText}>+</Text>
-                  </Pressable>
-                </View>
+                <Text style={s.label}>
+                  {t(serviceKey === "escort" ? "booking.durationEscort" : "booking.durationHourly")}
+                </Text>
+                <Counter
+                  value={durationHours}
+                  min={MIN_DURATION[serviceKey]}
+                  max={MAX_DURATION[serviceKey]}
+                  onChange={setDurationHours}
+                  formatValue={(hours) => `${hours} h`}
+                  decrementLabel={t("common.decrease")}
+                  incrementLabel={t("common.increase")}
+                />
+                <Text style={s.note}>{t("booking.durationNote")}</Text>
               </View>
             )}
             <Text style={s.note}>{t("booking.zoneNote")}</Text>
             {!canContinueWhere ? <Text style={s.note}>{t("booking.confirmAddressesHint")}</Text> : null}
+            <View style={s.grow} />
             <Pressable
               style={[s.button, !canContinueWhere && s.buttonDisabled]}
               onPress={() => setStep("when")}
@@ -761,34 +875,23 @@ export default function BookingWizardScreen() {
 
         {step === "when" && (
           <>
-            <Text style={s.title}>{t("booking.whenTitle")}</Text>
+            <Text style={s.label}>{t("booking.start")}</Text>
             <View style={s.row}>
-              <Pressable
-                style={[s.chip, whenChoice === "now" && s.chipSelected]}
-                onPress={() => setWhenChoice("now")}
-              >
-                <Text style={s.chipText}>{t("booking.now")}</Text>
-              </Pressable>
-              <Pressable
-                style={[s.chip, whenChoice === "in30" && s.chipSelected]}
-                onPress={() => setWhenChoice("in30")}
-              >
-                <Text style={s.chipText}>{t("booking.in30")}</Text>
-              </Pressable>
-              <Pressable
-                style={[s.chip, whenChoice === "schedule" && s.chipSelected]}
+              <Chip label={t("booking.now")} selected={whenChoice === "now"} onPress={() => setWhenChoice("now")} />
+              <Chip label={t("booking.in30")} selected={whenChoice === "in30"} onPress={() => setWhenChoice("in30")} />
+              <Chip
+                label={t("booking.schedule")}
+                selected={whenChoice === "schedule"}
                 onPress={() => setWhenChoice("schedule")}
-              >
-                <Text style={s.chipText}>{t("booking.schedule")}</Text>
-              </Pressable>
+              />
             </View>
             {whenChoice === "schedule" ? (
               <View>
                 <Text style={s.label}>{t("booking.schedulePh")}</Text>
                 <TextInput
                   style={s.input}
-                  placeholder="2026-08-15 18:30"
-                  placeholderTextColor="#6B7178"
+                  placeholder="2026-12-15 18:30"
+                  placeholderTextColor={tokens.color.semantic.textTertiary}
                   value={scheduleInput}
                   onChangeText={setScheduleInput}
                 />
@@ -797,6 +900,7 @@ export default function BookingWizardScreen() {
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
+            <View style={s.grow} />
             <Pressable
               style={s.button}
               onPress={() => {
@@ -816,25 +920,23 @@ export default function BookingWizardScreen() {
 
         {step === "who" && (
           <>
-            <Text style={s.title}>{t("booking.whoTitle")}</Text>
-            <Pressable
-              style={[s.card, !selectedPersonId && s.cardSelected]}
-              onPress={() => setSelectedPersonId(null)}
-            >
-              <Text style={s.cardTitle}>
-                {ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
-              </Text>
-            </Pressable>
-            {protectedPersons.map((person) => (
-              <Pressable
-                key={person.id}
-                style={[s.card, selectedPersonId === person.id && s.cardSelected]}
-                onPress={() => setSelectedPersonId(person.id)}
-              >
-                <Text style={s.cardTitle}>{person.full_name}</Text>
-                <Text style={s.cardDesc}>{t("booking.savedPerson")}</Text>
-              </Pressable>
-            ))}
+            <View style={s.stack}>
+              <OptionCard
+                title={ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
+                selected={!selectedPersonId}
+                onPress={() => setSelectedPersonId(null)}
+              />
+              {protectedPersons.map((person) => (
+                <OptionCard
+                  key={person.id}
+                  title={person.full_name}
+                  description={t("booking.savedPerson")}
+                  selected={selectedPersonId === person.id}
+                  onPress={() => setSelectedPersonId(person.id)}
+                />
+              ))}
+            </View>
+            <View style={s.grow} />
             <Pressable style={s.button} onPress={() => setStep("team")}>
               <Text style={s.buttonText}>{t("common.continue")}</Text>
             </Pressable>
@@ -843,17 +945,15 @@ export default function BookingWizardScreen() {
 
         {step === "team" && (
           <>
-            <Text style={s.title}>{t("booking.teamTitle")}</Text>
             <Text style={s.label}>{t("booking.agentCount")}</Text>
-            <View style={s.row}>
-              <Pressable style={s.chip} onPress={() => setAgentCount((n) => Math.max(1, n - 1))}>
-                <Text style={s.chipText}>-</Text>
-              </Pressable>
-              <Text style={s.chipText}>{agentCount}</Text>
-              <Pressable style={s.chip} onPress={() => setAgentCount((n) => n + 1)}>
-                <Text style={s.chipText}>+</Text>
-              </Pressable>
-            </View>
+            <Counter
+              value={agentCount}
+              min={1}
+              onChange={setAgentCount}
+              decrementLabel={t("common.decrease")}
+              incrementLabel={t("common.increase")}
+            />
+            <Text style={[s.note, local.centerText]}>{t("booking.recommended")}</Text>
             {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
                 decision — the entire agent-preference selector is
                 removed from the pilot UI (this supersedes the prior
@@ -865,21 +965,21 @@ export default function BookingWizardScreen() {
             <Text style={s.label}>{t("booking.dress")}</Text>
             <View style={s.row}>
               {(["formal", "casual", "discreet"] as const).map((dress) => (
-                <Pressable
+                <Chip
                   key={dress}
-                  style={[s.chip, dressCode === dress && s.chipSelected]}
-                  onPress={() => setDressCode(dress)}
-                >
-                  <Text style={s.chipText}>
-                    {dress === "formal"
+                  label={
+                    dress === "formal"
                       ? t("booking.dressFormal")
                       : dress === "casual"
                         ? t("booking.dressCasual")
-                        : t("booking.dressCivil")}
-                  </Text>
-                </Pressable>
+                        : t("booking.dressCivil")
+                  }
+                  selected={dressCode === dress}
+                  onPress={() => setDressCode(dress)}
+                />
               ))}
             </View>
+            <View style={s.grow} />
             <Pressable style={s.button} onPress={() => setStep("mobility")}>
               <Text style={s.buttonText}>{t("common.continue")}</Text>
             </Pressable>
@@ -888,8 +988,6 @@ export default function BookingWizardScreen() {
 
         {step === "mobility" && serviceKey === "protect_ride" && (
           <>
-            <Text style={s.title}>{t("booking.lastMileTitle")}</Text>
-
             <View style={s.card}>
               <Text style={s.cardTitle}>{t("booking.doorToDoorTitle")}</Text>
               <Text style={s.cardDesc}>{t("booking.doorToDoorDesc")}</Text>
@@ -900,7 +998,12 @@ export default function BookingWizardScreen() {
               onPress={() => setWaitAtDestination((v) => !v)}
             >
               <Text style={s.cardTitle}>
-                {waitAtDestination ? "☑" : "☐"} {t("booking.waitTitle")}
+                <Ionicons
+                  name={waitAtDestination ? "checkbox" : "square-outline"}
+                  size={16}
+                  color={tokens.color.base.goldHi}
+                />{" "}
+                {t("booking.waitTitle")}
               </Text>
               <Text style={s.cardDesc}>{t("booking.waitDesc")}</Text>
               {waitPerMinuteRate !== null ? (
@@ -910,15 +1013,16 @@ export default function BookingWizardScreen() {
               ) : null}
             </Pressable>
             {waitAtDestination ? (
-              <View style={s.row}>
-                <Pressable style={s.chip} onPress={() => setWaitMinutes((m) => Math.max(0, m - 5))}>
-                  <Text style={s.chipText}>-</Text>
-                </Pressable>
-                <Text style={s.chipText}>{waitMinutes} min</Text>
-                <Pressable style={s.chip} onPress={() => setWaitMinutes((m) => m + 5)}>
-                  <Text style={s.chipText}>+</Text>
-                </Pressable>
-              </View>
+              <Counter
+                value={waitMinutes}
+                min={0}
+                max={600}
+                step={5}
+                onChange={setWaitMinutes}
+                formatValue={(minutes) => `${minutes} min`}
+                decrementLabel={t("common.decrease")}
+                incrementLabel={t("common.increase")}
+              />
             ) : null}
 
             <Pressable
@@ -926,7 +1030,12 @@ export default function BookingWizardScreen() {
               onPress={() => setAccompanyInsideRequested((v) => !v)}
             >
               <Text style={s.cardTitle}>
-                {accompanyInsideRequested ? "☑" : "☐"} {t("booking.accompanyTitle")}
+                <Ionicons
+                  name={accompanyInsideRequested ? "checkbox" : "square-outline"}
+                  size={16}
+                  color={tokens.color.base.goldHi}
+                />{" "}
+                {t("booking.accompanyTitle")}
               </Text>
               <Text style={s.cardDesc}>{t("booking.accompanyDesc")}</Text>
               {accompanyFee !== null ? (
@@ -941,18 +1050,16 @@ export default function BookingWizardScreen() {
             </Pressable>
             {accompanyInsideRequested ? (
               <>
-                <View style={s.row}>
-                  <Pressable
-                    style={s.chip}
-                    onPress={() => setAccompanyMinutes((m) => Math.max(5, m - 5))}
-                  >
-                    <Text style={s.chipText}>-</Text>
-                  </Pressable>
-                  <Text style={s.chipText}>{accompanyMinutes} min</Text>
-                  <Pressable style={s.chip} onPress={() => setAccompanyMinutes((m) => m + 5)}>
-                    <Text style={s.chipText}>+</Text>
-                  </Pressable>
-                </View>
+                <Counter
+                  value={accompanyMinutes}
+                  min={5}
+                  max={600}
+                  step={5}
+                  onChange={setAccompanyMinutes}
+                  formatValue={(minutes) => `${minutes} min`}
+                  decrementLabel={t("common.decrease")}
+                  incrementLabel={t("common.increase")}
+                />
                 {accompanyMinutes >= accompanyHourlyThresholdMinutes ? (
                   <Text style={s.note}>
                     {t("booking.accompanyHourlySuggestion", { min: accompanyHourlyThresholdMinutes })}
@@ -961,6 +1068,7 @@ export default function BookingWizardScreen() {
               </>
             ) : null}
 
+            <View style={s.grow} />
             <Pressable style={s.button} onPress={() => setStep("context")}>
               <Text style={s.buttonText}>{t("common.continue")}</Text>
             </Pressable>
@@ -969,14 +1077,12 @@ export default function BookingWizardScreen() {
 
         {step === "mobility" && serviceKey !== "protect_ride" && (
           <>
-            <Text style={s.title}>{t("booking.mobilityTitle")}</Text>
-            <Pressable
-              style={[s.card, mobility === "protego_vehicle" && s.cardSelected]}
+            <OptionCard
+              title={t("booking.vehProtego")}
+              description={t("booking.vehProtegoDesc")}
+              selected={mobility === "protego_vehicle"}
               onPress={() => setMobility("protego_vehicle")}
-            >
-              <Text style={s.cardTitle}>{t("booking.vehProtego")}</Text>
-              <Text style={s.cardDesc}>{t("booking.vehProtegoDesc")}</Text>
-            </Pressable>
+            />
 
             {mobility === "protego_vehicle" && (
               <View>
@@ -984,7 +1090,7 @@ export default function BookingWizardScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="0"
-                  placeholderTextColor="#6B7178"
+                  placeholderTextColor={tokens.color.semantic.textTertiary}
                   keyboardType="numeric"
                   value={vehicleEstimatedKm}
                   onChangeText={setVehicleEstimatedKm}
@@ -1000,30 +1106,46 @@ export default function BookingWizardScreen() {
               </View>
             )}
 
-            <Pressable
-              style={[s.card, mobility === "client_vehicle" && s.cardSelected]}
+            <OptionCard
+              title={t("booking.vehClient")}
+              description={t("booking.vehClientDesc")}
+              selected={mobility === "client_vehicle"}
               onPress={() => setMobility("client_vehicle")}
-            >
-              <Text style={s.cardTitle}>{t("booking.vehClient")}</Text>
-              <Text style={s.cardDesc}>{t("booking.vehClientDesc")}</Text>
-            </Pressable>
-            <Pressable style={[s.card, mobility === "on_foot" && s.cardSelected]} onPress={() => setMobility("on_foot")}>
-              <Text style={s.cardTitle}>{t("booking.onFoot")}</Text>
-              <Text style={s.cardDesc}>{t("booking.onFootDesc")}</Text>
-            </Pressable>
+            />
+            <OptionCard
+              title={t("booking.onFoot")}
+              description={t("booking.onFootDesc")}
+              selected={mobility === "on_foot"}
+              onPress={() => setMobility("on_foot")}
+            />
 
             {mobility === "client_vehicle" && (
               <View style={s.card}>
                 <Text style={s.cardTitle}>{t("booking.clientVehTitle")}</Text>
                 <Text style={s.cardDesc}>{t("booking.clientVehRules")}</Text>
                 <Pressable style={s.row} onPress={() => setVehicleConsent((v) => !v)}>
-                  <Text style={s.chipText}>{vehicleConsent ? "☑" : "☐"} Consimțământ</Text>
+                  <Ionicons
+                    name={vehicleConsent ? "checkbox" : "square-outline"}
+                    size={18}
+                    color={tokens.color.base.goldHi}
+                  />
+                  <Text style={s.chipText}>{t("booking.vehConsent")}</Text>
                 </Pressable>
                 <Pressable style={s.row} onPress={() => setVehicleInsurance((v) => !v)}>
-                  <Text style={s.chipText}>{vehicleInsurance ? "☑" : "☐"} Asigurare validă</Text>
+                  <Ionicons
+                    name={vehicleInsurance ? "checkbox" : "square-outline"}
+                    size={18}
+                    color={tokens.color.base.goldHi}
+                  />
+                  <Text style={s.chipText}>{t("booking.vehInsurance")}</Text>
                 </Pressable>
                 <Pressable style={s.row} onPress={() => setVehicleSignature((v) => !v)}>
-                  <Text style={s.chipText}>{vehicleSignature ? "☑" : "☐"} Semnătură electronică</Text>
+                  <Ionicons
+                    name={vehicleSignature ? "checkbox" : "square-outline"}
+                    size={18}
+                    color={tokens.color.base.goldHi}
+                  />
+                  <Text style={s.chipText}>{t("booking.vehSignature")}</Text>
                 </Pressable>
               </View>
             )}
@@ -1033,6 +1155,7 @@ export default function BookingWizardScreen() {
             ) : mobility === "client_vehicle" && !canContinueMobility ? (
               <Text style={s.note}>{t("booking.confirmVehicleHint")}</Text>
             ) : null}
+            <View style={s.grow} />
             <Pressable
               style={[s.button, !canContinueMobility && s.buttonDisabled]}
               onPress={() => setStep("context")}
@@ -1045,44 +1168,35 @@ export default function BookingWizardScreen() {
 
         {step === "context" && (
           <>
-            <Text style={s.title}>{t("booking.contextTitle")}</Text>
-            <Text style={s.intro}>{t("booking.contextIntro")}</Text>
+            <Text style={s.note}>{t("booking.contextIntro")}</Text>
             <Text style={s.label}>{t("booking.threatQ")}</Text>
             <View style={s.row}>
-              <Pressable
-                style={[s.chip, !hasKnownThreat && s.chipSelected]}
-                onPress={() => setHasKnownThreat(false)}
-              >
-                <Text style={s.chipText}>{t("booking.no")}</Text>
-              </Pressable>
-              <Pressable style={[s.chip, hasKnownThreat && s.chipSelected]} onPress={() => setHasKnownThreat(true)}>
-                <Text style={s.chipText}>{t("booking.yes")}</Text>
-              </Pressable>
+              <Chip label={t("booking.no")} selected={!hasKnownThreat} onPress={() => setHasKnownThreat(false)} />
+              <Chip label={t("booking.yes")} selected={hasKnownThreat} onPress={() => setHasKnownThreat(true)} />
             </View>
             <Text style={s.label}>{t("booking.kindQ")}</Text>
             <View style={s.row}>
               {(["usual", "stranger", "atm", "club"] as const).map((kind) => (
-                <Pressable
+                <Chip
                   key={kind}
-                  style={[s.chip, contextKind === kind && s.chipSelected]}
-                  onPress={() => setContextKind(kind)}
-                >
-                  <Text style={s.chipText}>
-                    {kind === "usual"
+                  label={
+                    kind === "usual"
                       ? t("booking.kindUsual")
                       : kind === "stranger"
                         ? t("booking.kindStranger")
                         : kind === "atm"
                           ? t("booking.kindAtm")
-                          : t("booking.kindClub")}
-                  </Text>
-                </Pressable>
+                          : t("booking.kindClub")
+                  }
+                  selected={contextKind === kind}
+                  onPress={() => setContextKind(kind)}
+                />
               ))}
             </View>
             <TextInput
               style={s.input}
               placeholder={t("booking.detailsPh")}
-              placeholderTextColor="#6B7178"
+              placeholderTextColor={tokens.color.semantic.textTertiary}
               value={contextDetails}
               onChangeText={setContextDetails}
             />
@@ -1090,6 +1204,7 @@ export default function BookingWizardScreen() {
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
+            <View style={s.grow} />
             <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={goToQuote} disabled={busy}>
               {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("booking.seeQuote")}</Text>}
             </Pressable>
@@ -1099,7 +1214,7 @@ export default function BookingWizardScreen() {
         {step === "quote" && (
           <>
             <QuoteBox
-              eyebrow={t("quote.title")}
+              eyebrow={`${t(SERVICE_TITLE_KEY[serviceKey])} · ${PILOT_CITY}`}
               total={quoteTotal ?? 0}
               currency="RON"
               note={t("quote.estimateNote")}
@@ -1107,8 +1222,11 @@ export default function BookingWizardScreen() {
               formatLineLabel={(label) => formatQuoteLineLabel(label, t, distanceKm, agentCount, durationHours)}
             />
 
+            <Text style={s.note}>{t("quote.extendPolicy")}</Text>
+
             {error ? <Text style={s.error}>{error}</Text> : null}
 
+            <View style={s.grow} />
             <Button
               label={riskLevel === "high" ? t("common.continue") : t("quote.toPay")}
               loading={busy}
@@ -1120,6 +1238,7 @@ export default function BookingWizardScreen() {
         {step === "payment" && missionId && (
           <PaymentStep
             missionId={missionId}
+            amount={quoteTotal}
             onSuccess={(code) => {
               setVerificationCode(code);
               setStep("result");
@@ -1130,3 +1249,45 @@ export default function BookingWizardScreen() {
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  // Design `.big-ok`: the gold-tinted disc above a result headline.
+  disc: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    alignSelf: "center",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: tokens.spacing[6],
+    backgroundColor: tokens.color.semantic.accentSoft,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.base.lineGold,
+  },
+  // StatusPill hugs the left by design (alignSelf); a row centres it.
+  center: {
+    flexDirection: "row",
+    justifyContent: "center",
+  },
+  centerText: {
+    textAlign: "center",
+  },
+  codeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  codeLabel: {
+    ...ui(400),
+    flexShrink: 1,
+    fontSize: 14.5,
+    color: tokens.color.semantic.textSecondary,
+  },
+  // The mission verification code: gold, widely spaced digits (`--ls-code`).
+  code: {
+    ...ui(800),
+    fontSize: tokens.typography.size.h3,
+    letterSpacing: 3,
+    color: tokens.color.base.goldHi,
+  },
+});

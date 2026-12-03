@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@protego/domain";
+import { Card, RowLine } from "@protego/ui";
 import { StripeProvider, useStripe } from "./stripe";
 import { supabase } from "./supabase";
 import { authorizeMissionPayment } from "./payments";
@@ -19,13 +21,14 @@ import { hasStripePublishableKey, PaymentErrorBoundary, StripeKeyMissing } from 
  * to this exact point, with only the real card-entry step needing an
  * EAS dev-client build.
  */
-export function PaymentStep({
-  missionId,
-  onSuccess,
-}: {
+interface PaymentStepProps {
   missionId: string;
+  /** The quoted total, shown as "Se blochează acum"; the server decides the real amount. */
+  amount?: number | null;
   onSuccess: (verificationCode: string | null) => void;
-}) {
+}
+
+export function PaymentStep({ missionId, amount, onSuccess }: PaymentStepProps) {
   if (!hasStripePublishableKey()) {
     return <StripeKeyMissing />;
   }
@@ -33,19 +36,13 @@ export function PaymentStep({
   return (
     <PaymentErrorBoundary>
       <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ""}>
-        <PaymentStepInner missionId={missionId} onSuccess={onSuccess} />
+        <PaymentStepInner missionId={missionId} amount={amount} onSuccess={onSuccess} />
       </StripeProvider>
     </PaymentErrorBoundary>
   );
 }
 
-function PaymentStepInner({
-  missionId,
-  onSuccess,
-}: {
-  missionId: string;
-  onSuccess: (verificationCode: string | null) => void;
-}) {
+function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
   const { t } = useTranslation();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [busy, setBusy] = useState(false);
@@ -108,12 +105,21 @@ function PaymentStepInner({
 
   return (
     <>
-      <Text style={s.title}>{t("pay.title")}</Text>
+      {/* Design `s-b9`: what happens to the money, stated plainly, before
+          the one gold button. The card itself is entered in Stripe's own
+          sheet. */}
+      <Card>
+        {typeof amount === "number" ? (
+          <RowLine label={t("pay.holdNow")} value={`${formatMoney(amount)} lei`} />
+        ) : null}
+        <RowLine label={t("pay.captureAt")} value={t("pay.atEnd")} last />
+      </Card>
       <Text style={s.note}>{t("pay.cardMeta")}</Text>
       <Text style={s.note}>{t("pay.stripe")}</Text>
 
       {error ? <Text style={s.error}>{error}</Text> : null}
 
+      <View style={s.grow} />
       <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={confirmPayment} disabled={busy}>
         {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("pay.cta")}</Text>}
       </Pressable>

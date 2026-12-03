@@ -1,148 +1,217 @@
 import { StyleSheet } from "react-native";
-import { tokens } from "@protego/ui";
+import { tokens, tracking, ui, webOnly } from "@protego/ui";
 
-/** Shared styling for the booking wizard — same "tokens directly, no
- * component library yet" scope as auth-styles.ts (see that file's
- * comment). */
+/**
+ * The style sheet the booking wizard, the mission screens, the payment
+ * step and all the agent screens still share. Each entry now follows the
+ * matching class in the design's component CSS
+ * (design/claude-design-export/tokens/components.css) — the `.pg-*` name
+ * is given next to it — so these screens get the design's type and
+ * controls at once, before each one is rebuilt on @protego/ui components.
+ *
+ * Text entries pick their weight through the font family (`ui(700)`) and
+ * never set `fontWeight` as well; see @protego/ui's typography.ts.
+ */
 export const bookingStyles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: tokens.color.base.ink,
+    backgroundColor: tokens.color.semantic.surfaceApp,
   },
   scroll: {
-    padding: tokens.spacing[6],
-    gap: tokens.spacing[4],
+    paddingHorizontal: tokens.spacing.gutter,
+    paddingTop: tokens.spacing[5],
     paddingBottom: tokens.spacing[10],
+    gap: 14,
   },
+  // A wizard step: the content fills the screen so the spacer below can
+  // push the step's button to the bottom, as in the design (`.grow` +
+  // `.cta`); on a long step the button simply follows the content.
+  scrollStep: {
+    flexGrow: 1,
+    paddingTop: tokens.spacing[1],
+    paddingBottom: tokens.spacing[4],
+  },
+  grow: {
+    flexGrow: 1,
+    minHeight: tokens.spacing[2],
+  },
+  stack: {
+    gap: 10,
+  },
+  // .pg-eyebrow
   stepLabel: {
+    ...ui(800),
     color: tokens.color.base.gold,
-    fontSize: tokens.typography.size.caption,
-    letterSpacing: 1,
+    fontSize: tokens.typography.size.micro,
+    letterSpacing: tracking(0.18, tokens.typography.size.micro),
     textTransform: "uppercase",
   },
   title: {
-    color: tokens.color.base.paper,
+    ...ui(800),
+    color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.h2,
-    fontWeight: "700",
+    lineHeight: tokens.typography.size.h2 * tokens.typography.lineHeight.tight,
   },
   intro: {
-    color: tokens.color.base.steel,
+    ...ui(400),
+    color: tokens.color.semantic.textSecondary,
     fontSize: tokens.typography.size.body,
     lineHeight: tokens.typography.size.body * tokens.typography.lineHeight.body,
   },
+  // .pg-seg — the small caps label above a control or a group
   label: {
-    color: tokens.color.base.steel,
+    ...ui(700),
+    color: tokens.color.semantic.textTertiary,
     fontSize: tokens.typography.size.caption,
-    marginBottom: tokens.spacing[1],
+    letterSpacing: tracking(0.14, tokens.typography.size.caption),
+    textTransform: "uppercase",
+    marginBottom: tokens.spacing[2],
   },
+  // .pg-field
   input: {
+    ...ui(500),
     borderWidth: tokens.border.width,
-    borderColor: tokens.color.base.line,
+    borderColor: tokens.color.semantic.border,
     borderRadius: tokens.radius.md,
-    color: tokens.color.base.paper,
-    backgroundColor: tokens.color.base.graphite,
+    color: tokens.color.semantic.textPrimary,
+    backgroundColor: tokens.color.semantic.surfaceCard,
     paddingHorizontal: tokens.spacing[4],
-    paddingVertical: tokens.spacing[3],
+    paddingVertical: 14,
     fontSize: tokens.typography.size.body,
-    minHeight: tokens.spacing.tapMin,
+    minHeight: 50,
+    // The browser's own focus rectangle; these fields mark focus themselves.
+    ...webOnly({ outlineStyle: "none" }),
   },
+  // .pg-card
   card: {
     borderWidth: tokens.border.width,
-    borderColor: tokens.color.base.line,
+    borderColor: tokens.color.semantic.border,
     borderRadius: tokens.radius.lg,
-    backgroundColor: tokens.color.base.graphite,
+    backgroundColor: tokens.color.semantic.surfaceCard,
     padding: tokens.spacing[4],
     gap: tokens.spacing[2],
   },
   cardSelected: {
     borderColor: tokens.color.base.gold,
-    backgroundColor: tokens.color.base.goldDim,
+    backgroundColor: tokens.color.semantic.accentSoft,
   },
   cardTitle: {
-    color: tokens.color.base.paper,
-    fontSize: tokens.typography.size.title,
-    fontWeight: "600",
+    ...ui(700),
+    color: tokens.color.semantic.textPrimary,
+    fontSize: tokens.typography.size.body,
   },
   cardDesc: {
-    color: tokens.color.base.steel,
-    fontSize: tokens.typography.size.small,
+    ...ui(400),
+    color: tokens.color.semantic.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 12.5 * tokens.typography.lineHeight.body,
   },
   row: {
     flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "center",
     gap: tokens.spacing[2],
   },
+  // .pg-chip
   chip: {
     borderWidth: tokens.border.width,
-    borderColor: tokens.color.base.line,
+    borderColor: tokens.color.semantic.border,
     borderRadius: tokens.radius.pill,
-    paddingHorizontal: tokens.spacing[4],
-    paddingVertical: tokens.spacing[2],
+    backgroundColor: tokens.color.semantic.surfaceCard,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   chipSelected: {
     borderColor: tokens.color.base.gold,
-    backgroundColor: tokens.color.base.goldDim,
+    backgroundColor: tokens.color.semantic.accentSoft,
   },
   chipText: {
-    color: tokens.color.base.paper,
+    ...ui(600),
+    color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.small,
   },
+  // .pg-btn
   button: {
     backgroundColor: tokens.color.base.gold,
+    ...webOnly({ backgroundImage: tokens.gradient.gold.css }),
     borderRadius: tokens.radius.md,
-    paddingVertical: tokens.spacing[3],
+    paddingHorizontal: tokens.spacing[5],
     alignItems: "center",
     justifyContent: "center",
-    minHeight: tokens.spacing.tapMin,
+    minHeight: 54,
   },
   buttonDisabled: {
-    opacity: 0.5,
+    opacity: 0.35,
   },
   buttonText: {
+    ...ui(800),
     color: tokens.color.semantic.textOnGold,
-    fontSize: tokens.typography.size.title,
-    fontWeight: "600",
+    fontSize: 16,
+    letterSpacing: 0.3,
   },
+  // .pg-btn--ghost
   ghostButton: {
-    paddingVertical: tokens.spacing[3],
+    backgroundColor: tokens.color.semantic.surfaceCard,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    borderRadius: tokens.radius.md,
+    paddingHorizontal: tokens.spacing[5],
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 54,
   },
   ghostButtonText: {
-    color: tokens.color.base.steel,
-    fontSize: tokens.typography.size.body,
+    ...ui(600),
+    color: tokens.color.semantic.textPrimary,
+    fontSize: 16,
+    letterSpacing: 0.3,
   },
+  // .pg-rowline
   quoteLine: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingVertical: tokens.spacing[2],
+    alignItems: "center",
+    gap: tokens.spacing[3],
+    paddingVertical: 11,
     borderBottomWidth: tokens.border.width,
-    borderBottomColor: tokens.color.base.line,
+    borderBottomColor: tokens.color.semantic.border,
   },
   quoteLineLabel: {
-    color: tokens.color.base.steel,
-    fontSize: tokens.typography.size.body,
+    ...ui(400),
+    flexShrink: 1,
+    color: tokens.color.semantic.textSecondary,
+    fontSize: 14.5,
   },
   quoteLineAmount: {
-    color: tokens.color.base.paper,
-    fontSize: tokens.typography.size.body,
+    ...ui(500),
+    color: tokens.color.semantic.textPrimary,
+    fontSize: 14.5,
   },
+  // The big number: a total, or the mission verification code.
   quoteTotal: {
+    ...ui(800),
     color: tokens.color.base.goldHi,
     fontSize: tokens.typography.size.num,
-    fontWeight: "800",
+    letterSpacing: -0.5,
   },
+  // .pg-note
   note: {
-    color: tokens.color.base.steelDim,
-    fontSize: tokens.typography.size.small,
-    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.note,
+    ...ui(400),
+    color: tokens.color.semantic.textTertiary,
+    fontSize: 12.5,
+    lineHeight: 12.5 * tokens.typography.lineHeight.note,
   },
+  // .pg-fielderr
   error: {
+    ...ui(500),
     color: tokens.color.base.danger,
-    fontSize: tokens.typography.size.small,
+    fontSize: tokens.typography.size.caption,
+    lineHeight: tokens.typography.size.caption * tokens.typography.lineHeight.note,
   },
+  // "În verificare": calm gold, never the error colour.
   reviewPill: {
+    ...ui(700),
     color: tokens.color.status.review,
-    fontSize: tokens.typography.size.title,
-    fontWeight: "700",
+    fontSize: 12.5,
   },
 });
