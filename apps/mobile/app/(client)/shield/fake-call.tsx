@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, Pressable, Vibration, Alert } from "react-native";
+import { StyleSheet, Text, View, Pressable, Vibration } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
+import { showNotice } from "../../../lib/notice";
 
 type Caller = "whoMom" | "whoBoss" | "whoHome";
 type Timing = "now" | "in1" | "in5";
@@ -31,7 +32,7 @@ export default function FakeCallScreen() {
   async function schedule() {
     const { error } = await supabase.rpc("log_fake_call");
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     setScheduled(true);

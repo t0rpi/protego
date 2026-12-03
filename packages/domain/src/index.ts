@@ -55,3 +55,5 @@ export {
 
 export { decodePolyline, computeMapBounds, projectToUnit } from "./tracking/map";
 export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tracking/map";
+
+export { formatMoney } from "./format/money";

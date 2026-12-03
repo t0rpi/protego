@@ -143,7 +143,7 @@ export default function OfferScreen() {
         <ScrollView contentContainerStyle={s.scroll}>
           <Text style={s.title}>{t("agentApp.offerTitle")}</Text>
           <Text style={s.note}>{t("agentApp.accepted")}</Text>
-          <Pressable style={s.button} onPress={() => router.replace(`/mission/${brief.mission_id}`)}>
+          <Pressable style={s.button} onPress={() => router.replace(`/agent/mission/${brief.mission_id}`)}>
             <Text style={s.buttonText}>{t("agentApp.goToClient")}</Text>
           </Pressable>
         </ScrollView>

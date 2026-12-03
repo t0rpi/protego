@@ -7,6 +7,7 @@ import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
+import { CONTEXT_KIND_KEY } from "../../../../lib/enum-labels";
 
 interface Brief {
   mission_status: string;
@@ -308,7 +309,10 @@ export default function MissionScreen() {
     return (
       <View style={s.container}>
         <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={s.title}>{t("agentApp.doneTitle", { name: brief.client_full_name ?? "" })}</Text>
+          {/* Was agentApp.doneTitle filled with the CLIENT's name — a
+              greeting to the agent addressed to the wrong person, and
+              "Bună treabă, ." when the client had no name on file. */}
+          <Text style={s.title}>{t("agentApp.doneTitleNoName")}</Text>
           <Text style={s.note}>{t("agentApp.doneNote")}</Text>
           <Text style={s.label}>
             {t("agentApp.incidents")}: {incidentCount > 0 ? incidentCount : t("agentApp.none")}
@@ -362,7 +366,10 @@ export default function MissionScreen() {
             </>
           ) : null}
           <Text style={s.label}>{t("agentApp.context")}</Text>
-          <Text style={s.cardDesc}>{brief.context_kind}{brief.context_details ? ` — ${brief.context_details}` : ""}</Text>
+          <Text style={s.cardDesc}>
+            {CONTEXT_KIND_KEY[brief.context_kind] ? t(CONTEXT_KIND_KEY[brief.context_kind]) : brief.context_kind}
+            {brief.context_details ? ` — ${brief.context_details}` : ""}
+          </Text>
           {brief.mobility === "client_vehicle" ? (
             <>
               <Text style={s.label}>{t("agentApp.rules")}</Text>
@@ -440,7 +447,7 @@ export default function MissionScreen() {
             <Pressable style={s.button} onPress={() => setReviewing(true)}>
               <Text style={s.buttonText}>{t("agentApp.statusEnd")}</Text>
             </Pressable>
-            <Pressable style={s.ghostButton} onPress={() => router.push(`/mission/${missionId}/incident`)}>
+            <Pressable style={s.ghostButton} onPress={() => router.push(`/agent/mission/${missionId}/incident`)}>
               <Text style={s.ghostButtonText}>{t("agentApp.incidentTitle")}</Text>
             </Pressable>
           </>
@@ -470,7 +477,7 @@ export default function MissionScreen() {
               onChangeText={setMessageBody}
             />
             <Pressable style={s.button} onPress={sendMessage}>
-              <Text style={s.buttonText}>{t("chat.sent")}</Text>
+              <Text style={s.buttonText}>{t("chat.send")}</Text>
             </Pressable>
 
             <Text style={s.note}>{t("legal.not112")}</Text>

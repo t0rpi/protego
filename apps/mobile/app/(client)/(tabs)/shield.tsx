@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, Pressable, Animated, ActivityIndicator, Alert, ScrollView } from "react-native";
+import { StyleSheet, Text, View, Pressable, Animated, ActivityIndicator, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { showNotice } from "../../../lib/notice";
 
 /**
  * Shield tab home (design `shield.*`, HANDOFF.md Sec3 SOSButton spec: hold
@@ -66,7 +67,7 @@ export default function ShieldHomeScreen() {
       setHolding(false);
       progress.setValue(0);
       if (error) {
-        Alert.alert(t("common.close"), error.message);
+        showNotice(t("common.errorTitle"), error.message);
         return;
       }
       router.push({ pathname: "/shield/sos-active", params: { eventId: data as string } });

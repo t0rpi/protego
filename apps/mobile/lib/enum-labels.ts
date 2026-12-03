@@ -24,3 +24,10 @@ export const MOBILITY_KEY: Record<string, string> = {
   client_vehicle: "booking.vehClient",
   on_foot: "booking.onFoot",
 };
+
+export const CONTEXT_KIND_KEY: Record<string, string> = {
+  usual: "booking.kindUsual",
+  stranger: "booking.kindStranger",
+  atm: "booking.kindAtm",
+  club: "booking.kindClub",
+};

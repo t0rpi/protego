@@ -45,7 +45,7 @@ export default function AgentTabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="agent"
+        name="index"
         options={{ title: t("tabs.home"), tabBarIcon: tabIcon("home", "home-outline") }}
       />
       <Tabs.Screen

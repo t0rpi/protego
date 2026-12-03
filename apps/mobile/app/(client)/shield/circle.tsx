@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View, Pressable, TextInput, FlatList, Alert, Share } from "react-native";
+import { StyleSheet, Text, View, Pressable, TextInput, FlatList, Share } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { showNotice } from "../../../lib/notice";
 
 interface Contact {
   id: string;
@@ -47,7 +48,7 @@ export default function TrustedCircleScreen() {
       .from("shield_contacts")
       .insert({ owner_id: session.user.id, name: name.trim(), phone: phone.trim() });
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     setName("");
@@ -65,12 +66,12 @@ export default function TrustedCircleScreen() {
     const { data, error } = await supabase.rpc("create_shield_share_link");
     setSending(false);
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     const url = `https://protego.app/s/${data}`;
     await Share.share({ message: url });
-    Alert.alert(t("circle.sent", { name: contacts[0]?.name ?? "" }));
+    showNotice(t("circle.sent", { name: contacts[0]?.name ?? "" }));
   }
 
   return (

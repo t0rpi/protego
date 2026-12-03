@@ -7,6 +7,8 @@
     "cancel": "Anulează",
     "confirm": "Confirmă",
     "close": "Închide",
+    "signOut": "Ieși din cont",
+    "errorTitle": "Ceva n-a mers",
     "later": "Fac asta mai târziu",
     "lei": "{{amount}} lei",
     "perHour": "{{amount}} lei/h"
@@ -160,6 +162,7 @@
     "distanceUnavailable": "Nu am putut calcula distanța automat — se va folosi o estimare.",
     "usingAddress": "Folosim adresa: {{address}}",
     "confirmAddressesHint": "Confirmă adresele pentru a continua.",
+    "addressLookupError": "Căutarea de adrese nu funcționează acum. Încearcă din nou în câteva minute.",
     "confirmVehicleHint": "Bifează toate cele 3 condiții pentru a continua.",
     "chooseMobilityHint": "Alege o opțiune pentru a continua.",
     "zoneNote": "Operăm în zona Oradea (oraș pilot).",
@@ -332,6 +335,7 @@
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
     "placeholder": "Scrie un mesaj…",
+    "send": "Trimite",
     "activeBadge": "misiune activă",
     "sent": "Mesaj trimis"
   },
@@ -450,6 +454,7 @@
     "evidence": "Dovezi",
     "sendIncident": "Trimite raportul la dispecerat",
     "doneTitle": "Bună treabă, {{name}}.",
+    "doneTitleNoName": "Bună treabă.",
     "doneNote": "Raportul de misiune s-a completat automat din statusuri. Verifică și trimite.",
     "incidents": "Incidente",
     "none": "niciunul",

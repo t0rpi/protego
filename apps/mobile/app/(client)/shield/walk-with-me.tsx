@@ -1,10 +1,11 @@
 import { useState, useCallback } from "react";
-import { StyleSheet, Text, View, Pressable, TextInput, Alert, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, Pressable, TextInput, ActivityIndicator } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { showNotice } from "../../../lib/notice";
 
 interface WwmSession {
   id: string;
@@ -64,7 +65,7 @@ export default function WalkWithMeScreen() {
     });
     setLoading(false);
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     setDestination("");
@@ -77,10 +78,10 @@ export default function WalkWithMeScreen() {
     const { error } = await supabase.rpc("check_in_walk_with_me", { p_session_id: active.id });
     setLoading(false);
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
-    Alert.alert(t("wwm.arrivedToast"));
+    showNotice(t("wwm.arrivedToast"));
     setActive(null);
   }
 
@@ -90,7 +91,7 @@ export default function WalkWithMeScreen() {
     const { error } = await supabase.rpc("extend_walk_with_me", { p_session_id: active.id, p_extra_minutes: 10 });
     setLoading(false);
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     loadActive();

@@ -88,7 +88,7 @@ export function setupNotificationNavigation(): () => void {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
     const data = response.notification.request.content.data as { offer_id?: string } | undefined;
     if (data?.offer_id) {
-      router.push(`/offer/${data.offer_id}`);
+      router.push(`/agent/offer/${data.offer_id}`);
     }
   });
   return () => subscription.remove();

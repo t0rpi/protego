@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StripeProvider, useStripe } from "./stripe";
-import { computeSegmentQuote, isWeekendPricingWindow, type PricingConfig } from "@protego/domain";
+import { computeSegmentQuote, formatMoney, isWeekendPricingWindow, type PricingConfig } from "@protego/domain";
 import { supabase } from "./supabase";
 import { createSegmentPayment } from "./payments";
 import { computeRouteDistanceKm, type PlacePrediction } from "./places";
@@ -229,10 +229,10 @@ function ContinueRideButtonInner({
           {preview.lines.map((line, index) => (
             <View style={s.quoteLine} key={`${line.label}-${index}`}>
               <Text style={s.quoteLineLabel}>{t(`quote.line${line.label === "wait_at_destination" ? "Wait" : line.label === "distance" ? "Distance" : "Vat"}` as "quote.lineWait")}</Text>
-              <Text style={s.quoteLineAmount}>{line.amount} lei</Text>
+              <Text style={s.quoteLineAmount}>{formatMoney(line.amount)} lei</Text>
             </View>
           ))}
-          <Text style={s.quoteTotal}>{preview.total} lei</Text>
+          <Text style={s.quoteTotal}>{formatMoney(preview.total)} lei</Text>
         </>
       ) : null}
 
