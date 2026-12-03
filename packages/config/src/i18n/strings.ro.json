@@ -88,7 +88,7 @@
     "badge": "Shield · gratuit",
     "sosHold": "ține apăsat 3 secunde",
     "sosRelease": "eliberează = anulezi · {{n}}",
-    "sosNote": "Alerta ajunge instant la dispeceratul PROTEGO, cu locația ta. Un dispecer te sună în mai puțin de 60 de secunde.",
+    "sosNote": "Alerta ajunge la dispeceratul PROTEGO, cu locația ta, iar un dispecer te sună cât mai repede. Dacă ești în pericol imediat, sună la 112.",
     "tools": "Instrumente Shield",
     "wwmTitle": "Walk With Me",
     "wwmDesc": "Check-in cu timer. Nu confirmi sosirea → verificăm noi.",
@@ -299,7 +299,7 @@
     "vehicleVal": "SUV negru · premium",
     "plate": "Număr",
     "code": "Cod de verificare misiune",
-    "codeHint": "Cere codul agentului la sosire. Dacă nu se potrivește, apasă SOS — dispeceratul intervine imediat.",
+    "codeHint": "Cere-i agentului codul la sosire. Dacă nu se potrivește, nu pleca cu el și apasă SOS.",
     "track": "Urmărește live",
     "missions": "{{n}} misiuni"
   },
