@@ -38,3 +38,5 @@ export { TrustBar, TrustBarStrong } from "./components/TrustBar";
 export { SOSButton } from "./components/SOSButton";
 export { Banner } from "./components/Banner";
 export type { BannerTone } from "./components/Banner";
+export { TopBar, BackButton, Stepper } from "./components/TopBar";
+export { OptionCard, Counter } from "./components/OptionCard";
