@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { tokens, ui, webOnly } from "@protego/ui";
 import { autocompletePlaces, geocodeAddress, type GeocodeResult, type PlacePrediction } from "./places";
 import { bookingStyles as s } from "./booking-styles";
+import { DEMO_PLACES, DEMO_TOOLS_ENABLED } from "./demo";
 
 function randomSessionToken(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -152,7 +153,21 @@ export function PlaceAutocompleteInput({
         />
       </View>
       {lookupFailed && !isConfirmed && value.trim().length >= 3 ? (
-        <Text style={[s.error, { marginTop: tokens.spacing[1] }]}>{t("booking.addressLookupError")}</Text>
+        <>
+          <Text style={[s.error, { marginTop: tokens.spacing[1] }]}>{t("booking.addressLookupError")}</Text>
+          {/* Test builds only (lib/demo.ts): a way past this step while the
+              lookup is down, with an address that says DEMO. A real client
+              never sees it — for them a confirmed address stays mandatory. */}
+          {DEMO_TOOLS_ENABLED ? (
+            <Pressable
+              accessibilityRole="button"
+              style={[s.chip, fieldStyles.demo]}
+              onPress={() => handleSelect(dot === "dim" ? DEMO_PLACES.destination : DEMO_PLACES.pickup)}
+            >
+              <Text style={[s.chipText, fieldStyles.demoText]}>{t("booking.demoAddressCta")}</Text>
+            </Pressable>
+          ) : null}
+        </>
       ) : null}
       {predictions.length > 0 ? (
         <View style={{ borderWidth: tokens.border.width, borderColor: tokens.color.base.line, borderRadius: tokens.radius.md, backgroundColor: tokens.color.base.graphite, marginTop: tokens.spacing[1] }}>
@@ -238,5 +253,13 @@ const fieldStyles = StyleSheet.create({
     fontSize: tokens.typography.size.body,
     paddingVertical: 14,
     ...webOnly({ outlineStyle: "none" }),
+  },
+  demo: {
+    alignSelf: "flex-start",
+    marginTop: tokens.spacing[2],
+    borderColor: tokens.color.base.lineGold,
+  },
+  demoText: {
+    color: tokens.color.base.goldHi,
   },
 });
