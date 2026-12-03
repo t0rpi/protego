@@ -1,19 +1,6 @@
 import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Ionicons } from "@expo/vector-icons";
-import type { ColorValue } from "react-native";
-import { tokens, ui } from "@protego/ui";
-
-type IoniconName = keyof typeof Ionicons.glyphMap;
-
-// The design's tab icons are line icons in BOTH states — only the colour
-// changes (gold when active). No filled variant.
-function tabIcon(name: IoniconName) {
-  function TabIcon({ color }: { color: ColorValue }) {
-    return <Ionicons name={name} size={22} color={color as string} />;
-  }
-  return TabIcon;
-}
+import { tabIcon, useTabBarOptions } from "../../../lib/tab-bar";
 
 /**
  * Client tab bar (design/HANDOFF.md §3 TabBar, §8.2: 4 tabs incl. Shield
@@ -28,24 +15,10 @@ function tabIcon(name: IoniconName) {
  */
 export default function ClientTabsLayout() {
   const { t } = useTranslation();
+  const tabBarOptions = useTabBarOptions();
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: tokens.color.base.goldHi,
-        tabBarInactiveTintColor: tokens.color.semantic.textTertiary,
-        tabBarStyle: {
-          backgroundColor: tokens.color.semantic.surfaceCard,
-          borderTopColor: tokens.color.semantic.border,
-        },
-        // `.pg-tab`: 11px Manrope semibold, sentence case.
-        tabBarLabelStyle: {
-          ...ui(600),
-          fontSize: tokens.typography.size.micro,
-        },
-      }}
-    >
+    <Tabs screenOptions={tabBarOptions}>
       <Tabs.Screen
         name="index"
         options={{ title: t("tabs.home"), tabBarIcon: tabIcon("home-outline") }}

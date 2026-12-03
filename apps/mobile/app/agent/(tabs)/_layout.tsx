@@ -1,17 +1,6 @@
 import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Ionicons } from "@expo/vector-icons";
-import type { ColorValue } from "react-native";
-import { tokens } from "@protego/ui";
-
-type IoniconName = keyof typeof Ionicons.glyphMap;
-
-function tabIcon(active: IoniconName, inactive: IoniconName) {
-  function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
-    return <Ionicons name={focused ? active : inactive} size={22} color={color as string} />;
-  }
-  return TabIcon;
-}
+import { tabIcon, useTabBarOptions } from "../../../lib/tab-bar";
 
 /**
  * Agent tab bar (2026-08-04 tab bar nav pass) — Home (availability/offer/
@@ -26,38 +15,24 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
  */
 export default function AgentTabsLayout() {
   const { t } = useTranslation();
+  const tabBarOptions = useTabBarOptions();
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: tokens.color.base.gold,
-        tabBarInactiveTintColor: tokens.color.semantic.textTertiary,
-        tabBarStyle: {
-          backgroundColor: tokens.color.semantic.surfaceCard,
-          borderTopColor: tokens.color.semantic.border,
-        },
-        tabBarLabelStyle: {
-          fontSize: tokens.typography.size.micro,
-          fontWeight: "700",
-          textTransform: "uppercase",
-        },
-      }}
-    >
+    <Tabs screenOptions={tabBarOptions}>
       <Tabs.Screen
         name="index"
-        options={{ title: t("tabs.home"), tabBarIcon: tabIcon("home", "home-outline") }}
+        options={{ title: t("tabs.home"), tabBarIcon: tabIcon("home-outline") }}
       />
       <Tabs.Screen
         name="earnings"
         options={{
           title: t("agentApp.earningsTitle"),
-          tabBarIcon: tabIcon("cash", "cash-outline"),
+          tabBarIcon: tabIcon("cash-outline"),
         }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ title: t("tabs.profile"), tabBarIcon: tabIcon("person", "person-outline") }}
+        options={{ title: t("tabs.profile"), tabBarIcon: tabIcon("person-outline") }}
       />
     </Tabs>
   );
