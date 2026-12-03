@@ -58,6 +58,10 @@
   "home": {
     "greetingEvening": "Good evening, {{name}}.",
     "greetingEveningNoName": "Good evening.",
+    "greetingMorning": "Good morning, {{name}}.",
+    "greetingMorningNoName": "Good morning.",
+    "greetingDay": "Good afternoon, {{name}}.",
+    "greetingDayNoName": "Good afternoon.",
     "greetingSub": "Where do you need protection today?",
     "services": "Services",
     "rideTitle": "Protect Ride",
@@ -68,6 +72,7 @@
     "hourlyDesc": "A dedicated agent from 2 hours up. For you, your family or your business.",
     "activeMissionTitle": "You have an active mission",
     "activeMissionCta": "View mission",
+    "idvDesc": "Required before your first confirmed mission.",
     "status": {
       "review": "under review",
       "confirmed": "confirmed",
@@ -76,7 +81,7 @@
       "arrived": "agent has arrived",
       "active": "in progress"
     },
-    "trust": "All agents are IGPR-certified, vetted and insured. Every mission is monitored by the PROTEGO dispatch center from start to finish."
+    "trust": "All agents are <b>IGPR-certified</b>, vetted and insured. Every mission is monitored by the <b>PROTEGO dispatch center</b> from start to finish."
   },
   "tabs": {
     "home": "Home",
@@ -88,7 +93,8 @@
     "badge": "Shield · free",
     "sosHold": "hold for 3 seconds",
     "sosRelease": "release to cancel · {{n}}",
-    "sosNote": "The alert goes to PROTEGO dispatch with your location, and a dispatcher calls you as soon as possible. If you are in immediate danger, call 112.",
+    "sosNote": "The alert goes to PROTEGO dispatch with your location, and a dispatcher calls you as soon as possible.",
+    "gateNotice": "Shield is not active for your account yet.",
     "tools": "Shield tools",
     "wwmTitle": "Walk With Me",
     "wwmDesc": "Check-in with a timer. If you don't confirm arrival → we check on you.",

@@ -490,7 +490,7 @@ export default function ClientMissionScreen() {
                 {receipt.lines.map((line, index) => (
                   <RowLine key={`${line.label}-${index}`} label={line.label} value={`${formatMoney(line.amount)} lei`} />
                 ))}
-                <RowLine label={t("quote.total")} value={`${formatMoney(receipt.total)} lei`} strong gold />
+                <RowLine label={t("quote.total")} value={`${formatMoney(receipt.total)} lei`} strong gold last />
               </Card>
             ) : null}
             <Text style={s.note}>{t("summary.note")}</Text>

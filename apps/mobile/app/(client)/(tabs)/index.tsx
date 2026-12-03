@@ -1,25 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
-import { useTranslation } from "react-i18next";
-import { Button, Card, CardSkeleton, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
+import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { ACTIVE_MISSION_STATUSES } from "../../../lib/mission-status";
-
-type ServiceKey = "protect_ride" | "escort" | "hourly";
+import { HomeView } from "../../../screens/client/HomeView";
 
 /**
  * Client Home (design/HANDOFF.md §5 inventory: "home + 3 servicii +
- * trust bar", PRD §4-6). Pass A exemplar screen (2026-08-04) — first
- * real application of the packages/ui component library beyond tokens-
- * direct styling. Service cards navigate straight into the existing
- * booking wizard (unchanged); the trust bar text was already fully
- * translated in i18n's home.* keys but had never been rendered anywhere
- * until this screen.
+ * trust bar", PRD §4-6). This file loads the data — profile, mission in
+ * progress — and decides where taps go; what the screen LOOKS like is
+ * screens/client/HomeView.tsx, built from the design's `s-home` screen
+ * (design pass C, 2026-12-03).
  */
 export default function ClientHomeScreen() {
-  const { t } = useTranslation();
   const router = useRouter();
   const { session } = useAuth();
   const [profile, setProfile] = useState<
@@ -110,76 +105,26 @@ export default function ClientHomeScreen() {
     return <Redirect href="/agent" />;
   }
 
-  const services: { key: ServiceKey; title: string; desc: string }[] = [
-    { key: "protect_ride", title: t("home.rideTitle"), desc: t("home.rideDesc") },
-    { key: "escort", title: t("home.escortTitle"), desc: t("home.escortDesc") },
-    { key: "hourly", title: t("home.hourlyTitle"), desc: t("home.hourlyDesc") },
-  ];
-
   return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tokens.color.base.gold} />
-        }
-      >
-        <Text style={styles.greeting}>
-          {profile?.full_name
-            ? t("home.greetingEvening", { name: profile.full_name })
-            : t("home.greetingEveningNoName")}
-        </Text>
-        <Text style={styles.greetingSub}>{t("home.greetingSub")}</Text>
-
-        {activeMission ? (
-          <Card style={styles.card}>
-            <Text style={styles.cardTitle}>{t("home.activeMissionTitle")}</Text>
-            <StatusPill
-              status={
-                (["review", "confirmed", "enroute", "arrived", "active"].includes(activeMission.status)
-                  ? activeMission.status
-                  : "confirmed") as MissionDisplayStatus
-              }
-              label={t(`home.status.${activeMission.status}` as "home.status.review")}
-            />
-            <Button
-              label={t("home.activeMissionCta")}
-              onPress={() => router.push(`/mission/${activeMission.id}`)}
-            />
-          </Card>
-        ) : null}
-
-        {profile && profile.verification_level < 2 ? (
-          <Card style={styles.card}>
-            <Text style={styles.cardTitle}>{t("idv.title")}</Text>
-            <Button label={t("idv.title")} size="sm" onPress={() => router.push("/verify-identity")} />
-          </Card>
-        ) : null}
-
-        <Text style={styles.sectionLabel}>{t("home.services")}</Text>
-        {services.map((service) => (
-          <Card key={service.key} style={styles.card}>
-            <Text style={styles.serviceTitle}>{service.title}</Text>
-            <Text style={styles.serviceDesc}>{service.desc}</Text>
-            <Button label={t("common.continue")} onPress={() => router.push(`/booking/${service.key}`)} />
-          </Card>
-        ))}
-
-        <View style={styles.trustBar}>
-          <Text style={styles.trustText}>{t("home.trust")}</Text>
-        </View>
-      </ScrollView>
-    </View>
+    <HomeView
+      fullName={profile?.full_name ?? null}
+      hour={new Date().getHours()}
+      activeMission={activeMission}
+      needsIdentityCheck={Boolean(profile && profile.verification_level < 2)}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tokens.color.base.gold} />
+      }
+      onOpenProfile={() => router.push("/profile")}
+      onOpenMission={() => {
+        if (activeMission) router.push(`/mission/${activeMission.id}`);
+      }}
+      onVerifyIdentity={() => router.push("/verify-identity")}
+      onBookService={(service) => router.push(`/booking/${service}`)}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: tokens.color.semantic.surfaceApp,
-  },
   container: {
     flex: 1,
     backgroundColor: tokens.color.semantic.surfaceApp,
@@ -188,51 +133,5 @@ const styles = StyleSheet.create({
     padding: tokens.spacing[6],
     gap: tokens.spacing[4],
     paddingBottom: tokens.spacing[10],
-  },
-  greeting: {
-    color: tokens.color.semantic.textPrimary,
-    fontSize: tokens.typography.size.h2,
-    fontWeight: "700",
-  },
-  greetingSub: {
-    color: tokens.color.semantic.textSecondary,
-    fontSize: tokens.typography.size.body,
-  },
-  sectionLabel: {
-    color: tokens.color.semantic.textTertiary,
-    fontSize: tokens.typography.size.caption,
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginTop: tokens.spacing[2],
-  },
-  card: {
-    gap: tokens.spacing[3],
-  },
-  cardTitle: {
-    color: tokens.color.semantic.textPrimary,
-    fontSize: tokens.typography.size.title,
-    fontWeight: "600",
-  },
-  serviceTitle: {
-    color: tokens.color.base.gold,
-    fontSize: tokens.typography.size.h3,
-    fontWeight: "700",
-  },
-  serviceDesc: {
-    color: tokens.color.semantic.textSecondary,
-    fontSize: tokens.typography.size.small,
-    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.body,
-  },
-  trustBar: {
-    marginTop: tokens.spacing[4],
-    padding: tokens.spacing[4],
-    borderRadius: tokens.radius.lg,
-    backgroundColor: tokens.color.semantic.surfaceRaised,
-  },
-  trustText: {
-    color: tokens.color.semantic.textSecondary,
-    fontSize: tokens.typography.size.small,
-    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.note,
-    textAlign: "center",
   },
 });
