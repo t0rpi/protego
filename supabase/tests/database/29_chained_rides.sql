@@ -98,21 +98,30 @@ select ok(
   'the quote row created for the continuation is kind=''segment'''
 );
 
-select ok(
-  exists (
-    select 1 from public.notification_log
-    where mission_id = :'mission_id'::uuid and user_id = :'carol_id'::uuid and event = 'destination_changed'
-  ),
-  'the assigned agent is notified of the new destination'
-);
+-- CI fix (2026-12-03): notification_log RLS lets a user read only their
+-- own rows (dispatcher/admin read all). The two rows below are written
+-- for the agent and the dispatcher by notify_event() (security definer,
+-- called from request_mission_segment()), so they are invisible while
+-- authenticated as the client, and
+-- both assertions failed on every CI run. Read them through the same
+-- service_role bypass used for the fixture above, capture the result,
+-- then assert back in the client's context. No policy is loosened.
+select tests.clear_authentication();
+set local role service_role;
+select exists (
+  select 1 from public.notification_log
+  where mission_id = :'mission_id'::uuid and user_id = :'carol_id'::uuid and event = 'destination_changed'
+) as agent_notified \gset
+select exists (
+  select 1 from public.notification_log
+  where mission_id = :'mission_id'::uuid and user_id = :'dana_id'::uuid and event = 'destination_changed'
+) as dispatcher_notified \gset
+reset role;
+select tests.authenticate_as(:'alice_id'::uuid);
 
-select ok(
-  exists (
-    select 1 from public.notification_log
-    where mission_id = :'mission_id'::uuid and user_id = :'dana_id'::uuid and event = 'destination_changed'
-  ),
-  'the dispatcher is notified of the new destination'
-);
+select ok(:'agent_notified'::boolean, 'the assigned agent is notified of the new destination');
+
+select ok(:'dispatcher_notified'::boolean, 'the dispatcher is notified of the new destination');
 
 -- Validation: no second base fare / no repeat charge for the original
 -- leg -- the quote's breakdown only ever has wait/distance/vat labels.
