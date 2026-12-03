@@ -171,6 +171,7 @@
     "usingAddress": "Using address: {{address}}",
     "confirmAddressesHint": "Confirm the addresses to continue.",
     "addressLookupError": "Address search isn't working right now. Please try again in a few minutes.",
+    "demoAddressCta": "Use a DEMO address (test mode)",
     "confirmVehicleHint": "Check all 3 conditions to continue.",
     "chooseMobilityHint": "Choose an option to continue.",
     "zoneNote": "We operate in the Oradea area (pilot city).",

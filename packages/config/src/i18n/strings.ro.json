@@ -171,6 +171,7 @@
     "usingAddress": "Folosim adresa: {{address}}",
     "confirmAddressesHint": "Confirmă adresele pentru a continua.",
     "addressLookupError": "Căutarea de adrese nu funcționează acum. Încearcă din nou în câteva minute.",
+    "demoAddressCta": "Folosește o adresă DEMO (mod de test)",
     "confirmVehicleHint": "Bifează toate cele 3 condiții pentru a continua.",
     "chooseMobilityHint": "Alege o opțiune pentru a continua.",
     "zoneNote": "Operăm în zona Oradea (oraș pilot).",
