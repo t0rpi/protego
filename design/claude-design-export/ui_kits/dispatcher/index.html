@@ -1,0 +1,402 @@
+<!-- @dsCard group="Dispatcher Web" viewport="1440x900" subtitle="Hartă live, cozi cu timere, consolă SOS cu protocol, coadă risc ridicat — confirmare doar umană" name="Dispecerat — prototip" -->
+<!-- @startingPoint section="Dispatcher" subtitle="Consola web a dispeceratului PROTEGO — desktop 1440" viewport="1440x900" -->
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1440">
+<title>PROTEGO — Dispecerat</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--void);font-family:var(--font-ui);min-height:100vh}
+.app{display:grid;grid-template-columns:216px 1fr;min-height:100vh;max-width:1600px;margin:0 auto;background:var(--ink);box-shadow:var(--shadow-frame)}
+/* sidebar */
+.side{border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.side .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 16px}
+.navb{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border:none;border-radius:12px;background:none;color:var(--steel);font-family:var(--font-ui);font-size:13.5px;font-weight:600;cursor:pointer;text-align:left}
+.navb svg{flex:none}
+.navb.on{background:var(--gold-dim);color:var(--gold-hi)}
+.navb .cnt{margin-left:auto;font-size:11px;font-weight:800;background:var(--graphite-2);border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--steel)}
+.navb .cnt.hot{background:var(--danger);border-color:var(--danger);color:#fff}
+.navb .cnt.gold{background:var(--gold-dim);border-color:var(--line-gold);color:var(--gold-hi)}
+/* main */
+.main{display:flex;flex-direction:column;min-width:0}
+.top{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line)}
+.top h1{font-size:17px;font-weight:800}
+.view{display:none;flex:1;min-height:0}
+.view.on{display:flex}
+/* dispatch */
+.mapwrap{flex:1.5;position:relative;border-right:1px solid var(--line);min-height:0;background:#101216}
+.mapwrap svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{position:absolute;left:16px;bottom:16px;background:rgba(12,13,15,.88);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:12px;padding:10px 14px;display:flex;gap:16px;font-size:11.5px;color:var(--steel);font-weight:600}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.qcol{flex:1;display:flex;flex-direction:column;min-width:390px;max-width:460px;overflow-y:auto;padding:18px}
+.mcard{border:1px solid var(--line);border-radius:14px;background:var(--graphite);padding:14px 16px;margin-bottom:12px}
+.mcard.prio{border-color:var(--gold)}
+.mhead{display:flex;align-items:center;gap:10px}
+.mhead h4{font-size:14.5px;font-weight:800}
+.timer{margin-left:auto;font-size:12px;font-weight:800;color:var(--warn);font-variant-numeric:tabular-nums}
+.timer.hot{color:var(--danger)}
+.mmeta{font-size:12px;color:var(--steel-dim);margin-top:4px;line-height:1.5}
+.mact{display:flex;gap:8px;margin-top:12px}
+/* suggestion */
+.sugg{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);margin-top:8px;cursor:pointer}
+.sugg.sel{border-color:var(--gold);background:var(--gold-dim)}
+.sugg .av{width:34px;height:34px;border-radius:10px;background:linear-gradient(160deg,#23262C,#15171B);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:13px;color:var(--gold);flex:none}
+.sugg h5{font-size:13px;font-weight:700}
+.sugg p{font-size:11px;color:var(--steel-dim)}
+.sugg .rank{margin-left:auto;font-size:11px;font-weight:800;color:var(--gold-hi);white-space:nowrap}
+/* sos */
+.soslist{width:380px;border-right:1px solid var(--line);overflow-y:auto;padding:18px}
+.sosdet{flex:1;overflow-y:auto;padding:22px 26px;min-width:0}
+.alertcard{border:1px solid rgba(229,72,77,.45);border-radius:14px;background:var(--danger-dim);padding:14px 16px;margin-bottom:12px;cursor:pointer}
+.alertcard.res{border-color:var(--line);background:var(--graphite);opacity:.75}
+.alertcard.sel{outline:2px solid var(--danger);outline-offset:2px}
+.proto{counter-reset:p;display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pstep{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--graphite);cursor:pointer}
+.pstep::before{counter-increment:p;content:counter(p);width:24px;height:24px;flex:none;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;color:var(--steel-dim)}
+.pstep.done{border-color:var(--ok)}
+.pstep.done::before{content:"✓";background:var(--ok);border-color:var(--ok);color:#08130C}
+.pstep h5{font-size:13.5px;font-weight:700}
+.pstep p{font-size:12px;color:var(--steel-dim);margin-top:2px}
+textarea{width:100%;min-height:88px;background:var(--graphite);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--paper);font-family:var(--font-ui);font-size:13.5px;resize:vertical;outline:none}
+textarea:focus{border-color:var(--gold)}
+/* risk */
+.riskwrap{flex:1;overflow-y:auto;padding:22px 26px;max-width:980px}
+.riskcard{border:1px solid var(--line-gold);border-radius:14px;background:var(--graphite);margin-bottom:14px;overflow:hidden}
+.riskhead{display:flex;align-items:center;gap:12px;padding:14px 18px;cursor:pointer}
+.riskbody{display:none;padding:0 18px 18px;border-top:1px solid var(--line)}
+.riskcard.open .riskbody{display:block}
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.qa .cell{background:var(--surface-raised);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.qa .cell b{display:block;font-size:11px;color:var(--steel-dim);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+.qa .cell span{font-size:13.5px;font-weight:600}
+/* wireframe */
+.wf{flex:1;overflow-y:auto;padding:22px 26px}
+.wfbox{border:1.5px dashed var(--line);border-radius:14px;padding:18px;margin-bottom:14px;color:var(--steel-dim)}
+.wfbox h4{font-size:14px;font-weight:700;color:var(--steel);display:flex;align-items:center;gap:8px}
+.wfrow{display:flex;gap:10px;margin-top:10px}
+.wfcell{flex:1;height:38px;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;padding:0 12px;font-size:12px}
+/* handover drawer */
+.drawer{position:fixed;top:0;right:-420px;width:400px;height:100vh;background:var(--graphite);border-left:1px solid var(--line);z-index:50;transition:right .3s ease;padding:22px;overflow-y:auto}
+.drawer.open{right:0}
+.scrim{position:fixed;inset:0;background:rgba(5,5,6,.6);opacity:0;pointer-events:none;transition:.3s;z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+#toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;transition:.3s;z-index:99}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.pg-btn{width:auto}
+</style>
+</head>
+<body>
+<div class="app" id="root">
+  <!-- SIDEBAR -->
+  <aside class="side">
+    <div class="brand">
+      <img src="../../assets/wolf-line.svg" width="26" height="26" alt="" style="color:var(--gold)">
+      <span class="pg-wordmark" style="font-size:14px">PROTEGO</span>
+      <span class="pg-badge pg-badge--neutral" style="margin-left:auto">OPS</span>
+    </div>
+    <button class="navb on" data-v="v-dispatch" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.3-7-11a7 7 0 0 1 14 0c0 5.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Hartă & cozi<span class="cnt gold" id="cnt-q">3</span></button>
+    <button class="navb" data-v="v-sos" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/><path d="M12 8v4M12 15.5v.5"/></svg>Consolă SOS<span class="cnt hot">2</span></button>
+    <button class="navb" data-v="v-risk" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>Risc ridicat<span class="cnt gold">2</span></button>
+    <div style="height:1px;background:var(--line);margin:10px 8px"></div>
+    <button class="navb" data-v="v-agents" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Verificare agenți<span class="cnt">4</span></button>
+    <button class="navb" data-v="v-pay" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Plăți</button>
+    <button class="navb" data-v="v-rep" onclick="view(this)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>Rapoarte</button>
+    <div style="flex:1"></div>
+    <button class="pg-btn pg-btn--ghost pg-btn--sm" onclick="drawer(true)">Predare tură · 22:00</button>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="top">
+      <h1 id="v-title">Hartă live & coada de asignare</h1>
+      <span class="pg-badge pg-badge--ok">Oradea · operațional</span>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+        <span class="pg-note">Dispecer: <b style="color:var(--steel)">M. Ionescu</b> · tura 14:00–22:00</span>
+        <span style="font-size:13px;font-weight:800;font-variant-numeric:tabular-nums" id="clock">21:42</span>
+      </div>
+    </div>
+
+    <!-- VIEW: DISPATCH -->
+    <div class="view on" id="v-dispatch" data-screen-label="Dispecerat — hartă & cozi">
+      <div class="mapwrap">
+        <svg viewBox="0 0 900 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="900" height="760" fill="#101216"/>
+          <g stroke="#1B1E24" stroke-width="1.5"><path d="M0 120 H900 M0 260 H900 M0 420 H900 M0 560 H900 M0 680 H900"/><path d="M140 0 V760 M300 0 V760 M470 0 V760 M640 0 V760 M790 0 V760"/></g>
+          <g stroke="#22252C" stroke-width="9" stroke-linecap="round"><path d="M0 260 H900 M470 0 V760"/></g>
+          <path d="M300 560 L470 560 L470 260 L640 260" stroke="#C9A227" stroke-width="3.5" fill="none" stroke-dasharray="7 8" stroke-linecap="round"/>
+          <!-- agenti liberi -->
+          <g><circle cx="180" cy="180" r="7" fill="#E6C868"/><circle cx="180" cy="180" r="13" fill="none" stroke="rgba(201,162,39,.35)" stroke-width="2"/></g>
+          <g><circle cx="720" cy="500" r="7" fill="#E6C868"/><circle cx="720" cy="500" r="13" fill="none" stroke="rgba(201,162,39,.35)" stroke-width="2"/></g>
+          <g><circle cx="560" cy="640" r="7" fill="#E6C868"/><circle cx="560" cy="640" r="13" fill="none" stroke="rgba(201,162,39,.35)" stroke-width="2"/></g>
+          <!-- agent in misiune -->
+          <circle cx="470" cy="400" r="7" fill="#6B7178"/>
+          <!-- misiuni neasignate -->
+          <g><rect x="288" y="548" width="24" height="24" rx="7" fill="#0C0D0F" stroke="#C9A227" stroke-width="2.5"/><text x="300" y="565" text-anchor="middle" font-size="12" font-weight="800" fill="#E6C868" font-family="Manrope">2</text></g>
+          <g><rect x="628" y="248" width="24" height="24" rx="7" fill="#0C0D0F" stroke="#C9A227" stroke-width="2.5"/><text x="640" y="265" text-anchor="middle" font-size="12" font-weight="800" fill="#E6C868" font-family="Manrope">1</text></g>
+          <!-- SOS activ -->
+          <g><circle cx="220" cy="380" r="20" fill="rgba(229,72,77,.18)"><animate attributeName="r" values="14;26;14" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="220" cy="380" r="9" fill="#E5484D"/><text x="220" y="384" text-anchor="middle" font-size="9" font-weight="800" fill="#fff" font-family="Manrope">!</text></g>
+        </svg>
+        <div class="legend">
+          <span><i style="background:#E6C868"></i>agent liber (3)</span>
+          <span><i style="background:#6B7178"></i>în misiune (1)</span>
+          <span><i style="background:#C9A227;border-radius:3px"></i>misiune neasignată</span>
+          <span><i style="background:#E5484D"></i>SOS activ</span>
+        </div>
+      </div>
+      <div class="qcol">
+        <div class="pg-seg" style="margin:0 0 12px">Coada de asignare · <span id="qn">3</span> neasignate</div>
+
+        <div class="mcard prio" id="m-2216">
+          <div class="mhead"><span class="pg-badge pg-badge--gold">revenită în coadă</span><h4>#M-2216 · Escortă 1h</h4><span class="timer hot" data-s="342">5:42</span></div>
+          <p class="mmeta">Agentul R. Pop a lăsat oferta să expire (45s). <b style="color:var(--gold-hi)">Prioritate ridicată</b> — clientul așteaptă de la 21:36.<br>Preluare: Str. Republicii 31 · client: Ioana C. · ★ 4,8 · pe jos</p>
+          <div id="sg-2216" style="display:none">
+            <div class="pg-seg" style="margin:12px 0 2px">Sugestii ordonate — distanță · rating · badge · vehicul</div>
+            <div class="sugg sel" onclick="pickSugg(this)"><span class="av">DV</span><span><h5>Dan V. · Elite</h5><p>0,8 km · ★ 4,95 · prim ajutor · pe jos OK</p></span><span class="rank">#1</span></div>
+            <div class="sugg" onclick="pickSugg(this)"><span class="av">CT</span><span><h5>Cristi T. · Verified</h5><p>1,9 km · ★ 4,88 · SUV negru</p></span><span class="rank">#2</span></div>
+            <div class="sugg" onclick="pickSugg(this)"><span class="av">SM</span><span><h5>Sanda M. · Elite</h5><p>2,4 km · ★ 4,97 · agent femeie · SUV</p></span><span class="rank">#3</span></div>
+          </div>
+          <div class="mact">
+            <button class="pg-btn pg-btn--sm" id="asg-2216" onclick="openAssign('2216',this)">Asignează manual</button>
+            <button class="pg-btn pg-btn--ghost pg-btn--sm" onclick="toast('Client sunat — confirmă că așteaptă.')">Sună clientul</button>
+          </div>
+        </div>
+
+        <div class="mcard" id="m-2217">
+          <div class="mhead"><h4>#M-2217 · Protect Ride</h4><span class="timer" data-s="96">1:36</span></div>
+          <p class="mmeta">Preluare: Aleea Ștrandului 5 → Gara Oradea · Ana M. · ★ 4,9 · vehicul PROTEGO · plata preautorizată ✓</p>
+          <div id="sg-2217" style="display:none">
+            <div class="pg-seg" style="margin:12px 0 2px">Sugestii ordonate</div>
+            <div class="sugg sel" onclick="pickSugg(this)"><span class="av">AD</span><span><h5>Andrei D. · Verified</h5><p>1,2 km · ★ 4,97 · SUV negru · atestat șofer</p></span><span class="rank">#1</span></div>
+            <div class="sugg" onclick="pickSugg(this)"><span class="av">CT</span><span><h5>Cristi T. · Verified</h5><p>2,1 km · ★ 4,88 · SUV negru</p></span><span class="rank">#2</span></div>
+          </div>
+          <div class="mact">
+            <button class="pg-btn pg-btn--sm" onclick="openAssign('2217',this)">Asignează manual</button>
+            <button class="pg-btn pg-btn--ghost pg-btn--sm" onclick="toast('Trimisă ca ofertă 45s către Andrei D.')">Oferă #1 direct</button>
+          </div>
+        </div>
+
+        <div class="mcard" id="m-2218">
+          <div class="mhead"><h4>#M-2218 · Protecție cu ora · programată 23:00</h4><span class="timer" data-s="0" data-static="în 1h 18m">în 1h 18m</span></div>
+          <p class="mmeta">Eveniment privat · 2 agenți · business formal · Str. Universității 4 · plata preautorizată ✓</p>
+          <div class="mact">
+            <button class="pg-btn pg-btn--ghost pg-btn--sm" onclick="toast('Planificare: alegi 2 agenți pentru 23:00.')">Planifică echipa</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: SOS -->
+    <div class="view" id="v-sos" data-screen-label="Consolă SOS">
+      <div class="soslist">
+        <div class="pg-seg" style="margin:0 0 12px">Alerte active · 2</div>
+        <div class="alertcard sel" onclick="toast('Alerta #S-0912 selectată')">
+          <div class="mhead"><span class="pg-badge pg-badge--danger">SOS</span><h4>#S-0912 · Bianca R.</h4><span class="timer hot" data-s="38">0:38</span></div>
+          <p class="mmeta"><b style="color:var(--paper)">Shield · utilizator gratuit</b> · Parcul 1 Decembrie · locație live ✓ · telefon: deblocat pentru apel</p>
+        </div>
+        <div class="alertcard" onclick="toast('Tratament identic — orice SOS e SOS, plătit sau gratuit.')">
+          <div class="mhead"><span class="pg-badge pg-badge--danger">SOS</span><h4>#S-0913 · Ana M.</h4><span class="timer" data-s="12">0:12</span></div>
+          <p class="mmeta"><b style="color:var(--paper)">Misiune #M-2214 activă</b> · agent Andrei D. la 40 m · Calea Aradului 22 · locație live ✓</p>
+        </div>
+        <div class="pg-seg" style="margin:18px 0 12px">Rezolvate azi · 1</div>
+        <div class="alertcard res">
+          <div class="mhead"><span class="pg-badge pg-badge--neutral">închis</span><h4>#S-0909 · Walk With Me expirat</h4></div>
+          <p class="mmeta">Cercul a confirmat sosirea · jurnal complet · 19:12</p>
+        </div>
+      </div>
+      <div class="sosdet">
+        <div style="display:flex;align-items:center;gap:12px">
+          <h2 style="font-size:20px;font-weight:800">#S-0912 · Bianca R.</h2>
+          <span class="pg-badge pg-badge--neutral">Shield · gratuit</span>
+          <span class="pg-pill" style="color:var(--status-sos)"><span class="pg-pilldot"></span>SOS activ · <span data-s="38" class="tmr">0:38</span></span>
+          <button class="pg-btn pg-btn--danger" style="margin-left:auto;padding:13px 22px" onclick="protoStep(0);toast('Apel pornit către Bianca R. — un click, fără formular.')">📞 Sună acum</button>
+        </div>
+        <p class="pg-note" style="margin-top:6px">KPI: prim contact sub 60 de secunde. Tratament identic pentru utilizatorii Shield gratuiți și clienții plătitori.</p>
+        <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:18px;margin-top:16px">
+          <div>
+            <div class="pg-seg" style="margin:0 0 8px">Protocol — pas cu pas</div>
+            <div class="proto" id="proto">
+              <div class="pstep" onclick="protoStep(0)"><span><h5>Sună utilizatorul</h5><p>Un click. Dacă nu răspunde: al doilea apel imediat + SMS „PROTEGO te vede, răspunde dacă poți".</p></span></div>
+              <div class="pstep" onclick="protoStep(1)"><span><h5>Evaluează situația</h5><p>Cod de siguranță verbal · zgomot de fundal · locația se mișcă?</p></span></div>
+              <div class="pstep" onclick="protoStep(2)"><span><h5>Escaladează</h5><p>Agent cel mai apropiat (Dan V. · 0,8 km) și/sau îndrumă spre 112. Notifică cercul de încredere.</p></span></div>
+              <div class="pstep" onclick="protoStep(3)"><span><h5>Rămâi pe fir până la siguranță</h5><p>Nu închizi până utilizatorul nu e în siguranță confirmată.</p></span></div>
+            </div>
+          </div>
+          <div>
+            <div class="pg-seg" style="margin:0 0 8px">Locație & context</div>
+            <div class="pg-card">
+              <div class="pg-rowline"><span class="l">Locație</span><span>Parcul 1 Decembrie · live ✓</span></div>
+              <div class="pg-rowline"><span class="l">Se mișcă</span><span>da · 4 km/h spre nord</span></div>
+              <div class="pg-rowline"><span class="l">Cerc de încredere</span><span>2 contacte · nenotificate</span></div>
+              <div class="pg-rowline"><span class="l">Agent apropiat</span><span>Dan V. · 0,8 km</span></div>
+            </div>
+            <button class="pg-btn pg-btn--ghost pg-btn--sm" style="margin-top:10px" onclick="toast('Cercul de încredere notificat cu link live.')">Notifică cercul</button>
+            <button class="pg-btn pg-btn--ghost pg-btn--sm" style="margin-top:10px;margin-left:8px" onclick="toast('Dan V. a primit alerta de proximitate.')">Trimite agentul</button>
+          </div>
+        </div>
+        <div class="pg-seg" style="margin:18px 0 8px">Jurnalizare — <span id="log-state" style="color:var(--danger)">obligatorie · necompletată</span></div>
+        <textarea id="log" placeholder="Ce ai făcut, ce ai auzit, ce ai decis — se salvează cu marcaj de timp în shield_events…" oninput="logInput()"></textarea>
+        <div style="display:flex;gap:10px;margin-top:12px;align-items:center">
+          <button class="pg-btn" id="resolve" disabled onclick="toast('Alertă închisă. Jurnal complet salvat în audit log.')">Închide alerta — utilizator în siguranță</button>
+          <p class="pg-note">Butonul se activează doar cu toți pașii bifați + jurnal completat. Nimic nu se închide nejurnalizat.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: RISC RIDICAT -->
+    <div class="view" id="v-risk" data-screen-label="Coadă risc ridicat">
+      <div class="riskwrap">
+        <div class="pg-banner pg-banner--review" role="note" style="margin-bottom:16px">
+          <span style="width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--gold-hi);flex:none"></span>
+          <span><h5 style="margin:0 0 2px;font-size:13.5px;font-weight:700;color:var(--paper)">Confirmare exclusiv umană — regulă absolută</h5><p style="margin:0;color:var(--steel);font-size:12px">Fiecare misiune se deschide și se decide individual, după apel cu clientul. Nu există selecție multiplă și nu există „aprobă tot". Clientul vede „în verificare" — niciodată o eroare.</p></span>
+        </div>
+
+        <div class="riskcard open" id="r1">
+          <div class="riskhead" onclick="riskToggle('r1')">
+            <span class="pg-badge pg-badge--gold">în verificare</span>
+            <h4 style="font-size:14.5px;font-weight:800">#M-2219 · Escortă 2h · Ioana C.</h4>
+            <span class="pg-note">intrat 21:31 · client sunat ✓</span>
+            <span class="timer" data-s="660" style="margin-left:auto">11:00</span>
+          </div>
+          <div class="riskbody">
+            <div class="qa">
+              <div class="cell"><b>Amenințare cunoscută?</b><span style="color:var(--gold-hi)">Da — fost partener, mesaje repetate</span></div>
+              <div class="cell"><b>Context</b><span>Ieșire din tură (22:30) + drum spre casă</span></div>
+              <div class="cell"><b>Persoana protejată</b><span>Ea însăși · verificată nivel 2</span></div>
+              <div class="cell"><b>Detalii client</b><span>„Mă așteaptă uneori în fața blocului."</span></div>
+            </div>
+            <div class="pg-seg" style="margin:14px 0 8px">Verificare dispecer</div>
+            <div class="pg-card" style="background:var(--surface-raised)">
+              <div class="pg-rowline"><span class="l">Apel cu clienta</span><span class="pg-badge pg-badge--ok">✓ efectuat 21:39</span></div>
+              <div class="pg-rowline"><span class="l">Recomandare echipă</span><span>1 agent + preferință agent femeie la punctul de întâlnire</span></div>
+              <div class="pg-rowline"><span class="l">Notă</span><span>brief agent: fără confruntare, doar însoțire și documentare</span></div>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+              <button class="pg-btn" onclick="toast('#M-2219 confirmată de M. Ionescu. Clienta primește oferta de agent. Decizie jurnalizată.')">Confirm misiunea — decizie proprie</button>
+              <button class="pg-btn pg-btn--ghost" onclick="toast('Cerere trimisă clientei: program exact + descrierea persoanei. Status rămâne „în verificare”.')">Cere informații suplimentare</button>
+              <button class="pg-btn pg-btn--ghost" onclick="toast('Refuz cu explicație + recomandare 112/poliție. Se jurnalizează.')">Nu putem prelua</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="riskcard" id="r2">
+          <div class="riskhead" onclick="riskToggle('r2')">
+            <span class="pg-badge pg-badge--gold">în verificare</span>
+            <h4 style="font-size:14.5px;font-weight:800">#M-2220 · Protecție cu ora 4h · client nou</h4>
+            <span class="pg-note">intrat 21:38 · client nesunat încă</span>
+            <span class="timer" data-s="240" style="margin-left:auto">4:00</span>
+          </div>
+          <div class="riskbody">
+            <div class="qa">
+              <div class="cell"><b>Amenințare cunoscută?</b><span style="color:var(--gold-hi)">Da — „conflict de afaceri"</span></div>
+              <div class="cell"><b>Context</b><span>Întâlnire de predare-primire bunuri, ora 01:00</span></div>
+              <div class="cell"><b>Persoana protejată</b><span>Client nou · nivel 1 (neverificat CI)</span></div>
+              <div class="cell"><b>Semnale</b><span>oră neobișnuită · cont de 2 ore · cere „discreție totală"</span></div>
+            </div>
+            <div class="pg-banner pg-banner--warn" style="margin-top:12px"><span style="width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--warn);flex:none"></span><span><p style="margin:0;color:var(--steel);font-size:12px">Verificare nivel 2 obligatorie înainte de orice confirmare. Fără apel + CI verificat, misiunea rămâne „în verificare".</p></span></div>
+            <div style="display:flex;gap:10px;margin-top:14px">
+              <button class="pg-btn pg-btn--ghost" onclick="toast('Apel pornit către client.')">Sună clientul acum</button>
+              <button class="pg-btn pg-btn--ghost" onclick="toast('Cerere trimisă: verificare CI + selfie înainte de decizie.')">Cere verificare nivel 2</button>
+            </div>
+            <p class="pg-note" style="margin-top:10px">Confirmarea devine disponibilă doar după apel + verificare completă.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: AGENTI (wireframe) -->
+    <div class="view" id="v-agents" data-screen-label="Verificare agenți — wireframe">
+      <div class="wf">
+        <div class="pg-banner" style="margin-bottom:14px"><span style="width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--steel);flex:none"></span><span><p style="margin:0;color:var(--steel);font-size:12px">Nivel wireframe — structura agreată, detalierea în iterația următoare.</p></span></div>
+        <div class="wfbox"><h4>Coadă de verificare · 4 candidați Verified</h4>
+          <div class="wfrow"><div class="wfcell" style="flex:1.5">Candidat · sursă (Uber/Bolt, fost MAI…)</div><div class="wfcell">Atestat ✓/✗</div><div class="wfcell">Cazier ✓/✗</div><div class="wfcell">Interviu video · programat</div><div class="wfcell">Misiune de probă</div><div class="wfcell" style="flex:.6">Decizie</div></div>
+          <div class="wfrow"><div class="wfcell" style="flex:1.5">R. Munteanu · șofer Bolt + atestat</div><div class="wfcell" style="color:var(--ok)">✓ valid</div><div class="wfcell" style="color:var(--warn)">în verificare</div><div class="wfcell">joi 11:00</div><div class="wfcell">—</div><div class="wfcell" style="flex:.6">…</div></div>
+        </div>
+        <div class="wfbox"><h4>Alerte documente · agenți activi</h4>
+          <div class="wfrow"><div class="wfcell">A. Dobre — cazier expiră în 12 zile → notificat</div><div class="wfcell">V. Neagu — aviz psihologic expirat → blocat automat</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: PLATI (wireframe) -->
+    <div class="view" id="v-pay" data-screen-label="Plăți — wireframe">
+      <div class="wf">
+        <div class="pg-banner" style="margin-bottom:14px"><span style="width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--steel);flex:none"></span><span><p style="margin:0;color:var(--steel);font-size:12px">Nivel wireframe. Vizibilitate, nu operare — refund-urile cer rol financiar + audit log.</p></span></div>
+        <div class="wfbox"><h4>Fluxuri Stripe · azi</h4>
+          <div class="wfrow"><div class="wfcell">Preautorizate · 6 · 1.980 lei</div><div class="wfcell">Încasate · 4 · 1.240 lei</div><div class="wfcell">Anulate (−60 min) · 1 · 0 lei penalizare</div><div class="wfcell">Refund în lucru · 1</div></div>
+        </div>
+        <div class="wfbox"><h4>Pe misiune</h4>
+          <div class="wfrow"><div class="wfcell" style="flex:1.4">#M-2214 · 260 lei · preautorizat 21:12 → captură la final</div><div class="wfcell">overage: — </div><div class="wfcell" style="flex:.7">detalii…</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: RAPOARTE (wireframe) -->
+    <div class="view" id="v-rep" data-screen-label="Rapoarte — wireframe">
+      <div class="wf">
+        <div class="wfbox"><h4>KPI pilot · săptămâna curentă</h4>
+          <div class="wfrow"><div class="wfcell">Prim contact SOS · median 41s (țintă &lt;60s)</div><div class="wfcell">Agent alocat · median 3m 20s (țintă &lt;5m)</div><div class="wfcell">Rating mediu · 4,91 (țintă ≥4,7)</div><div class="wfcell" style="color:var(--ok)">Risc ridicat auto-confirmat · 0 (obligatoriu 0)</div></div>
+        </div>
+        <div class="wfbox"><h4>Grafice</h4><div class="wfrow"><div class="wfcell" style="height:120px">misiuni/zi</div><div class="wfcell" style="height:120px">SOS/zi · timp de răspuns</div><div class="wfcell" style="height:120px">utilizare agenți</div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PREDARE TURA -->
+<div class="scrim" id="scrim" onclick="drawer(false)"></div>
+<aside class="drawer" id="drawer" data-screen-label="Predare tură" aria-label="Predare tură">
+  <div style="display:flex;align-items:center;gap:10px"><h3 style="font-size:17px;font-weight:800">Predare tură · 22:00</h3><span class="pg-badge pg-badge--neutral" style="margin-left:auto">M. Ionescu → D. Farkas</span></div>
+  <div class="pg-seg" style="margin:16px 0 8px">Misiuni active la predare</div>
+  <div class="pg-card">
+    <div class="pg-rowline"><span class="l">#M-2214 · Protect Ride</span><span>protecție activă · Andrei D.</span></div>
+    <div class="pg-rowline"><span class="l">#M-2218 · programată 23:00</span><span style="color:var(--warn)">echipă neplanificată</span></div>
+    <div class="pg-rowline"><span class="l">#M-2216 · Escortă</span><span style="color:var(--gold-hi)">reasignare în curs</span></div>
+  </div>
+  <div class="pg-seg" style="margin:16px 0 8px">SOS nerezolvate</div>
+  <div class="pg-card" style="border-color:rgba(229,72,77,.4)">
+    <div class="pg-rowline"><span class="l">#S-0912 · Bianca R.</span><span style="color:var(--danger)">activ · pe fir</span></div>
+    <div class="pg-rowline"><span class="l">#S-0913 · Ana M.</span><span>agent la 40 m · în curs</span></div>
+  </div>
+  <div class="pg-seg" style="margin:16px 0 8px">Risc ridicat în așteptare</div>
+  <div class="pg-card">
+    <div class="pg-rowline"><span class="l">#M-2219</span><span>gata de decizie · apel făcut</span></div>
+    <div class="pg-rowline"><span class="l">#M-2220</span><span style="color:var(--warn)">necesită apel + nivel 2</span></div>
+  </div>
+  <div class="pg-seg" style="margin:16px 0 8px">Nota ta pentru D. Farkas</div>
+  <textarea placeholder="Ce trebuie să știe următorul dispecer în primele 60 de secunde…">#S-0912: rămâi pe fir, Dan V. e pe drum. #M-2220 NU se confirmă fără CI verificat — clientul insistă, am refuzat scurtătura.</textarea>
+  <button class="pg-btn" style="margin-top:14px;width:100%" onclick="toast('Tura predată. Sumarul + nota au intrat în audit log.');drawer(false)">Predau tura — sumar jurnalizat</button>
+</aside>
+
+<div id="toast"><div class="pg-toast" id="toast-inner"></div></div>
+
+<script>
+function toast(m){const t=document.getElementById('toast'),i=document.getElementById('toast-inner');i.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000);}
+const titles={'v-dispatch':'Hartă live & coada de asignare','v-sos':'Consolă SOS — prim contact sub 60s','v-risk':'Coadă risc ridicat — confirmare exclusiv umană','v-agents':'Verificare agenți (wireframe)','v-pay':'Plăți (wireframe)','v-rep':'Rapoarte operaționale (wireframe)'};
+function view(btn){document.querySelectorAll('.navb').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));document.getElementById(btn.dataset.v).classList.add('on');
+  document.getElementById('v-title').textContent=titles[btn.dataset.v];}
+function openAssign(id,btn){const s=document.getElementById('sg-'+id);const open=s.style.display!=='none';s.style.display=open?'none':'block';btn.textContent=open?'Asignează manual':'Trimite oferta 45s agentului selectat';
+  if(open){toast('Ofertă 45s trimisă. Dacă expiră, misiunea revine în coadă cu prioritate.');btn.textContent='Asignează manual';s.style.display='none';}}
+function pickSugg(el){el.parentElement.querySelectorAll('.sugg').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');}
+// timere
+function fmt(s){const m=Math.floor(s/60),ss=s%60;return m+':'+String(ss).padStart(2,'0');}
+setInterval(()=>{document.querySelectorAll('[data-s]').forEach(el=>{if(el.dataset.static)return;let s=+el.dataset.s+1;el.dataset.s=s;el.textContent=fmt(s);if(s>180)el.classList.add('hot');});},1000);
+// ceas
+setInterval(()=>{const d=new Date();document.getElementById('clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');},1000);
+// protocol SOS + jurnal obligatoriu
+function protoStep(i){const st=document.querySelectorAll('#proto .pstep')[i];st.classList.toggle('done');checkResolve();}
+function logInput(){checkResolve();}
+function checkResolve(){const all=[...document.querySelectorAll('#proto .pstep')].every(s=>s.classList.contains('done'));
+  const logged=document.getElementById('log').value.trim().length>10;
+  document.getElementById('log-state').textContent=logged?'completată ✓':'obligatorie · necompletată';
+  document.getElementById('log-state').style.color=logged?'var(--ok)':'var(--danger)';
+  document.getElementById('resolve').disabled=!(all&&logged);}
+function riskToggle(id){document.getElementById(id).classList.toggle('open');}
+function drawer(open){document.getElementById('drawer').classList.toggle('open',open);document.getElementById('scrim').classList.toggle('on',open);}
+</script>
+<template id="__bundler_thumbnail"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0C0D0F"/><text x="50" y="62" font-family="serif" font-size="34" fill="#E6C868" text-anchor="middle">D</text></svg></template>
+</body>
+</html>

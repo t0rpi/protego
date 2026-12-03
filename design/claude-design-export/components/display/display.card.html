@@ -1,0 +1,53 @@
+<!-- @dsCard group="Components" viewport="700x700" subtitle="ServiceCard · AgentCard · Card+RowLine · QuoteBox · Badge · StatusPill · TrustBar" name="Display" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18/umd/react.production.min.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><style>body{margin:0;padding:16px}#root{display:flex;flex-direction:column;gap:12px}.rw{display:flex;gap:10px;align-items:center;flex-wrap:wrap}</style></head><body><div id="root"></div><script type="text/plain" id="app">
+function findBundleNS(){ if (window.PROTEGO && window.PROTEGO.Button) return window.PROTEGO; for (const k of Object.getOwnPropertyNames(window)) { try { const v = window[k]; if (v && typeof v === "object" && v.Button && v.Chip && v.Timeline) return v; } catch (e) {} } return null; }
+async function loadDS(paths, names){ const ns = findBundleNS(); if (ns) return ns;
+  const srcs = await Promise.all(paths.map(p => fetch(p).then(r => r.text())));
+  const code = srcs.join("\n").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const js = Babel.transform(code, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code;
+  return new Function("React", js + "\nreturn {" + names.join(",") + "};")(React); }
+
+loadDS(["Badge.jsx","Card.jsx","RowLine.jsx","StatusPill.jsx","QuoteBox.jsx","ServiceCard.jsx","AgentCard.jsx","TrustBar.jsx"],
+       ["Badge","Card","RowLine","StatusPill","QuoteBox","ServiceCard","AgentCard","TrustBar"]).then(DS => {
+const { ServiceCard, AgentCard, Card, RowLine, QuoteBox, Badge, StatusPill, TrustBar } = DS;
+const car = <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 17h-2v-5l2-5h12l4 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5"/></svg>;
+function Demo() {
+  return (
+    <React.Fragment>
+      <div className="rw" style={{alignItems:'stretch'}}>
+        <div style={{flex:1}}><ServiceCard icon={car} title="Protect Ride" desc="Transport securizat din punct în punct, cu agent-șofer atestat." /></div>
+        <div style={{flex:1}}><AgentCard initials="AD" name="Andrei D." rating="4,97" missions={132} badges={["Atestat IGPR","Prim ajutor"]} /></div>
+      </div>
+      <div className="rw" style={{alignItems:'stretch'}}>
+        <div style={{flex:1}}>
+          <QuoteBox eyebrow="Protect Ride · Oradea" total={260} note="Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii." />
+        </div>
+        <div style={{flex:1}}>
+          <Card>
+            <RowLine label="Agent atestat × 1 oră" value="180 lei" />
+            <RowLine label="Vehicul PROTEGO" value="60 lei" />
+            <RowLine label="Taxă platformă & asigurare" value="20 lei" />
+            <RowLine label="Total estimat" value="260 lei" strong gold />
+          </Card>
+        </div>
+      </div>
+      <div className="rw">
+        <Badge check>Atestat IGPR</Badge>
+        <Badge check>Fost MApN</Badge>
+        <Badge tone="ok">Verificat</Badge>
+        <Badge tone="warn">Expiră în 12 zile</Badge>
+        <Badge tone="danger">Expirat</Badge>
+        <Badge tone="neutral">Draft</Badge>
+      </div>
+      <div className="rw">
+        <StatusPill status="enroute">Agentul e pe drum · 12 min</StatusPill>
+        <StatusPill status="review">În verificare · ~10 min</StatusPill>
+        <StatusPill status="done">Misiune încheiată</StatusPill>
+      </div>
+      <TrustBar>Toți agenții sunt <b>atestați IGPR</b>, verificați și asigurați. Misiune monitorizată de <b>dispeceratul PROTEGO</b> de la început până la final.</TrustBar>
+    </React.Fragment>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+});
+</script><script>window.addEventListener("load", function(){ var js = Babel.transform(document.getElementById("app").textContent, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code; new Function(js)(); });</script></body></html>

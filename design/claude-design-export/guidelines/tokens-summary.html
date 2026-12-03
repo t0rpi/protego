@@ -1,0 +1,65 @@
+<!-- @dsCard group="Handoff" viewport="700x640" subtitle="Rezumat tokens: paletă + hex, scală tipografică, spațiere, radius" name="Tokens — rezumat handoff" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css"><style>body{margin:0;padding:18px;display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:12px;align-items:stretch}.panel{background:var(--graphite);border:1px solid var(--line);border-radius:14px;padding:16px}.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--steel-dim);font-weight:700}.mono{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--steel-dim)}</style></head><body>
+<div class="panel" style="padding:12px">
+  <div class="lbl" style="margin-bottom:8px">Paletă</div>
+  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px">
+    <div><div style="height:34px;border-radius:8px;background:#0C0D0F;border:1px solid var(--line)"></div><div class="mono">ink<br>#0C0D0F</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#15171B;border:1px solid var(--line)"></div><div class="mono">graphite<br>#15171B</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#1C1F24;border:1px solid var(--line)"></div><div class="mono">graphite-2<br>#1C1F24</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#2A2E35"></div><div class="mono">line<br>#2A2E35</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#9AA0A8"></div><div class="mono">steel<br>#9AA0A8</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#6B7178"></div><div class="mono">steel-dim<br>#6B7178</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#F2F3F4"></div><div class="mono">paper<br>#F2F3F4</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#C9A227"></div><div class="mono">gold<br>#C9A227</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#E6C868"></div><div class="mono">gold-hi<br>#E6C868</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#EADDA9"></div><div class="mono">gold-pale<br>#EADDA9</div></div>
+    <div><div style="height:34px;border-radius:8px;background:rgba(201,162,39,.14);border:1px solid #3A341F"></div><div class="mono">gold-dim<br>α.14</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#E5484D"></div><div class="mono">danger<br>#E5484D</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#4CAF7D"></div><div class="mono">ok<br>#4CAF7D</div></div>
+    <div><div style="height:34px;border-radius:8px;background:#DE8B3F"></div><div class="mono">warn<br>#DE8B3F</div></div>
+  </div>
+</div>
+<div class="row">
+  <div class="panel" style="flex:1.3;padding:8px 14px">
+    <div class="lbl" style="margin:6px 0">Scală tipografică · Manrope</div>
+    <div class="pg-rowline"><span style="font-size:40px;font-weight:800;letter-spacing:-.5px;line-height:1.1">260</span><span class="mono">--fs-num 40/800</span></div>
+    <div class="pg-rowline"><span style="font-size:24px;font-weight:800">Titlu ecran</span><span class="mono">--fs-h2 24/800</span></div>
+    <div class="pg-rowline"><span style="font-size:17px;font-weight:700">Titlu bară</span><span class="mono">--fs-title 17/700</span></div>
+    <div class="pg-rowline"><span style="font-size:15px;font-weight:600">Corp / input</span><span class="mono">--fs-body 15/600</span></div>
+    <div class="pg-rowline"><span style="font-size:13.5px;font-weight:600">Chip / pill</span><span class="mono">--fs-small 13.5/600</span></div>
+    <div class="pg-rowline"><span style="font-size:12px;color:var(--steel-dim)">Notă / meta</span><span class="mono">--fs-caption 12/400</span></div>
+    <div class="pg-rowline"><span class="pg-eyebrow">Eyebrow</span><span class="mono">--fs-micro 11/800 · .18em</span></div>
+    <div class="pg-rowline"><span style="font-family:var(--font-display);font-weight:700;letter-spacing:.3em;color:var(--gold-hi)">PROTEGO</span><span class="mono">Cinzel · doar wordmark</span></div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+    <div class="panel" style="padding:12px 14px">
+      <div class="lbl" style="margin-bottom:8px">Spațiere · bază 4px</div>
+      <div style="display:flex;align-items:flex-end;gap:8px">
+        <div style="width:4px;height:4px;background:var(--gold);border-radius:1px"></div>
+        <div style="width:8px;height:8px;background:var(--gold);border-radius:2px"></div>
+        <div style="width:12px;height:12px;background:var(--gold);border-radius:2px"></div>
+        <div style="width:16px;height:16px;background:var(--gold);border-radius:3px"></div>
+        <div style="width:20px;height:20px;background:var(--gold-hi);border-radius:3px"></div>
+        <div style="width:24px;height:24px;background:var(--gold);border-radius:4px"></div>
+        <div style="width:32px;height:32px;background:var(--gold);border-radius:5px"></div>
+        <div style="width:40px;height:40px;background:var(--gold);border-radius:6px"></div>
+      </div>
+      <div class="mono" style="margin-top:6px">4 · 8 · 12 · 16 · 20 (gutter) · 24 · 32 · 40 — tap ≥ 44px</div>
+    </div>
+    <div class="panel" style="padding:12px 14px">
+      <div class="lbl" style="margin-bottom:8px">Radius</div>
+      <div style="display:flex;gap:8px">
+        <div style="flex:1;height:34px;border:1px solid var(--gold);border-radius:12px"></div>
+        <div style="flex:1;height:34px;border:1px solid var(--gold);border-radius:14px"></div>
+        <div style="flex:1;height:34px;border:1px solid var(--gold);border-radius:16px"></div>
+        <div style="flex:1;height:34px;border:1px solid var(--gold);border-radius:18px"></div>
+        <div style="flex:1;height:34px;border:1px solid var(--gold);border-radius:999px"></div>
+      </div>
+      <div class="mono" style="margin-top:6px">12 icon-btn · 14 buton/field · 16 card · 18 hero · 999 pill</div>
+    </div>
+    <div class="panel" style="padding:12px 14px">
+      <div class="lbl">Non-tokens</div>
+      <p class="pg-note" style="margin-top:6px">Prețurile (180/60/20 lei) NU sunt tokens — vin din motorul de prețuri (admin), niciodată constante în cod.</p>
+    </div>
+  </div>
+</div></body></html>

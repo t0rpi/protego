@@ -1,0 +1,35 @@
+/* PROTEGO typography tokens — Cinzel = wordmark/monogram ONLY, Manrope = everything else */
+:root {
+  --font-display: 'Cinzel', 'Times New Roman', serif;
+  --font-ui: 'Manrope', system-ui, -apple-system, sans-serif;
+
+  /* type scale (px) */
+  --fs-micro: 11px;    /* eyebrow, badges, tab labels */
+  --fs-caption: 12px;  /* notes, timeline meta, seg labels */
+  --fs-small: 13.5px;  /* chips, toasts, pills */
+  --fs-body: 15px;     /* inputs, option titles */
+  --fs-title: 17px;    /* topbar titles, card names */
+  --fs-h3: 20px;
+  --fs-h2: 24px;       /* screen greetings, summary headline */
+  --fs-h1: 28px;
+  --fs-display: 34px;  /* splash wordmark */
+  --fs-num: 40px;      /* quote total */
+
+  /* weights (Manrope) */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-heavy: 800;     /* buttons, totals, headings */
+
+  /* letter-spacing */
+  --ls-wordmark: .34em; /* + matching padding-left to re-center */
+  --ls-wordmark-sm: .3em;
+  --ls-eyebrow: .18em;
+  --ls-seg: .14em;
+  --ls-code: 3px;      /* mission verification code digits */
+
+  --lh-tight: 1.25;
+  --lh-body: 1.45;
+  --lh-note: 1.5;
+}
