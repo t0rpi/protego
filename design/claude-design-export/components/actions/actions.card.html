@@ -1,0 +1,38 @@
+<!-- @dsCard group="Components" viewport="700x330" subtitle="Button · BackButton · SOSButton" name="Actions" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18/umd/react.production.min.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><style>body{margin:0;padding:16px}#root{display:flex;flex-direction:column;gap:12px}.rw{display:flex;gap:10px;align-items:center;flex-wrap:wrap}</style></head><body><div id="root"></div><script type="text/plain" id="app">
+function findBundleNS(){ if (window.PROTEGO && window.PROTEGO.Button) return window.PROTEGO; for (const k of Object.getOwnPropertyNames(window)) { try { const v = window[k]; if (v && typeof v === "object" && v.Button && v.Chip && v.Timeline) return v; } catch (e) {} } return null; }
+async function loadDS(paths, names){ const ns = findBundleNS(); if (ns) return ns;
+  const srcs = await Promise.all(paths.map(p => fetch(p).then(r => r.text())));
+  const code = srcs.join("\n").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const js = Babel.transform(code, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code;
+  return new Function("React", js + "\nreturn {" + names.join(",") + "};")(React); }
+
+loadDS(["Button.jsx","BackButton.jsx","SOSButton.jsx"], ["Button","BackButton","SOSButton"]).then(DS => {
+const { Button, BackButton, SOSButton } = DS;
+function Demo() {
+  return (
+    <React.Fragment>
+      <div className="rw">
+        <div style={{flex:2}}><Button>Confirmă și preautorizează plata</Button></div>
+        <div style={{flex:1}}><Button variant="ghost">Anulează</Button></div>
+      </div>
+      <div className="rw">
+        <div style={{flex:1}}><Button loading>Se procesează…</Button></div>
+        <div style={{flex:1}}><Button disabled>Continuă</Button></div>
+        <Button size="sm" variant="ghost">Repetă misiunea</Button>
+        <Button size="sm" variant="danger">Anulează sub 60 min</Button>
+      </div>
+      <div className="rw" style={{alignItems:'center'}}>
+        <BackButton />
+        <BackButton label="Închide"><span style={{fontSize:16}}>✕</span></BackButton>
+        <span style={{width:12}}></span>
+        <SOSButton />
+        <SOSButton size="lg" sublabel="ține apăsat 3s" />
+        <p className="pg-note" style={{maxWidth:200}}>SOS — singurul roșu din aplicație. Orice suprafață cu SOS include „PROTEGO nu înlocuiește 112".</p>
+      </div>
+    </React.Fragment>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+});
+</script><script>window.addEventListener("load", function(){ var js = Babel.transform(document.getElementById("app").textContent, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code; new Function(js)(); });</script></body></html>

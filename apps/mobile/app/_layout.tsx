@@ -1,12 +1,14 @@
 import "../lib/i18n";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
+import { useFonts } from "expo-font";
 import { tokens } from "@protego/ui";
 import { AuthProvider, useAuth } from "../lib/auth-context";
 import { StripeKeyBootWarning } from "../lib/stripe-key-guard";
 import { setupNotificationNavigation } from "../lib/push";
 import { NoticeHost } from "../lib/notice";
+import { appFonts } from "../lib/fonts";
 
 /**
  * Root layout. M1 adds i18n init + auth session context, both consumed by
@@ -25,20 +27,59 @@ import { NoticeHost } from "../lib/notice";
  */
 export default function RootLayout() {
   useEffect(() => setupNotificationNavigation(), []);
+  // Manrope + Cinzel (design/HANDOFF.md §2). Rendering waits for them so
+  // no screen flashes in the system font first; if loading ever fails
+  // the app still opens, in the fallback font.
+  const [fontsLoaded, fontError] = useFonts(appFonts);
 
   return (
     <AuthProvider>
-      <View style={{ flex: 1 }}>
-        <RootNavigator />
-        {/* Founder QA (2026-08-07): a missing Stripe key must fail loudly
-            at boot, on every screen — not silently until someone happens
-            to reach a payment step. __DEV__-only, see stripe-key-guard.tsx. */}
-        <StripeKeyBootWarning />
-        <NoticeHost />
+      <View style={styles.page}>
+        <View style={styles.frame}>
+          {fontsLoaded || fontError ? <RootNavigator /> : <BootSpinner />}
+          {/* Founder QA (2026-08-07): a missing Stripe key must fail loudly
+              at boot, on every screen — not silently until someone happens
+              to reach a payment step. __DEV__-only, see stripe-key-guard.tsx. */}
+          <StripeKeyBootWarning />
+          <NoticeHost />
+        </View>
       </View>
     </AuthProvider>
   );
 }
+
+function BootSpinner() {
+  return (
+    <View style={styles.boot}>
+      <ActivityIndicator color={tokens.color.base.gold} />
+    </View>
+  );
+}
+
+// On a phone the frame IS the screen. In a browser the app is still a
+// phone app: the design draws it as a 430px column on a near-black page
+// (ui_kits/client: `.phone` on `--void`), instead of stretching every
+// screen across a desktop window.
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: tokens.color.base.void,
+    alignItems: Platform.OS === "web" ? "center" : "stretch",
+  },
+  frame: {
+    flex: 1,
+    width: "100%",
+    maxWidth: Platform.OS === "web" ? 430 : undefined,
+    backgroundColor: tokens.color.semantic.surfaceApp,
+    overflow: "hidden",
+  },
+  boot: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: tokens.color.semantic.surfaceApp,
+  },
+});
 
 /**
  * Auth gate (2026-08-05 fix — logout crash, "child already has a parent").
@@ -62,22 +103,11 @@ function RootNavigator() {
   const { session, loading } = useAuth();
 
   if (loading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: tokens.color.semantic.surfaceApp,
-        }}
-      >
-        <ActivityIndicator color={tokens.color.base.gold} />
-      </View>
-    );
+    return <BootSpinner />;
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, title: "PROTEGO" }}>
       <Stack.Protected guard={Boolean(session)}>
         <Stack.Screen name="(client)" />
         <Stack.Screen name="agent" />

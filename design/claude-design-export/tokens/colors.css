@@ -1,0 +1,63 @@
+/* PROTEGO color tokens — dark theme IS the brand theme (decision #3, MASTERPROMPT v2.2) */
+:root {
+  /* base — surfaces */
+  --ink: #0C0D0F;          /* app background */
+  --graphite: #15171B;     /* card / control surface */
+  --graphite-2: #1C1F24;   /* raised surface (avatar, toast) */
+  --line: #2A2E35;         /* default border */
+  --line-gold: #3A341F;    /* border on gold-tinted surfaces */
+  --void: #050506;         /* page behind the phone frame */
+
+  /* base — text */
+  --paper: #F2F3F4;        /* primary text */
+  --steel: #9AA0A8;        /* secondary text */
+  --steel-dim: #6B7178;    /* tertiary text, placeholders */
+
+  /* base — gold (the only brand accent) */
+  --gold: #C9A227;
+  --gold-hi: #E6C868;
+  --gold-pale: #EADDA9;
+  --gold-dim: rgba(201, 162, 39, .14);   /* gold-tinted fill */
+  --gold-dim-2: rgba(201, 162, 39, .22); /* stronger tint (map halos) */
+
+  /* base — semantic */
+  --danger: #E5484D;       /* SOS, destructive, errors */
+  --danger-dim: rgba(229, 72, 77, .12);
+  --ok: #4CAF7D;           /* success, "încheiat" */
+  --ok-dim: rgba(76, 175, 125, .12);
+  --warn: #DE8B3F;         /* document expiry, attention (never for SOS) */
+  --warn-dim: rgba(222, 139, 63, .12);
+
+  /* semantic aliases */
+  --surface-app: var(--ink);
+  --surface-card: var(--graphite);
+  --surface-raised: var(--graphite-2);
+  --border: var(--line);
+  --border-gold: var(--line-gold);
+  --text-primary: var(--paper);
+  --text-secondary: var(--steel);
+  --text-tertiary: var(--steel-dim);
+  --text-on-gold: #161307;  /* near-black on gold buttons */
+  --accent: var(--gold);
+  --accent-hi: var(--gold-hi);
+  --accent-soft: var(--gold-dim);
+
+  /* status colors — mission state machine */
+  --status-confirmed: var(--gold);
+  --status-active: var(--gold-hi);
+  --status-review: var(--gold);   /* "în verificare" = calm gold, NEVER red */
+  --status-done: var(--ok);
+  --status-sos: var(--danger);
+
+  /* gradients */
+  --grad-gold: linear-gradient(135deg, #C9A227 0%, #E6C868 55%, #C9A227 100%);       /* primary button */
+  --grad-gold-text: linear-gradient(135deg, #EADDA9, #E6C868 40%, #C9A227);          /* wordmark text fill */
+  --grad-trust: linear-gradient(135deg, #161207, #14161A 60%);                        /* trust bar */
+  --grad-quote: linear-gradient(160deg, #191408, #15171B 70%);                        /* quote box */
+  --grad-splash: radial-gradient(120% 60% at 50% 0%, #181307 0%, #0C0D0F 55%);        /* splash bg */
+
+  /* shadows */
+  --shadow-frame: 0 0 80px rgba(0, 0, 0, .8);
+  --shadow-sos: 0 6px 24px rgba(229, 72, 77, .45);
+  --shadow-gold: 0 6px 24px rgba(201, 162, 39, .25);
+}

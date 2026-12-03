@@ -1,0 +1,33 @@
+/* PROTEGO spacing, radius, motion tokens */
+:root {
+  /* 4px base scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;   /* screen gutter */
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  --gutter: 20px;         /* horizontal screen padding, mobile */
+  --tap-min: 44px;        /* minimum hit target */
+
+  /* radius */
+  --r-sm: 12px;   /* icon buttons, toasts */
+  --r-md: 14px;   /* buttons, fields, options */
+  --r-lg: 16px;   /* cards */
+  --r-xl: 18px;   /* hero cards (service, agent, quote) */
+  --r-pill: 999px;
+
+  /* borders */
+  --bw: 1px;
+
+  /* motion — calm, short; respect prefers-reduced-motion */
+  --dur-press: .15s;
+  --dur-ui: .2s;
+  --dur-screen: .35s;
+  --dur-toast: .3s;
+  --ease-ui: ease;
+  --press-scale: .985;
+}

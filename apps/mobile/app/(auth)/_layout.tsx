@@ -21,6 +21,7 @@ export default function AuthLayout() {
       <Stack.Screen name="otp" />
       <Stack.Screen name="dev-login" />
       <Stack.Screen name="verify-identity" />
+      <Stack.Screen name="dev-gallery" />
     </Stack>
   );
 }

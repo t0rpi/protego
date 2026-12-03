@@ -24,3 +24,17 @@ export type { TabBarItem } from "./components/TabBar";
 export { Map } from "./components/Map";
 export type { MapMarker, MapMarkerKind } from "./components/Map";
 export { Skeleton, CardSkeleton } from "./components/Skeleton";
+
+// Design pass C (2026-12-03): typography on the real fonts, and the
+// components the client screens were still missing. Source of truth:
+// design/claude-design-export/ (tokens/components.css, ui_kits/client).
+export { fontFamily, ui, display, tracking } from "./typography";
+export type { UiWeight, DisplayWeight } from "./typography";
+export { webOnly } from "./web";
+export { Wordmark } from "./components/Wordmark";
+export { SectionLabel, Eyebrow } from "./components/Labels";
+export { ServiceCard } from "./components/ServiceCard";
+export { TrustBar, TrustBarStrong } from "./components/TrustBar";
+export { SOSButton } from "./components/SOSButton";
+export { Banner } from "./components/Banner";
+export type { BannerTone } from "./components/Banner";

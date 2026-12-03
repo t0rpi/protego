@@ -1,0 +1,23 @@
+<!-- @dsCard group="States" viewport="700x480" subtitle="SOS: implicit, apăsat (hold 3s), activ — mereu cu formularea 112" name="Suprafața SOS" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css"><style>body{margin:0;padding:18px;display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:12px;align-items:stretch}.panel{background:var(--graphite);border:1px solid var(--line);border-radius:14px;padding:16px}.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--steel-dim);font-weight:700}.mono{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--steel-dim)}</style></head><body>
+<div class="row">
+  <div class="panel" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;justify-content:center">
+    <button class="pg-sos pg-sos--lg" aria-label="SOS — alertează dispeceratul PROTEGO"><span style="display:block">SOS</span><span style="display:block;font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85;margin-top:2px">ține apăsat 3s</span></button>
+    <div class="lbl">Implicit</div>
+  </div>
+  <div class="panel" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;justify-content:center">
+    <button class="pg-sos pg-sos--lg" style="transform:scale(.94);box-shadow:0 0 0 10px rgba(229,72,77,.22),var(--shadow-sos)"><span style="display:block;font-size:34px;font-weight:800">2</span><span style="display:block;font-size:11px;font-weight:600;opacity:.85">eliberează = anulezi</span></button>
+    <div class="lbl">Apăsat · numărătoare 3s</div>
+  </div>
+  <div class="panel" style="flex:1.3;display:flex;flex-direction:column;gap:10px;justify-content:center;background:var(--ink)">
+    <span class="pg-pill" style="color:var(--status-sos);align-self:flex-start"><span class="pg-pilldot"></span>SOS activ · dispecerul te sună</span>
+    <p style="font-size:13px;color:var(--paper);line-height:1.5;margin:0">Alerta a fost transmisă cu locația ta. <b>Rămâi pe loc dacă e sigur.</b> Cercul tău de încredere a primit link-ul live.</p>
+    <button class="pg-btn pg-btn--ghost pg-btn--sm" style="align-self:flex-start">Anulează alerta — fals declanșată</button>
+    <div class="lbl">Ecran SOS activ</div>
+  </div>
+</div>
+<div class="pg-112" role="note">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--steel)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+  <span><b>PROTEGO nu înlocuiește 112.</b> Dacă ești în pericol imediat, sună mai întâi la 112. Dispeceratul PROTEGO te asistă, escaladează și rămâne cu tine pe fir, dar nu este un serviciu public de urgență.</span>
+</div>
+<p class="pg-note">Formularea 112 este obligatorie pe ORICE suprafață cu declanșator SOS (tab Shield, hartă misiune, ecran SOS activ). Confirmare prin hold 3s cu anulare la eliberare — niciodată dublu-tap.</p></body></html>

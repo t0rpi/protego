@@ -1,0 +1,41 @@
+<!-- @dsCard group="Components" viewport="700x460" subtitle="Field · Chip · OptionCard · Counter" name="Forms" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18/umd/react.production.min.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><style>body{margin:0;padding:16px}#root{display:flex;flex-direction:column;gap:12px}.rw{display:flex;gap:10px;align-items:center;flex-wrap:wrap}</style></head><body><div id="root"></div><script type="text/plain" id="app">
+function findBundleNS(){ if (window.PROTEGO && window.PROTEGO.Button) return window.PROTEGO; for (const k of Object.getOwnPropertyNames(window)) { try { const v = window[k]; if (v && typeof v === "object" && v.Button && v.Chip && v.Timeline) return v; } catch (e) {} } return null; }
+async function loadDS(paths, names){ const ns = findBundleNS(); if (ns) return ns;
+  const srcs = await Promise.all(paths.map(p => fetch(p).then(r => r.text())));
+  const code = srcs.join("\n").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const js = Babel.transform(code, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code;
+  return new Function("React", js + "\nreturn {" + names.join(",") + "};")(React); }
+
+loadDS(["Field.jsx","Chip.jsx","OptionCard.jsx","Counter.jsx"], ["Field","Chip","OptionCard","Counter"]).then(DS => {
+const { Field, Chip, OptionCard, Counter } = DS;
+function Demo() {
+  const [n, setN] = React.useState(1);
+  const [sel, setSel] = React.useState(0);
+  return (
+    <React.Fragment>
+      <div className="rw" style={{alignItems:'flex-start'}}>
+        <div style={{flex:1,display:'flex',flexDirection:'column',gap:10}}>
+          <Field dot="gold" placeholder="De unde te preluăm?" defaultValue="Str. Mihai Viteazul 8, Oradea" />
+          <Field dot="dim" placeholder="Destinația" />
+          <Field dot="dim" defaultValue="Strada Inexistentă 99" error="Adresa nu a fost găsită în zona de operare" />
+        </div>
+        <div style={{flex:1}}>
+          <div className="pg-seg" style={{marginBottom:8}}>Când</div>
+          <div className="rw">
+            <Chip selected>Acum</Chip><Chip>În 30 min</Chip><Chip>Programează</Chip><Chip disabled>Recurent</Chip>
+          </div>
+          <div className="pg-seg" style={{margin:'14px 0 8px'}}>Număr agenți</div>
+          <Counter value={n} min={1} max={4} onChange={setN} label="Număr agenți" />
+        </div>
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:10}}>
+        <OptionCard selected={sel===0} onClick={()=>setSel(0)} title="Vehicul PROTEGO" desc="SUV negru, categorie premium, condus de agent. Recomandat." price="inclus" />
+        <OptionCard selected={sel===1} onClick={()=>setSel(1)} title="Vehiculul meu" desc="Agentul conduce doar cu acordul tău scris + checklist foto." price="−40 lei/h" />
+      </div>
+    </React.Fragment>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+});
+</script><script>window.addEventListener("load", function(){ var js = Babel.transform(document.getElementById("app").textContent, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code; new Function(js)(); });</script></body></html>

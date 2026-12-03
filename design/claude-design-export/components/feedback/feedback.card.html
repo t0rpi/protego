@@ -1,0 +1,49 @@
+<!-- @dsCard group="Components" viewport="700x640" subtitle="Banner · Timeline · Toast · EmptyState · Skeleton · Disclaimer112" name="Feedback" -->
+<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18/umd/react.production.min.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><style>body{margin:0;padding:16px}#root{display:flex;flex-direction:column;gap:12px}.rw{display:flex;gap:10px;align-items:center;flex-wrap:wrap}</style></head><body><div id="root"></div><script type="text/plain" id="app">
+function findBundleNS(){ if (window.PROTEGO && window.PROTEGO.Button) return window.PROTEGO; for (const k of Object.getOwnPropertyNames(window)) { try { const v = window[k]; if (v && typeof v === "object" && v.Button && v.Chip && v.Timeline) return v; } catch (e) {} } return null; }
+async function loadDS(paths, names){ const ns = findBundleNS(); if (ns) return ns;
+  const srcs = await Promise.all(paths.map(p => fetch(p).then(r => r.text())));
+  const code = srcs.join("\n").replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const js = Babel.transform(code, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code;
+  return new Function("React", js + "\nreturn {" + names.join(",") + "};")(React); }
+
+loadDS(["../actions/Button.jsx","Toast.jsx","Banner.jsx","Timeline.jsx","EmptyState.jsx","Skeleton.jsx","Disclaimer112.jsx"],
+       ["Button","Toast","Banner","Timeline","EmptyState","Skeleton","Disclaimer112"]).then(DS => {
+const { Banner, Timeline, Toast, EmptyState, Skeleton, Disclaimer112, Button } = DS;
+const shield = <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/></svg>;
+function Demo() {
+  return (
+    <React.Fragment>
+      <div className="rw" style={{alignItems:'flex-start'}}>
+        <div style={{flex:1,display:'flex',flexDirection:'column',gap:10}}>
+          <Banner tone="review" title="Misiunea ta este în verificare">Un dispecer confirmă personal misiunile cu context sensibil. Te contactăm în ~10 minute.</Banner>
+          <Banner tone="error" title="Plata nu a putut fi preautorizată">Verifică datele cardului sau încearcă alt card.</Banner>
+          <Banner tone="success" title="Misiune confirmată">Codul tău de verificare: 7341.</Banner>
+          <Banner tone="warn" title="Cazierul expiră în 12 zile">Încarcă documentul reînnoit pentru a rămâne disponibil.</Banner>
+        </div>
+        <div style={{flex:1,display:'flex',flexDirection:'column',gap:12}}>
+          <Timeline steps={[
+            { title: 'Misiune confirmată', meta: 'Plata preautorizată · 260 lei', state: 'done' },
+            { title: 'Agentul e pe drum', meta: 'Andrei D. · SUV negru', state: 'now' },
+            { title: 'Agentul a ajuns', meta: 'Verificați codul misiunii: 7341', state: 'todo' },
+            { title: 'Protecție activă', state: 'todo' },
+          ]} />
+          <Toast>Locația ta a fost trimisă persoanei de încredere.</Toast>
+        </div>
+      </div>
+      <div className="rw" style={{alignItems:'stretch'}}>
+        <div style={{flex:1,background:'var(--ink)',border:'1px solid var(--line)',borderRadius:14}}>
+          <EmptyState icon={shield} title="Nicio misiune încă" desc="Prima ta misiune va apărea aici, cu raport și factură." action={<Button size="sm" variant="ghost">Rezervă protecție</Button>} />
+        </div>
+        <div style={{flex:1,display:'flex',flexDirection:'column',gap:12}}>
+          <Skeleton variant="card" height={72} />
+          <Skeleton count={3} />
+          <Disclaimer112 />
+        </div>
+      </div>
+    </React.Fragment>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+});
+</script><script>window.addEventListener("load", function(){ var js = Babel.transform(document.getElementById("app").textContent, { presets: [["react", { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" }]] }).code; new Function(js)(); });</script></body></html>
