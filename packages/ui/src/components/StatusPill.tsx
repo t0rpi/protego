@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { tokens } from "../tokens";
+import { ui } from "../typography";
 
 export type MissionDisplayStatus = "confirmed" | "enroute" | "arrived" | "active" | "done" | "review" | "sos";
 
@@ -32,7 +33,7 @@ export function StatusPill({ status, label }: StatusPillProps) {
   const color = STATUS_COLOR[status];
   return (
     <View
-      style={[styles.pill, { borderColor: color }]}
+      style={styles.pill}
       accessibilityRole={status === "sos" ? "alert" : "text"}
       accessibilityLiveRegion="polite"
     >
@@ -43,25 +44,27 @@ export function StatusPill({ status, label }: StatusPillProps) {
 }
 
 const styles = StyleSheet.create({
+  // `.pg-pill`: a dark, bordered capsule; only the dot and the text
+  // carry the status colour.
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.spacing[2],
+    gap: 7,
     alignSelf: "flex-start",
+    backgroundColor: "rgba(12,13,15,0.88)",
     borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
     borderRadius: tokens.radius.pill,
-    paddingVertical: tokens.spacing[1],
-    paddingHorizontal: tokens.spacing[3],
+    paddingVertical: 9,
+    paddingHorizontal: tokens.spacing[4],
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   label: {
-    fontSize: tokens.typography.size.caption,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    ...ui(700),
+    fontSize: 12.5,
   },
 });

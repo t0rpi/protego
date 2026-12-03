@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text } from "react-native";
 import { tokens } from "../tokens";
+import { ui } from "../typography";
 
 interface ChipProps {
   label: string;
@@ -8,7 +9,8 @@ interface ChipProps {
   onPress?: () => void;
 }
 
-/** design/HANDOFF.md §3 Chip — default/selected(gold border+fill)/disabled. */
+/** design/HANDOFF.md §3 Chip (`.pg-chip`) — default / selected (gold
+ * border + gold-tinted fill) / disabled. */
 export function Chip({ label, selected, disabled, onPress }: ChipProps) {
   return (
     <Pressable
@@ -24,27 +26,28 @@ export function Chip({ label, selected, disabled, onPress }: ChipProps) {
 
 const styles = StyleSheet.create({
   chip: {
-    minHeight: 38,
+    minHeight: 40,
     borderRadius: tokens.radius.pill,
     borderWidth: tokens.border.width,
     borderColor: tokens.color.semantic.border,
-    paddingHorizontal: tokens.spacing[4],
+    backgroundColor: tokens.color.semantic.surfaceCard,
+    paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
   },
   chipSelected: {
     borderColor: tokens.color.base.gold,
-    backgroundColor: tokens.color.base.goldDim,
+    backgroundColor: tokens.color.semantic.accentSoft,
   },
   chipDisabled: {
-    opacity: 0.4,
+    opacity: 0.35,
   },
   label: {
+    ...ui(600),
     color: tokens.color.semantic.textSecondary,
     fontSize: tokens.typography.size.small,
-    fontWeight: "600",
   },
   labelSelected: {
-    color: tokens.color.base.gold,
+    color: tokens.color.base.goldHi,
   },
 });

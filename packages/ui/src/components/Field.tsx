@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { tokens } from "../tokens";
+import { ui } from "../typography";
 
 interface FieldProps extends TextInputProps {
   dot?: "gold" | "dim";
@@ -8,20 +10,28 @@ interface FieldProps extends TextInputProps {
 }
 
 /**
- * design/HANDOFF.md §3 Field — states default/focus(border gold)/
- * error(border+message). `dot` = route origin/destination marker
- * (gold = confirmed, dim = pending), same convention as the booking
- * wizard's pickup/destination inputs.
+ * design/HANDOFF.md §3 Field (`.pg-field`) — states default /
+ * focus (gold border) / error (red border + message). `dot` = route
+ * origin/destination marker (gold = origin, dim = destination).
  */
-export function Field({ dot, error, label, style, ...inputProps }: FieldProps) {
+export function Field({ dot, error, label, style, onFocus, onBlur, ...inputProps }: FieldProps) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.inputRow, error ? styles.inputRowError : null]}>
+      <View style={[styles.inputRow, focused ? styles.inputRowFocused : null, error ? styles.inputRowError : null]}>
         {dot ? <View style={[styles.dot, { backgroundColor: dot === "gold" ? tokens.color.base.gold : tokens.color.semantic.textTertiary }]} /> : null}
         <TextInput
           placeholderTextColor={tokens.color.semantic.textTertiary}
           style={[styles.input, style]}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           {...inputProps}
         />
       </View>
@@ -32,37 +42,46 @@ export function Field({ dot, error, label, style, ...inputProps }: FieldProps) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: tokens.spacing[1],
+    gap: 6,
   },
   label: {
+    ...ui(500),
     color: tokens.color.semantic.textSecondary,
     fontSize: tokens.typography.size.caption,
   },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: tokens.spacing[2],
+    gap: tokens.spacing[3],
+    backgroundColor: tokens.color.semantic.surfaceCard,
     borderWidth: tokens.border.width,
     borderColor: tokens.color.semantic.border,
     borderRadius: tokens.radius.md,
-    paddingHorizontal: tokens.spacing[3],
-    minHeight: tokens.spacing.tapMin,
+    paddingHorizontal: tokens.spacing[4],
+    minHeight: 50,
+  },
+  inputRowFocused: {
+    borderColor: tokens.color.base.gold,
   },
   inputRowError: {
     borderColor: tokens.color.base.danger,
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
   },
   input: {
+    ...ui(500),
     flex: 1,
     color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.body,
+    paddingVertical: 14,
   },
   error: {
+    ...ui(500),
     color: tokens.color.base.danger,
     fontSize: tokens.typography.size.caption,
+    marginHorizontal: 2,
   },
 });

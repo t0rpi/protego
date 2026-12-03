@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from "react-native";
 import { formatMoney } from "@protego/domain";
 import { tokens } from "../tokens";
+import { tracking, ui } from "../typography";
+import { webOnly } from "../web";
 import { RowLine } from "./Card";
 
 interface QuoteLineData {
@@ -37,6 +39,7 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
             key={`${line.label}-${index}`}
             label={formatLineLabel ? formatLineLabel(line.label) : line.label}
             value={`${formatMoney(line.amount)} lei`}
+            last={index === lines.length - 1}
           />
         ))}
       </View>
@@ -45,34 +48,40 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
 }
 
 const styles = StyleSheet.create({
+  // `.pg-quotebox`: gold-edged, warm-tinted; the total is the moment of
+  // transparency (40px / 800), the breakdown always follows it.
   container: {
     backgroundColor: tokens.color.semantic.surfaceCard,
+    ...webOnly({ backgroundImage: tokens.gradient.quote.css }),
     borderRadius: tokens.radius.xl,
     borderWidth: tokens.border.width,
     borderColor: tokens.color.semantic.borderGold,
-    padding: tokens.spacing[6],
-    gap: tokens.spacing[3],
+    padding: tokens.spacing[5],
   },
   eyebrow: {
-    color: tokens.color.semantic.textSecondary,
-    fontSize: tokens.typography.size.caption,
+    ...ui(800),
+    color: tokens.color.base.gold,
+    fontSize: tokens.typography.size.micro,
     textTransform: "uppercase",
-    letterSpacing: 1.5,
+    letterSpacing: tracking(0.18, tokens.typography.size.micro),
   },
   total: {
-    color: tokens.color.base.gold,
+    ...ui(800),
+    color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.num,
-    fontWeight: "800",
+    letterSpacing: -0.5,
+    marginTop: tokens.spacing[2],
   },
   note: {
+    ...ui(400),
     color: tokens.color.semantic.textTertiary,
-    fontSize: tokens.typography.size.small,
+    fontSize: 12.5,
+    lineHeight: 12.5 * tokens.typography.lineHeight.note,
+    marginTop: tokens.spacing[2],
   },
   lines: {
-    marginTop: tokens.spacing[2],
-    gap: tokens.spacing[2],
+    marginTop: tokens.spacing[4],
     borderTopWidth: tokens.border.width,
     borderTopColor: tokens.color.semantic.border,
-    paddingTop: tokens.spacing[3],
   },
 });
