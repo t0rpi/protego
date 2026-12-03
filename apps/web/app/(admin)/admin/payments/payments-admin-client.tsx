@@ -115,7 +115,7 @@ export function PaymentsAdminClient() {
               key={p.id}
               className={`border-b border-[var(--border)] ${p.status === "failed" ? "bg-[var(--danger)]/10" : ""}`}
             >
-              <td className="py-2">{new Date(p.created_at).toLocaleString()}</td>
+              <td className="py-2">{new Date(p.created_at).toLocaleString("ro-RO")}</td>
               <td className="py-2">#{p.mission_id.slice(0, 8)}</td>
               <td className="py-2">{p.type}</td>
               <td className="py-2">

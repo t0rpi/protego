@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "../../../../lib/supabase/client";
+import { mobilityLabel, serviceLabel } from "../../../../lib/labels";
 
 interface QueueRow {
   id: string;
@@ -117,9 +118,9 @@ export function QueueClient() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-b border-[var(--border)]">
-              <td className="py-2">{row.service_key}</td>
+              <td className="py-2">{serviceLabel(row.service_key)}</td>
               <td className="py-2">{row.city}</td>
-              <td className="py-2">{row.mobility}</td>
+              <td className="py-2">{mobilityLabel(row.mobility)}</td>
               <td className="py-2">
                 {row.elevated_priority ? (
                   <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
