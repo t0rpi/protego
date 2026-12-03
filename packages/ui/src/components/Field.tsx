@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { tokens } from "../tokens";
 import { ui } from "../typography";
+import { webOnly } from "../web";
 
 interface FieldProps extends TextInputProps {
   dot?: "gold" | "dim";
@@ -77,6 +78,7 @@ const styles = StyleSheet.create({
     color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.body,
     paddingVertical: 14,
+    ...webOnly({ outlineStyle: "none" }),
   },
   error: {
     ...ui(500),

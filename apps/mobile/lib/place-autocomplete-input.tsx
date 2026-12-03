@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { tokens } from "@protego/ui";
+import { tokens, ui, webOnly } from "@protego/ui";
 import { autocompletePlaces, geocodeAddress, type GeocodeResult, type PlacePrediction } from "./places";
 import { bookingStyles as s } from "./booking-styles";
 
@@ -18,6 +18,8 @@ interface PlaceAutocompleteInputProps {
    * confirmation banner stays hidden. */
   isConfirmed: boolean;
   placeholder?: string;
+  /** Route marker inside the field, as in the design: gold = pickup, dim = destination. */
+  dot?: "gold" | "dim";
   /** Client-6: lets a caller intercept focus to prompt for a disabled
    * GPS/permission state before the keyboard comes up — never blocks
    * typing, just fires alongside the normal focus behavior. */
@@ -49,6 +51,7 @@ export function PlaceAutocompleteInput({
   onSelect,
   isConfirmed,
   placeholder,
+  dot,
   onFocus,
 }: PlaceAutocompleteInputProps) {
   const { t } = useTranslation();
@@ -60,13 +63,17 @@ export function PlaceAutocompleteInput({
   // word to the client. An empty result is normal ("nothing matches
   // yet"); a FAILED lookup is not, and now says so.
   const [lookupFailed, setLookupFailed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const sessionTokenRef = useRef(randomSessionToken());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const geocodeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (value.trim().length < 3) {
+    // A confirmed value is a suggestion the client already picked; looking
+    // it up again only reopened the list under the field they had just
+    // finished with (seen on the 2026-12-03 walkthrough).
+    if (isConfirmed || value.trim().length < 3) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPredictions([]);
       return;
@@ -85,7 +92,7 @@ export function PlaceAutocompleteInput({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [value]);
+  }, [value, isConfirmed]);
 
   useEffect(() => {
     if (geocodeDebounceRef.current) clearTimeout(geocodeDebounceRef.current);
@@ -122,14 +129,28 @@ export function PlaceAutocompleteInput({
 
   return (
     <View>
-      <TextInput
-        style={s.input}
-        value={value}
-        onChangeText={onChangeText}
-        onFocus={onFocus}
-        placeholder={placeholder}
-        placeholderTextColor="#6B7178"
-      />
+      <View style={[fieldStyles.row, focused ? fieldStyles.rowFocused : null]}>
+        {dot ? (
+          <View
+            style={[
+              fieldStyles.dot,
+              { backgroundColor: dot === "gold" ? tokens.color.base.gold : tokens.color.semantic.textTertiary },
+            ]}
+          />
+        ) : null}
+        <TextInput
+          style={fieldStyles.input}
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={() => {
+            setFocused(true);
+            onFocus?.();
+          }}
+          onBlur={() => setFocused(false)}
+          placeholder={placeholder}
+          placeholderTextColor={tokens.color.semantic.textTertiary}
+        />
+      </View>
       {lookupFailed && !isConfirmed && value.trim().length >= 3 ? (
         <Text style={[s.error, { marginTop: tokens.spacing[1] }]}>{t("booking.addressLookupError")}</Text>
       ) : null}
@@ -187,3 +208,35 @@ export function PlaceAutocompleteInput({
     </View>
   );
 }
+
+// Design `.pg-field`: card surface, 14px radius, gold border while
+// focused, and an optional 9px route dot before the text.
+const fieldStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[3],
+    backgroundColor: tokens.color.semantic.surfaceCard,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    borderRadius: tokens.radius.md,
+    paddingHorizontal: tokens.spacing[4],
+    minHeight: 50,
+  },
+  rowFocused: {
+    borderColor: tokens.color.base.gold,
+  },
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+  },
+  input: {
+    ...ui(500),
+    flex: 1,
+    color: tokens.color.semantic.textPrimary,
+    fontSize: tokens.typography.size.body,
+    paddingVertical: 14,
+    ...webOnly({ outlineStyle: "none" }),
+  },
+});
