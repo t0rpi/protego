@@ -22,6 +22,7 @@
     "@protego/supabase": "workspace:*",
     "@protego/ui": "workspace:*",
     "@protego/validation": "workspace:*",
+    "@stripe/stripe-js": "10.3.0",
     "@stripe/stripe-react-native": "0.64.0",
     "expo": "~57.0.8",
     "expo-constants": "~57.0.7",

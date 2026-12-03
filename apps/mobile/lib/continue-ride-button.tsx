@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { StripeProvider, useStripe } from "@stripe/stripe-react-native";
+import { StripeProvider, useStripe } from "./stripe";
 import { computeSegmentQuote, isWeekendPricingWindow, type PricingConfig } from "@protego/domain";
 import { supabase } from "./supabase";
 import { createSegmentPayment } from "./payments";
