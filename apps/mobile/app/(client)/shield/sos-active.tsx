@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, Text, View, Pressable, Linking, Alert } from "react-native";
+import { StyleSheet, Text, View, Pressable, Linking } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
+import { showNotice } from "../../../lib/notice";
 
 /**
  * Active-SOS screen (design `sos.*`) — shown right after
@@ -26,7 +27,7 @@ export default function ShieldSosActiveScreen() {
     const { error } = await supabase.rpc("cancel_sos", { p_event_id: eventId });
     setCancelling(false);
     if (error) {
-      Alert.alert(t("common.close"), error.message);
+      showNotice(t("common.errorTitle"), error.message);
       return;
     }
     setCancelled(true);

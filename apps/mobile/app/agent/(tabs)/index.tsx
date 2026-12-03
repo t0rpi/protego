@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@protego/domain";
 import { CardSkeleton } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 interface AgentRow {
   status: "in_review" | "approved" | "active" | "blocked";
@@ -34,9 +36,9 @@ interface MissionBanner {
  * banner below is read-only, sourced from the same agent_documents
  * table M1 already built.
  *
- * Relocated into (agent)/(tabs)/ (2026-08-04, tab bar nav pass) — same
- * URL ("/agent"), unchanged content; group folders don't affect the
- * route path, only this file's own name does.
+ * Lives at agent/(tabs)/index.tsx since 2026-12-03 — same URL
+ * ("/agent"). The whole agent area moved under a real "agent" folder;
+ * see agent/_layout.tsx for why.
  */
 export default function AgentHomeScreen() {
   const { t } = useTranslation();
@@ -215,7 +217,7 @@ export default function AgentHomeScreen() {
                 {agent.rating ? `★ ${agent.rating}` : "—"} {t("agentApp.rating")} · {missionsCount} {t("agentApp.missions")}
               </Text>
               <Text style={s.cardDesc}>
-                {weekEarnings.toFixed(2)} lei · {t("agentApp.thisWeek")}
+                {formatMoney(weekEarnings)} lei · {t("agentApp.thisWeek")}
               </Text>
             </View>
 
@@ -244,14 +246,18 @@ export default function AgentHomeScreen() {
             ) : null}
 
             {offerBanner ? (
-              <Pressable style={[s.card, s.cardSelected]} onPress={() => router.push(`/offer/${offerBanner.offer_id}`)}>
+              <Pressable style={[s.card, s.cardSelected]} onPress={() => router.push(`/agent/offer/${offerBanner.offer_id}`)}>
                 <Text style={s.cardTitle}>{t("agentApp.offerTitle")} · {t("agentApp.offerNew")}</Text>
-                <Text style={s.cardDesc}>{offerBanner.service_key}</Text>
+                <Text style={s.cardDesc}>
+                  {SERVICE_TITLE_KEY[offerBanner.service_key]
+                    ? t(SERVICE_TITLE_KEY[offerBanner.service_key])
+                    : offerBanner.service_key}
+                </Text>
               </Pressable>
             ) : null}
 
             {missionBanner ? (
-              <Pressable style={s.card} onPress={() => router.push(`/mission/${missionBanner.mission_id}`)}>
+              <Pressable style={s.card} onPress={() => router.push(`/agent/mission/${missionBanner.mission_id}`)}>
                 <Text style={s.cardTitle}>{t("agentApp.nextMission")}</Text>
                 <Text style={s.cardDesc}>{missionBanner.mission_status}</Text>
               </Pressable>

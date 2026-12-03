@@ -78,7 +78,7 @@ export function MissionShareClient({ token }: { token: string }) {
             {status.position.lat.toFixed(4)}, {status.position.lng.toFixed(4)}
           </p>
           <p className="text-xs text-[var(--text-secondary)]">
-            actualizat {new Date(status.position.recorded_at).toLocaleTimeString()}
+            actualizat {new Date(status.position.recorded_at).toLocaleTimeString("ro-RO")}
           </p>
         </div>
       ) : (

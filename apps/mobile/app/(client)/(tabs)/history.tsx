@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@protego/domain";
 import { Button, Card, CardSkeleton, StatusPill, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { ACTIVE_MISSION_STATUSES } from "../../../lib/mission-status";
 import { cancelMissionPayment } from "../../../lib/payments";
 import { SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { formatDate, formatTime } from "../../../lib/format";
 
 interface HistoryMission {
   id: string;
@@ -178,8 +180,7 @@ export default function HistoryScreen() {
                 </Text>
                 <Text style={styles.address}>{mission.destination_address ?? mission.pickup_address ?? ""}</Text>
                 <Text style={styles.date}>
-                  {new Date(mission.created_at).toLocaleDateString()}{" "}
-                  {new Date(mission.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  {formatDate(mission.created_at)} {formatTime(mission.created_at)}
                 </Text>
                 <View style={styles.actions}>
                   <Button
@@ -217,8 +218,8 @@ export default function HistoryScreen() {
             <Card key={mission.id} style={styles.card}>
               <StatusPill status="done" label={t("tracking.done")} />
               <Text style={styles.address}>{mission.destination_address ?? mission.pickup_address ?? ""}</Text>
-              <Text style={styles.date}>{new Date(mission.created_at).toLocaleDateString()}</Text>
-              {mission.total !== null ? <Text style={styles.total}>{mission.total} lei</Text> : null}
+              <Text style={styles.date}>{formatDate(mission.created_at)}</Text>
+              {mission.total !== null ? <Text style={styles.total}>{formatMoney(mission.total)} lei</Text> : null}
               <View style={styles.actions}>
                 <Button
                   label={t("history.repeat")}

@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
+import { formatMoney } from "@protego/domain";
 import { tokens } from "../tokens";
 import { RowLine } from "./Card";
 
@@ -27,7 +28,7 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
     <View style={styles.container}>
       <Text style={styles.eyebrow}>{eyebrow}</Text>
       <Text style={styles.total}>
-        {total} {currency === "RON" ? "lei" : currency}
+        {formatMoney(total)} {currency === "RON" ? "lei" : currency}
       </Text>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       <View style={styles.lines}>
@@ -35,7 +36,7 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
           <RowLine
             key={`${line.label}-${index}`}
             label={formatLineLabel ? formatLineLabel(line.label) : line.label}
-            value={`${line.amount} lei`}
+            value={`${formatMoney(line.amount)} lei`}
           />
         ))}
       </View>

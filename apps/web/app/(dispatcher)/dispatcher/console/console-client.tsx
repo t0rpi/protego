@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   computeMapBounds,
   decodePolyline,
+  formatMoney,
   projectToUnit,
   rankAgentSuggestions,
   SOS_PROTOCOL_STEPS,
@@ -11,6 +12,14 @@ import {
   type MapMarker,
 } from "@protego/domain";
 import { createClient } from "../../../../lib/supabase/client";
+import {
+  agentDisplayName,
+  agentPreferenceLabel,
+  dressCodeLabel,
+  missionStatusLabel,
+  mobilityLabel,
+  serviceLabel,
+} from "../../../../lib/labels";
 
 type Tab = "map" | "sos" | "risk" | "handover";
 
@@ -176,7 +185,10 @@ function formatElapsed(createdAt: string, now: Date): string {
   const mins = Math.max(0, Math.floor((now.getTime() - new Date(createdAt).getTime()) / 60000));
   if (mins < 1) return "chiar acum";
   if (mins < 60) return `${mins} min`;
-  return `${Math.floor(mins / 60)}h ${mins % 60}min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `${hours}h ${mins % 60}min`;
+  // A mission left open for months read "2823h 12min".
+  return `${Math.floor(hours / 24)} zile`;
 }
 
 export function ConsoleClient() {
@@ -452,7 +464,12 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
         id: m.id,
         status: m.status,
         city: m.city,
-        agent_name: offer ? (offer as unknown as { profiles: { full_name: string | null } }).profiles.full_name : null,
+        agent_name: offer
+          ? agentDisplayName(
+              (offer as unknown as { profiles: { full_name: string | null } | null }).profiles?.full_name,
+              offer.agent_id
+            )
+          : null,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
       });
     }
@@ -553,7 +570,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
               kind: "agent",
               lat: m.position.lat,
               lng: m.position.lng,
-              label: `${m.agent_name ?? "agent"} · ${m.status}`,
+              label: `${m.agent_name ?? "agent"} · ${missionStatusLabel(m.status)}`,
             }))}
         />
       </section>
@@ -571,7 +588,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
           <tbody>
             {active.map((m) => (
               <tr key={m.id} className="border-b border-[var(--border)]">
-                <td className="py-2">{m.status}</td>
+                <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
                 <td className="py-2">{m.agent_name ?? "—"}</td>
               </tr>
@@ -601,7 +618,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
                 onClick={() => openDetail(row.id)}
               >
-                <td className="py-2">{row.service_key}</td>
+                <td className="py-2">{serviceLabel(row.service_key)}</td>
                 <td className="py-2">{row.city}</td>
                 <td className="py-2 text-xs text-[var(--text-secondary)]">
                   {formatElapsed(row.created_at, now)}
@@ -622,7 +639,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                     <option value="">— alege agent —</option>
                     {ranked.map((a) => (
                       <option key={a.agentId} value={a.agentId} disabled={!a.is_available}>
-                        {a.full_name ?? a.agentId} · ★{a.rating ?? "—"} · {a.badgeCount} badge-uri
+                        {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} badge-uri
                         {a.hasVehicle ? " · vehicul" : ""} · {a.is_available ? "disponibil" : "ocupat"}
                       </option>
                     ))}
@@ -685,17 +702,17 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 ) : null}
                 <p>
                   <span className="text-[var(--text-secondary)]">Preț estimat:</span>{" "}
-                  {detail.quote_total !== null ? `${detail.quote_total} lei` : "—"}
+                  {detail.quote_total !== null ? `${formatMoney(detail.quote_total)} lei` : "—"}
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Programare:</span>{" "}
                   {detail.scheduled_at ? new Date(detail.scheduled_at).toLocaleString("ro-RO") : "acum"}
                 </p>
                 <p>
-                  <span className="text-[var(--text-secondary)]">Mobilitate:</span> {detail.mobility ?? "—"} ·{" "}
-                  <span className="text-[var(--text-secondary)]">Ținută:</span> {detail.dress_code ?? "—"} ·{" "}
+                  <span className="text-[var(--text-secondary)]">Mobilitate:</span> {mobilityLabel(detail.mobility)} ·{" "}
+                  <span className="text-[var(--text-secondary)]">Ținută:</span> {dressCodeLabel(detail.dress_code)} ·{" "}
                   <span className="text-[var(--text-secondary)]">Preferință agent:</span>{" "}
-                  {detail.agent_preference ?? "—"}
+                  {agentPreferenceLabel(detail.agent_preference)}
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Context:</span>{" "}
@@ -1166,7 +1183,7 @@ function HandoverTab() {
         <p className="mb-2 text-sm font-semibold">Predări anterioare</p>
         {history.map((h) => (
           <div key={h.id} className="mb-2 rounded border border-[var(--border)] p-2 text-xs">
-            <p className="text-[var(--text-secondary)]">{new Date(h.created_at).toLocaleString()}</p>
+            <p className="text-[var(--text-secondary)]">{new Date(h.created_at).toLocaleString("ro-RO")}</p>
             {h.note ? <p>{h.note}</p> : null}
           </div>
         ))}

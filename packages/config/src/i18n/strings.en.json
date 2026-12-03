@@ -7,6 +7,8 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "close": "Close",
+    "signOut": "Sign out",
+    "errorTitle": "Something went wrong",
     "later": "I'll do this later",
     "lei": "{{amount}} lei",
     "perHour": "{{amount}} lei/h"
@@ -86,7 +88,7 @@
     "badge": "Shield · free",
     "sosHold": "hold for 3 seconds",
     "sosRelease": "release to cancel · {{n}}",
-    "sosNote": "The alert reaches the PROTEGO dispatch center instantly, with your location. A dispatcher calls you in under 60 seconds.",
+    "sosNote": "The alert goes to PROTEGO dispatch with your location, and a dispatcher calls you as soon as possible. If you are in immediate danger, call 112.",
     "tools": "Shield tools",
     "wwmTitle": "Walk With Me",
     "wwmDesc": "Check-in with a timer. If you don't confirm arrival → we check on you.",
@@ -160,6 +162,7 @@
     "distanceUnavailable": "Couldn't calculate the distance automatically — an estimate will be used.",
     "usingAddress": "Using address: {{address}}",
     "confirmAddressesHint": "Confirm the addresses to continue.",
+    "addressLookupError": "Address search isn't working right now. Please try again in a few minutes.",
     "confirmVehicleHint": "Check all 3 conditions to continue.",
     "chooseMobilityHint": "Choose an option to continue.",
     "zoneNote": "We operate in the Oradea area (pilot city).",
@@ -296,7 +299,7 @@
     "vehicleVal": "Black SUV · premium",
     "plate": "Plate",
     "code": "Mission verification code",
-    "codeHint": "Ask the agent for the code on arrival. If it doesn't match, press SOS — dispatch intervenes immediately.",
+    "codeHint": "Ask the agent for the code when they arrive. If it doesn't match, don't go with them and press SOS.",
     "track": "Track live",
     "missions": "{{n}} missions"
   },
@@ -332,6 +335,7 @@
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
     "placeholder": "Write a message…",
+    "send": "Send",
     "activeBadge": "active mission",
     "sent": "Message sent"
   },
@@ -450,6 +454,7 @@
     "evidence": "Evidence",
     "sendIncident": "Send report to dispatch",
     "doneTitle": "Well done, {{name}}.",
+    "doneTitleNoName": "Well done.",
     "doneNote": "The mission report was filled in automatically from your statuses. Review and send.",
     "incidents": "Incidents",
     "none": "none",

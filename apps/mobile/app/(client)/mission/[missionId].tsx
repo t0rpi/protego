@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@protego/domain";
 import { Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { cancelMissionPayment } from "../../../lib/payments";
 import { computeRoute, geocodeAddress } from "../../../lib/places";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { formatTime } from "../../../lib/format";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
 
@@ -380,7 +382,7 @@ export default function ClientMissionScreen() {
               encodedPolyline={routeInfo?.polyline ?? null}
             />
             {position ? (
-              <Text style={s.note}>{new Date(position.recorded_at).toLocaleTimeString()}</Text>
+              <Text style={s.note}>{formatTime(position.recorded_at, { seconds: true })}</Text>
             ) : null}
           </>
         ) : (
@@ -426,7 +428,7 @@ export default function ClientMissionScreen() {
           onChangeText={setMessageBody}
         />
         <Pressable style={s.button} onPress={sendMessage}>
-          <Text style={s.buttonText}>{t("chat.sent")}</Text>
+          <Text style={s.buttonText}>{t("chat.send")}</Text>
         </Pressable>
 
         {error ? <Text style={s.error}>{error}</Text> : null}
@@ -486,9 +488,9 @@ export default function ClientMissionScreen() {
             {receipt ? (
               <Card style={{ gap: tokens.spacing[2] }}>
                 {receipt.lines.map((line, index) => (
-                  <RowLine key={`${line.label}-${index}`} label={line.label} value={`${line.amount} lei`} />
+                  <RowLine key={`${line.label}-${index}`} label={line.label} value={`${formatMoney(line.amount)} lei`} />
                 ))}
-                <RowLine label={t("quote.total")} value={`${receipt.total} lei`} strong gold />
+                <RowLine label={t("quote.total")} value={`${formatMoney(receipt.total)} lei`} strong gold />
               </Card>
             ) : null}
             <Text style={s.note}>{t("summary.note")}</Text>

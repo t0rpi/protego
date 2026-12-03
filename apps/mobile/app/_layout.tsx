@@ -6,6 +6,7 @@ import { tokens } from "@protego/ui";
 import { AuthProvider, useAuth } from "../lib/auth-context";
 import { StripeKeyBootWarning } from "../lib/stripe-key-guard";
 import { setupNotificationNavigation } from "../lib/push";
+import { NoticeHost } from "../lib/notice";
 
 /**
  * Root layout. M1 adds i18n init + auth session context, both consumed by
@@ -33,6 +34,7 @@ export default function RootLayout() {
             at boot, on every screen — not silently until someone happens
             to reach a payment step. __DEV__-only, see stripe-key-guard.tsx. */}
         <StripeKeyBootWarning />
+        <NoticeHost />
       </View>
     </AuthProvider>
   );
@@ -78,7 +80,7 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={Boolean(session)}>
         <Stack.Screen name="(client)" />
-        <Stack.Screen name="(agent)" />
+        <Stack.Screen name="agent" />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" />

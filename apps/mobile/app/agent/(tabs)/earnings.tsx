@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@protego/domain";
 import { CardSkeleton } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { formatDate } from "../../../lib/format";
 
 interface EarningRow {
   amount: number;
@@ -20,8 +22,7 @@ interface EarningRow {
  * EXECUTION (agentApp.payout: "Payout automat luni") is M5 — this
  * screen is read-only.
  *
- * Relocated into (agent)/(tabs)/ (2026-08-04, tab bar nav pass) — same
- * URL ("/earnings"), unchanged content.
+ * URL is "/agent/earnings" since 2026-12-03 (see agent/_layout.tsx).
  */
 export default function EarningsScreen() {
   const { t } = useTranslation();
@@ -74,15 +75,15 @@ export default function EarningsScreen() {
 
         <View style={s.card}>
           <Text style={s.label}>Azi</Text>
-          <Text style={s.quoteTotal}>{day.toFixed(2)} lei</Text>
+          <Text style={s.quoteTotal}>{formatMoney(day)} lei</Text>
         </View>
         <View style={s.card}>
           <Text style={s.label}>{t("agentApp.thisWeek")}</Text>
-          <Text style={s.quoteTotal}>{week.toFixed(2)} lei</Text>
+          <Text style={s.quoteTotal}>{formatMoney(week)} lei</Text>
         </View>
         <View style={s.card}>
           <Text style={s.label}>Ultimele 30 zile</Text>
-          <Text style={s.quoteTotal}>{month.toFixed(2)} lei</Text>
+          <Text style={s.quoteTotal}>{formatMoney(month)} lei</Text>
         </View>
 
         <Text style={s.label}>Istoric</Text>
@@ -91,8 +92,8 @@ export default function EarningsScreen() {
         ) : (
           rows.map((row, index) => (
             <View style={s.quoteLine} key={`${row.created_at}-${index}`}>
-              <Text style={s.quoteLineLabel}>{new Date(row.created_at).toLocaleDateString()}</Text>
-              <Text style={s.quoteLineAmount}>{Number(row.amount).toFixed(2)} lei</Text>
+              <Text style={s.quoteLineLabel}>{formatDate(row.created_at)}</Text>
+              <Text style={s.quoteLineAmount}>{formatMoney(Number(row.amount))} lei</Text>
             </View>
           ))
         )}

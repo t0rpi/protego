@@ -89,7 +89,7 @@ export default function AgentProfileScreen() {
           {agent.rating ? <Text style={styles.rating}>★ {agent.rating}</Text> : null}
         </Card>
 
-        <Button label={t("common.close")} variant="ghost" onPress={() => supabase.auth.signOut()} />
+        <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
       </ScrollView>
     </View>
   );

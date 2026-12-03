@@ -54,6 +54,12 @@ export function PlaceAutocompleteInput({
   const { t } = useTranslation();
   const [predictions, setPredictions] = useState<PlacePrediction[]>([]);
   const [geocodeSuggestion, setGeocodeSuggestion] = useState<GeocodeResult | null>(null);
+  // Live tour 2026-12-03: with the Google key rejected, both lookups
+  // below failed on every keystroke and the field just sat there — no
+  // suggestions, no confirmation banner, no way past step 1, and not a
+  // word to the client. An empty result is normal ("nothing matches
+  // yet"); a FAILED lookup is not, and now says so.
+  const [lookupFailed, setLookupFailed] = useState(false);
   const sessionTokenRef = useRef(randomSessionToken());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const geocodeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -67,8 +73,14 @@ export function PlaceAutocompleteInput({
     }
     debounceRef.current = setTimeout(() => {
       autocompletePlaces(value, sessionTokenRef.current)
-        .then(setPredictions)
-        .catch(() => setPredictions([]));
+        .then((results) => {
+          setPredictions(results);
+          setLookupFailed(false);
+        })
+        .catch(() => {
+          setPredictions([]);
+          setLookupFailed(true);
+        });
     }, 300);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -82,8 +94,14 @@ export function PlaceAutocompleteInput({
     if (isConfirmed || value.trim().length < 5) return;
     geocodeDebounceRef.current = setTimeout(() => {
       geocodeAddress(value)
-        .then(setGeocodeSuggestion)
-        .catch(() => setGeocodeSuggestion(null));
+        .then((result) => {
+          setGeocodeSuggestion(result);
+          setLookupFailed(false);
+        })
+        .catch(() => {
+          setGeocodeSuggestion(null);
+          setLookupFailed(true);
+        });
     }, 700);
     return () => {
       if (geocodeDebounceRef.current) clearTimeout(geocodeDebounceRef.current);
@@ -112,6 +130,9 @@ export function PlaceAutocompleteInput({
         placeholder={placeholder}
         placeholderTextColor="#6B7178"
       />
+      {lookupFailed && !isConfirmed && value.trim().length >= 3 ? (
+        <Text style={[s.error, { marginTop: tokens.spacing[1] }]}>{t("booking.addressLookupError")}</Text>
+      ) : null}
       {predictions.length > 0 ? (
         <View style={{ borderWidth: tokens.border.width, borderColor: tokens.color.base.line, borderRadius: tokens.radius.md, backgroundColor: tokens.color.base.graphite, marginTop: tokens.spacing[1] }}>
           <FlatList
