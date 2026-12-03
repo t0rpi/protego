@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "PROTEGO — Romania's personal-safety infrastructure. Monorepo root.",
   "engines": {
-    "node": ">=20 <25",
+    "node": ">=22 <25",
     "pnpm": ">=9.15.0 <10"
   },
   "packageManager": "pnpm@9.15.4",
