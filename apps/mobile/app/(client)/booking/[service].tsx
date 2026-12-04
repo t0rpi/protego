@@ -24,7 +24,9 @@ import {
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
-import { PaymentStep } from "../../../lib/payment-step";
+import { AbandonBooking } from "../../../lib/abandon-booking";
+import { showNotice } from "../../../lib/notice";
+import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { PlaceAutocompleteInput } from "../../../lib/place-autocomplete-input";
 import { computeRoute, type PlacePrediction } from "../../../lib/places";
 import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
@@ -161,6 +163,7 @@ export default function BookingWizardScreen() {
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentPhase, setPaymentPhase] = useState<PaymentPhase>("idle");
 
   // Last-mile + vehicle-km pricing rates (2026-08-04 v2.4) — fetched once
   // the service row is known, so the wizard can show the client the real
@@ -690,6 +693,13 @@ export default function BookingWizardScreen() {
                 : step === "quote"
                   ? t("quote.title")
                   : t("pay.title");
+
+  // The client gave the booking up from the quote or the payment step;
+  // the mission is already cancelled on the server (AbandonBooking).
+  function leaveAfterAbandon() {
+    showNotice(t("booking.abandonedTitle"), t("booking.abandonedBody"));
+    router.replace("/");
+  }
 
   function goBack() {
     const previous = PREVIOUS_STEP[step];
@@ -1232,18 +1242,25 @@ export default function BookingWizardScreen() {
               loading={busy}
               onPress={proceedFromQuote}
             />
+            {missionId && !busy ? <AbandonBooking missionId={missionId} onAbandoned={leaveAfterAbandon} /> : null}
           </>
         )}
 
         {step === "payment" && missionId && (
-          <PaymentStep
-            missionId={missionId}
-            amount={quoteTotal}
-            onSuccess={(code) => {
-              setVerificationCode(code);
-              setStep("result");
-            }}
-          />
+          <>
+            <PaymentStep
+              missionId={missionId}
+              amount={quoteTotal}
+              onPhaseChange={setPaymentPhase}
+              onSuccess={(code) => {
+                setVerificationCode(code);
+                setStep("result");
+              }}
+            />
+            {/* Offered only while no payment is in flight and nothing can
+                be held on the card (see PaymentPhase). */}
+            {paymentPhase === "idle" ? <AbandonBooking missionId={missionId} onAbandoned={leaveAfterAbandon} /> : null}
+          </>
         )}
       </ScrollView>
     </View>

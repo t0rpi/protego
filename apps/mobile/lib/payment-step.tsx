@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
-import { Card, RowLine } from "@protego/ui";
+import { Banner, Card, RowLine } from "@protego/ui";
 import { StripeProvider, useStripe } from "./stripe";
 import { supabase } from "./supabase";
 import { authorizeMissionPayment } from "./payments";
@@ -21,14 +21,26 @@ import { hasStripePublishableKey, PaymentErrorBoundary, StripeKeyMissing } from 
  * to this exact point, with only the real card-entry step needing an
  * EAS dev-client build.
  */
+/**
+ * Where the payment stands, for the screen around this step:
+ * - "idle": nothing is in flight and no money is held — also the state
+ *   after the client closes the card form or a card is refused;
+ * - "busy": the card form is open or the result is being checked;
+ * - "pending": the card form succeeded but the mission is not confirmed
+ *   yet, so a hold may already sit on the card.
+ * Only "idle" is a state in which the booking can simply be given up.
+ */
+export type PaymentPhase = "idle" | "busy" | "pending";
+
 interface PaymentStepProps {
   missionId: string;
   /** The quoted total, shown as "Se blochează acum"; the server decides the real amount. */
   amount?: number | null;
   onSuccess: (verificationCode: string | null) => void;
+  onPhaseChange?: (phase: PaymentPhase) => void;
 }
 
-export function PaymentStep({ missionId, amount, onSuccess }: PaymentStepProps) {
+export function PaymentStep({ missionId, amount, onSuccess, onPhaseChange }: PaymentStepProps) {
   if (!hasStripePublishableKey()) {
     return <StripeKeyMissing />;
   }
@@ -36,17 +48,25 @@ export function PaymentStep({ missionId, amount, onSuccess }: PaymentStepProps) 
   return (
     <PaymentErrorBoundary>
       <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ""}>
-        <PaymentStepInner missionId={missionId} amount={amount} onSuccess={onSuccess} />
+        <PaymentStepInner missionId={missionId} amount={amount} onSuccess={onSuccess} onPhaseChange={onPhaseChange} />
       </StripeProvider>
     </PaymentErrorBoundary>
   );
 }
 
-function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
+function PaymentStepInner({ missionId, amount, onSuccess, onPhaseChange }: PaymentStepProps) {
   const { t } = useTranslation();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The client closed the card form without paying: not an error, and
+  // said calmly — nothing was held, they can try again or give up.
+  const [canceled, setCanceled] = useState(false);
+
+  function settle(phase: PaymentPhase) {
+    setBusy(phase === "busy");
+    onPhaseChange?.(phase);
+  }
 
   /**
    * Real Stripe manual-capture authorization (audit §4.1). The mission
@@ -57,8 +77,9 @@ function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
    * rather than assuming success the instant presentPaymentSheet returns.
    */
   async function confirmPayment() {
-    setBusy(true);
+    settle("busy");
     setError(null);
+    setCanceled(false);
 
     try {
       const { client_secret } = await authorizeMissionPayment(missionId);
@@ -68,19 +89,21 @@ function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
         paymentIntentClientSecret: client_secret,
       });
       if (initError) {
-        setBusy(false);
+        settle("idle");
         setError(initError.message);
         return;
       }
 
       const { error: presentError } = await presentPaymentSheet();
       if (presentError) {
-        setBusy(false);
-        setError(presentError.message);
+        settle("idle");
+        // Same code from Stripe's native sheet and from the web form.
+        if (String(presentError.code) === "Canceled") setCanceled(true);
+        else setError(presentError.message);
         return;
       }
     } catch (paymentError) {
-      setBusy(false);
+      settle("idle");
       setError(paymentError instanceof Error ? paymentError.message : "eroare la plată");
       return;
     }
@@ -92,14 +115,14 @@ function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
         .eq("id", missionId)
         .single();
       if (mission?.status === "confirmed") {
-        setBusy(false);
+        settle("idle");
         onSuccess(mission.verification_code ?? null);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 800));
     }
 
-    setBusy(false);
+    settle("pending");
     setError(t("pay.processing"));
   }
 
@@ -117,6 +140,7 @@ function PaymentStepInner({ missionId, amount, onSuccess }: PaymentStepProps) {
       <Text style={s.note}>{t("pay.cardMeta")}</Text>
       <Text style={s.note}>{t("pay.stripe")}</Text>
 
+      {canceled ? <Banner tone="info">{t("pay.canceled")}</Banner> : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
 
       <View style={s.grow} />

@@ -78,8 +78,20 @@ select ok(
   'the first continuation is segment_number 2 (segment 1 is the implicit original destination)'
 );
 
+-- request_mission_segment() prices the continuation at the night and
+-- weekend coefficients of the moment it is requested, so the expected
+-- cost is compute_segment_quote()'s for that same moment (96.80 on a
+-- weekday afternoon, as pinned above with explicit flags). A literal
+-- 96.80 here made this file fail on every night and weekend run.
 select ok(
-  (select incremental_cost from public.mission_segments where mission_id = :'mission_id'::uuid) = 96.80,
+  (select incremental_cost from public.mission_segments where mission_id = :'mission_id'::uuid) = (
+    select (public.compute_segment_quote(
+      'Oradea', 20, 10,
+      extract(hour from now()) >= 22 or extract(hour from now()) < 6,
+      public.is_weekend_pricing_window(now()),
+      false
+    ) ->> 'total')::numeric
+  ),
   'the stored incremental_cost matches compute_segment_quote''s own math'
 );
 
