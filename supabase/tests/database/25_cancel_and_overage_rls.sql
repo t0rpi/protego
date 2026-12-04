@@ -1,6 +1,26 @@
 begin;
 
-select plan(14);
+select plan(16);
+
+-- The functions under test price by the clock: the night and weekend
+-- coefficients come from now(), or from the mission's own start time.
+-- The amounts expected below used to be written down as weekday-daytime
+-- figures (120.516, 101.64, 314.60), so this file failed on every run
+-- between 22:00 and 06:00 and all weekend, whatever the change under
+-- test. They are now computed for the instant the run happens at:
+-- the fee against the estimate stored for that mission, and each
+-- estimate against compute_quote() / compute_overage_quote() called
+-- with the same flags the function under test derives. now() is the
+-- transaction's start time, so it is the very instant those functions
+-- see. Absolute price levels stay pinned in 23_pricing_v2_3.sql and
+-- 28_pricing_v2_4.sql, which pass the flags explicitly.
+select
+  (extract(hour from now()) >= 22 or extract(hour from now()) < 6) as night_now,
+  public.is_weekend_pricing_window(now()) as weekend_now,
+  (extract(hour from now() + interval '10 minutes') >= 22
+    or extract(hour from now() + interval '10 minutes') < 6) as night_in_10,
+  public.is_weekend_pricing_window(now() + interval '10 minutes') as weekend_in_10
+\gset
 
 select tests.create_test_user('alice-cancel') as alice_id \gset
 select tests.create_test_user('bob-cancel') as bob_id \gset
@@ -55,10 +75,10 @@ select is(
 );
 
 -- 3: a confirmed mission scheduled only 10 minutes out (breaches the
--- 60-minute free window) charges the v2.3 §22 fee. Being <=30 minutes
--- out also makes create_quote_for_mission() treat this as urgent
--- (coef 1.20): 130*2*1.20=312 labor, +20 platform, *1.21 VAT = 401.72;
--- fee = 401.72 * 0.30 = 120.516.
+-- 60-minute free window) charges the v2.3 §22 fee: 30% of its
+-- estimate. Being <=30 minutes out also makes create_quote_for_mission()
+-- treat it as urgent (coef 1.20). On a weekday afternoon that is
+-- 130*2*1.20=312 labor, +20 platform, *1.21 VAT = 401.72, fee 120.516.
 insert into public.missions (client_id, service_id, city, mobility, agent_count, duration_hours, scheduled_at)
 select :'alice_id'::uuid, id, 'Oradea', 'on_foot', 1, 2, now() + interval '10 minutes' from public.services where key = 'hourly'
 returning id as mission_late \gset
@@ -72,9 +92,18 @@ select tests.authenticate_as(:'alice_id'::uuid);
 update public.missions set status = 'confirmed' where id = :'mission_late'::uuid;
 
 select is(
+  (select total_estimate from public.quotes where mission_id = :'mission_late'::uuid and kind = 'initial'),
+  (select (public.compute_quote(
+    'hourly', 'Oradea', 1, 2, null, 'on_foot',
+    :'night_in_10'::boolean, :'weekend_in_10'::boolean, true, 0, 0
+  ) ->> 'total')::numeric),
+  'a booking scheduled 10 minutes out is estimated with the urgent coefficient'
+);
+
+select is(
   (select public.cancel_mission_by_client(:'mission_late'::uuid)),
-  120.516,
-  'cancelling just 10 minutes before a scheduled, confirmed mission charges 30% of the (urgent-coefficient) estimate (120.516)'
+  (select total_estimate * 0.30 from public.quotes where mission_id = :'mission_late'::uuid and kind = 'initial'),
+  'cancelling just 10 minutes before a scheduled, confirmed mission charges 30% of its (urgent-coefficient) estimate'
 );
 
 -- 4: an immediate (scheduled_at is null) confirmed mission is never
@@ -94,13 +123,22 @@ update public.missions set status = 'confirmed' where id = :'mission_immediate':
 -- P1b pricing decision (founder, 2026-08-07, option B): a null
 -- scheduled_at ("Acum") is no longer urgent at all -- create_quote_for_
 -- mission() used to treat "no scheduled_at" as always urgent, which is
--- exactly the bug that decision fixed. This mission now gets the same
--- non-urgent 338.80 total as the "still 2h out" case above (130*2+20,
--- *1.21 VAT), so its fee is 338.80*0.30=101.64, not the old 120.516.
+-- exactly the bug that decision fixed. This mission now gets a
+-- non-urgent total (on a weekday afternoon: 130*2+20, *1.21 VAT =
+-- 338.80, fee 101.64, not the old 120.516).
+select is(
+  (select total_estimate from public.quotes where mission_id = :'mission_immediate'::uuid and kind = 'initial'),
+  (select (public.compute_quote(
+    'hourly', 'Oradea', 1, 2, null, 'on_foot',
+    :'night_now'::boolean, :'weekend_now'::boolean, false, 0, 0
+  ) ->> 'total')::numeric),
+  'an immediate (no scheduled_at) booking is estimated without the urgent coefficient'
+);
+
 select is(
   (select public.cancel_mission_by_client(:'mission_immediate'::uuid)),
-  101.64,
-  'an immediate (no scheduled_at) confirmed booking is never "within" the free window, so the fee still applies -- at the non-urgent total'
+  (select total_estimate * 0.30 from public.quotes where mission_id = :'mission_immediate'::uuid and kind = 'initial'),
+  'an immediate (no scheduled_at) confirmed booking is never "within" the free window, so the fee still applies -- 30% of the non-urgent total'
 );
 
 -- 5: only the mission's own client can cancel it
@@ -204,12 +242,16 @@ select public.start_mission_protection(
   (select verification_code from public.missions where id = :'mission_overage'::uuid)
 );
 
--- 10: the mission's own client can request a 2h extension: 130*2=260 labor, +21% VAT = 314.60
+-- 10: the mission's own client can request a 2h extension, billed as
+-- labor only plus VAT (on a weekday afternoon: 130*2=260 labor, +21%
+-- VAT = 314.60), at the coefficients of the moment it is requested.
 select tests.authenticate_as(:'alice_id'::uuid);
 select is(
   (select ((public.request_mission_overage(:'mission_overage'::uuid, 2)) ->> 'total')::numeric),
-  314.60,
-  'a 2h overage on Hourly bills 130*2=260 labor + 21% VAT = 314.60'
+  (select (public.compute_overage_quote(
+    'hourly', 'Oradea', 1, 2, :'night_now'::boolean, :'weekend_now'::boolean, false
+  ) ->> 'total')::numeric),
+  'a 2h overage on Hourly is billed at compute_overage_quote()''s price for the moment of the request'
 );
 
 select is(
