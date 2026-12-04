@@ -87,7 +87,7 @@ select ok(
   (select incremental_cost from public.mission_segments where mission_id = :'mission_id'::uuid) = (
     select (public.compute_segment_quote(
       'Oradea', 20, 10,
-      extract(hour from now()) >= 22 or extract(hour from now()) < 6,
+      public.is_night_pricing_window(now()),
       public.is_weekend_pricing_window(now()),
       false
     ) ->> 'total')::numeric

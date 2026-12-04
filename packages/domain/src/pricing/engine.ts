@@ -24,19 +24,69 @@ function round2(value: number): number {
 }
 
 /**
+ * The hours in the price list (v2.3 §21) are Romanian hours. The server
+ * reads them on Romanian time whatever its own clock is set to
+ * (public.pricing_local_time(), supabase/migrations/
+ * 20261204100001_pricing_local_time.sql); a preview computed here must
+ * agree with it, so it does the same instead of trusting the device's
+ * time zone.
+ */
+const PRICING_TIME_ZONE = "Europe/Bucharest";
+
+const ISO_DAY: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
+let pricingClock: Intl.DateTimeFormat | null | undefined;
+
+/** Romanian wall-clock weekday (1 = Monday … 7 = Sunday) and hour (0–23) at an instant. */
+function pricingLocalTime(date: Date): { isoDay: number; hour: number } {
+  if (pricingClock === undefined) {
+    try {
+      pricingClock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: PRICING_TIME_ZONE,
+        weekday: "short",
+        hour: "2-digit",
+        hourCycle: "h23",
+      });
+    } catch {
+      pricingClock = null;
+    }
+  }
+
+  if (pricingClock) {
+    const parts = pricingClock.formatToParts(date);
+    const isoDay = ISO_DAY[parts.find((part) => part.type === "weekday")?.value ?? ""];
+    const hour = Number(parts.find((part) => part.type === "hour")?.value);
+    if (isoDay !== undefined && Number.isInteger(hour)) {
+      return { isoDay, hour: hour % 24 };
+    }
+  }
+
+  // A runtime without time-zone data: fall back to the device's own
+  // clock, which is Romanian time for a client in Romania. These
+  // functions only feed previews; the amount charged is always the
+  // server's.
+  return { isoDay: date.getDay() === 0 ? 7 : date.getDay(), hour: date.getHours() };
+}
+
+/**
+ * v2.3 §21: the night coefficient window is 22:00–06:00, Romanian time
+ * — mirrors public.is_night_pricing_window().
+ */
+export function isNightPricingWindow(date: Date): boolean {
+  const { hour } = pricingLocalTime(date);
+  return hour >= 22 || hour < 6;
+}
+
+/**
  * v2.3 §21: the weekend coefficient window is Friday 20:00 through
- * Sunday 24:00 — mirrors public.is_weekend_pricing_window() (supabase/
- * migrations/20260731140001_weekend_coefficient_window.sql), added
- * after the SQL side shipped with a Sat/Sun-only bug in M5. No caller
- * in this codebase computes `isWeekend` from a real Date yet (the SQL
- * function is the only live call site so far) — this exists so any
- * future client-side quote preview reaches for this instead of
- * reinventing the same check incorrectly.
+ * Sunday 24:00, Romanian time — mirrors
+ * public.is_weekend_pricing_window(), added after the SQL side shipped
+ * with a Sat/Sun-only bug in M5.
  */
 export function isWeekendPricingWindow(date: Date): boolean {
-  const day = date.getDay(); // 0=Sunday ... 6=Saturday
-  if (day === 6 || day === 0) return true;
-  return day === 5 && date.getHours() >= 20;
+  const { isoDay, hour } = pricingLocalTime(date);
+  if (isoDay === 6 || isoDay === 7) return true;
+  return isoDay === 5 && hour >= 20;
 }
 
 function combinedCoefficient(
