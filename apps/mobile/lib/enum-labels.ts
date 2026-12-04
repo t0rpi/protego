@@ -25,6 +25,15 @@ export const MOBILITY_KEY: Record<string, string> = {
   on_foot: "booking.onFoot",
 };
 
+// Whom a saved person is to the client. "self" has no label: it is the
+// client's own entry, never shown as a relation.
+export const PERSON_RELATION_KEY: Record<string, string> = {
+  child: "booking.relationChild",
+  parent: "booking.relationParent",
+  partner: "booking.relationPartner",
+  other: "booking.relationOther",
+};
+
 export const CONTEXT_KIND_KEY: Record<string, string> = {
   usual: "booking.kindUsual",
   stranger: "booking.kindStranger",

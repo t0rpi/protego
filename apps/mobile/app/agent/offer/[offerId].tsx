@@ -14,6 +14,7 @@ interface Brief {
   duration_hours: number | null;
   dress_code: string;
   mobility: string;
+  party_size: number | null;
   offer_expires_at: string;
 }
 
@@ -40,7 +41,7 @@ export default function OfferScreen() {
     if (!offerId) return;
     supabase
       .from("agent_mission_briefs")
-      .select("mission_id, service_key, city, duration_hours, dress_code, mobility, offer_expires_at")
+      .select("mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at")
       .eq("offer_id", offerId)
       .single()
       .then(({ data }) => {
@@ -52,6 +53,7 @@ export default function OfferScreen() {
           duration_hours: data.duration_hours,
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",
+          party_size: data.party_size,
           offer_expires_at: data.offer_expires_at ?? new Date().toISOString(),
         });
       });
@@ -171,6 +173,13 @@ export default function OfferScreen() {
             <>
               <Text style={s.label}>{t("agentApp.duration")}</Text>
               <Text style={s.cardDesc}>{brief.duration_hours}h</Text>
+            </>
+          ) : null}
+
+          {brief.party_size ? (
+            <>
+              <Text style={s.label}>{t("agentApp.partySize")}</Text>
+              <Text style={s.cardDesc}>{t("booking.partyCount", { count: brief.party_size })}</Text>
             </>
           ) : null}
 
