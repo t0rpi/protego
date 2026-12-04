@@ -5,6 +5,9 @@ import {
   computeSegmentQuote,
   isNightPricingWindow,
   isWeekendPricingWindow,
+  OutsideServiceAreaError,
+  parsePricingZones,
+  pricingZoneFor,
 } from "./engine";
 import type { PricingConfig } from "./types";
 
@@ -42,6 +45,13 @@ const baseConfig: PricingConfig = {
   vehicleIncludedKmPerHour: null,
   vehicleKmSurchargeRate: null,
   platformFeePerHour: null,
+  priceIncludesVat: false,
+  zones: null,
+  blockMinutes: null,
+  blockPriceDay: null,
+  blockPriceNight: null,
+  blockGraceMinutes: 0,
+  vehicleBlockPrice: null,
 };
 
 describe("computeQuote — Escort/Hourly (hourly agent rate)", () => {
@@ -434,5 +444,177 @@ describe("isNightPricingWindow (v2.3 §21: 22:00 -> 06:00, Romanian time)", () =
     // Sunday 25 October 2026, 01:00 UTC: 04:00 -> 03:00.
     expect(isNightPricingWindow(new Date("2026-10-25T03:59:00Z"))).toBe(true);
     expect(isNightPricingWindow(new Date("2026-10-25T04:00:00Z"))).toBe(false);
+  });
+});
+
+// The pilot rows of supabase/migrations/20261204140001_zone_and_block_pricing.sql.
+// pgTAP file 34 asserts the same figures on the SQL side.
+const rideZoneConfig: PricingConfig = {
+  ...baseConfig,
+  priceIncludesVat: true,
+  coefWeekend: 1,
+  coefUrgent: 1,
+  defaultDistanceKm: 8,
+  doorToDoorIncluded: true,
+  waitFreeMinutes: 5,
+  waitPerMinuteRate: 2,
+  accompanyInsideFee: 30,
+  accompanyInsideIncludedMinutes: 15,
+  zones: [
+    { key: "city", maxKm: 12, priceDay: 79, priceNight: 99, nextLegPrice: 49 },
+    { key: "metro", maxKm: 25, priceDay: 129, priceNight: 159, nextLegPrice: 79 },
+  ],
+};
+
+const escortBlockConfig: PricingConfig = {
+  ...baseConfig,
+  priceIncludesVat: true,
+  coefWeekend: 1,
+  coefUrgent: 1,
+  minBillingHours: 0.5,
+  degressiveThresholdHours: null,
+  blockMinutes: 30,
+  blockPriceDay: 99,
+  blockPriceNight: 124,
+  blockGraceMinutes: 5,
+  vehicleBlockPrice: 30,
+};
+
+describe("computeQuote — Protect Ride by zone, VAT included", () => {
+  const ride = (km: number | undefined, extra: Partial<Parameters<typeof computeQuote>[0]> = {}) =>
+    computeQuote({ serviceKey: "protect_ride", agentCount: 1, hours: 0, km, mobility: "protego_vehicle", ...extra }, rideZoneConfig);
+
+  it("charges one price for a mission inside the city, with the VAT inside it", () => {
+    const quote = ride(2.3);
+    expect(quote.lines).toEqual([
+      { label: "protection_mission", amount: 79, zone: "city" },
+      { label: "door_to_door_included", amount: 0 },
+      { label: "vat_included", amount: 13.71 },
+    ]);
+    expect(quote.total).toBe(79);
+    expect(quote.laborComponent).toBe(65.29);
+    expect(quote.pricesIncludeVat).toBe(true);
+  });
+
+  it("has a night price", () => {
+    expect(ride(2.3, { isNight: true }).total).toBe(99);
+  });
+
+  it("picks the zone by the route distance", () => {
+    expect(ride(12).total).toBe(79);
+    expect(ride(12.1).total).toBe(129);
+    expect(ride(25, { isNight: true }).total).toBe(159);
+  });
+
+  it("refuses a route beyond the last zone", () => {
+    expect(() => ride(25.1)).toThrow(OutsideServiceAreaError);
+  });
+
+  it("uses the default distance when none was measured", () => {
+    expect(ride(undefined).total).toBe(79);
+  });
+
+  it("prices the add-ons at round figures, the same day and night", () => {
+    expect(ride(3, { waitMinutes: 5 }).total).toBe(79);
+    expect(ride(3, { waitMinutes: 15 }).total).toBe(99);
+    expect(ride(3, { accompanyMinutes: 10 }).total).toBe(109);
+    expect(ride(3, { accompanyMinutes: 45 }).lines.find((l) => l.label === "accompany_inside")?.amount).toBe(90);
+    expect(ride(3, { isNight: true, waitMinutes: 15, accompanyMinutes: 15 }).total).toBe(149);
+  });
+
+  it("takes the agent's share from the whole mission, add-ons included", () => {
+    expect(ride(3, { waitMinutes: 15, accompanyMinutes: 15 }).laborComponent).toBe(106.61);
+  });
+
+  it("leaves the price alone at the weekend while the coefficient is 1, and rounds up when it is not", () => {
+    expect(ride(3, { isWeekend: true, isUrgent: true }).total).toBe(79);
+    const quote = computeQuote(
+      { serviceKey: "protect_ride", agentCount: 1, hours: 0, km: 3, mobility: "protego_vehicle", isWeekend: true },
+      { ...rideZoneConfig, coefWeekend: 1.15 }
+    );
+    expect(quote.total).toBe(91);
+  });
+});
+
+describe("computeQuote — Escort by 30-minute block, VAT included", () => {
+  const escort = (hours: number, extra: Partial<Parameters<typeof computeQuote>[0]> = {}) =>
+    computeQuote({ serviceKey: "escort", agentCount: 1, hours, mobility: "on_foot", ...extra }, escortBlockConfig);
+
+  it("costs 99 lei for every 30 minutes", () => {
+    expect([0.5, 1, 1.5, 2].map((hours) => escort(hours).total)).toEqual([99, 198, 297, 396]);
+  });
+
+  it("has an agent line and the VAT inside it, no platform fee line", () => {
+    expect(escort(1).lines).toEqual([
+      { label: "agent", amount: 198, blocks: 2, block_minutes: 30 },
+      { label: "vat_included", amount: 34.36 },
+    ]);
+    expect(escort(0.5).laborComponent).toBe(81.82);
+  });
+
+  it("multiplies by the number of agents and has a night price", () => {
+    expect(escort(1, { agentCount: 2 }).total).toBe(396);
+    expect(escort(0.5, { isNight: true }).total).toBe(124);
+  });
+
+  it("adds the PROTEGO vehicle per block", () => {
+    expect(escort(1, { mobility: "protego_vehicle" }).total).toBe(258);
+  });
+
+  it("bills at least one block, and gives 5 minutes of grace before the next one", () => {
+    expect(escort(0).total).toBe(99);
+    expect(escort(34 / 60).total).toBe(99);
+    expect(escort(36 / 60).total).toBe(198);
+  });
+});
+
+describe("computeSegmentQuote — the next leg by zone", () => {
+  it("is one price for the leg plus the waiting that was used", () => {
+    const quote = computeSegmentQuote({ consumedWaitMinutes: 12, newKm: 3 }, rideZoneConfig);
+    expect(quote.lines).toEqual([
+      { label: "wait_at_destination", amount: 14 },
+      { label: "next_leg", amount: 49, zone: "city" },
+      { label: "vat_included", amount: 10.93 },
+    ]);
+    expect(quote.total).toBe(63);
+    expect(quote.laborComponent).toBe(52.07);
+  });
+
+  it("follows the zone of the new leg, and refuses one beyond the last zone", () => {
+    expect(computeSegmentQuote({ consumedWaitMinutes: 0, newKm: 20 }, rideZoneConfig).total).toBe(79);
+    expect(() => computeSegmentQuote({ consumedWaitMinutes: 0, newKm: 40 }, rideZoneConfig)).toThrow(
+      OutsideServiceAreaError
+    );
+  });
+});
+
+describe("computeOverageQuote — extending a block-priced service", () => {
+  it("sells the extension in the same blocks", () => {
+    const quote = computeOverageQuote(0.5, { agentCount: 1 }, escortBlockConfig);
+    expect(quote.total).toBe(99);
+    expect(quote.laborComponent).toBe(81.82);
+    expect(computeOverageQuote(1, { agentCount: 2 }, escortBlockConfig).total).toBe(396);
+  });
+});
+
+describe("pricing zones", () => {
+  it("reads the zones as the database stores them", () => {
+    expect(
+      parsePricingZones([{ key: "city", max_km: 12, price_day: 79, price_night: 99, next_leg_price: 49 }])
+    ).toEqual([{ key: "city", maxKm: 12, priceDay: 79, priceNight: 99, nextLegPrice: 49 }]);
+  });
+
+  it("gives null for anything that is not a well-formed list", () => {
+    expect(parsePricingZones(null)).toBeNull();
+    expect(parsePricingZones([])).toBeNull();
+    expect(parsePricingZones([{ key: "city" }])).toBeNull();
+  });
+
+  it("picks the nearest zone that covers the distance", () => {
+    const zones = rideZoneConfig.zones;
+    expect(pricingZoneFor(zones, 0)?.key).toBe("city");
+    expect(pricingZoneFor(zones, 12.5)?.key).toBe("metro");
+    expect(pricingZoneFor(zones, 26)).toBeNull();
+    expect(pricingZoneFor(null, 1)).toBeNull();
   });
 });

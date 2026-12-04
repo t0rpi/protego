@@ -8,6 +8,10 @@ import { RowLine } from "./Card";
 interface QuoteLineData {
   label: string;
   amount: number;
+  /** Set by compute_quote() on the lines it applies to; used to word the label. */
+  zone?: string;
+  blocks?: number;
+  block_minutes?: number;
 }
 
 interface QuoteBoxProps {
@@ -16,7 +20,7 @@ interface QuoteBoxProps {
   currency: string;
   note?: string;
   lines: QuoteLineData[];
-  formatLineLabel?: (label: string) => string;
+  formatLineLabel?: (label: string, line: QuoteLineData) => string;
 }
 
 /**
@@ -37,7 +41,7 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
         {lines.map((line, index) => (
           <RowLine
             key={`${line.label}-${index}`}
-            label={formatLineLabel ? formatLineLabel(line.label) : line.label}
+            label={formatLineLabel ? formatLineLabel(line.label, line) : line.label}
             value={`${formatMoney(line.amount)} lei`}
             last={index === lines.length - 1}
           />

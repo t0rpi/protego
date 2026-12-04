@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
 import { Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
-import { formatQuoteLineLabel } from "../../../lib/quote-lines";
+import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { cancelMissionPayment } from "../../../lib/payments";
@@ -25,7 +25,7 @@ interface MissionInfo {
   service_key: string | null;
 }
 
-interface ReceiptLine {
+interface ReceiptLine extends QuoteLineExtras {
   label: string;
   amount: number;
 }
@@ -529,7 +529,7 @@ export default function ClientMissionScreen() {
                 {receipt.lines.map((line, index) => (
                   <RowLine
                     key={`${line.label}-${index}`}
-                    label={formatQuoteLineLabel(line.label, t)}
+                    label={formatQuoteLineLabel(line.label, t, { city: mission.city, line })}
                     value={`${formatMoney(line.amount)} lei`}
                   />
                 ))}

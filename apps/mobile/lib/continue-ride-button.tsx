@@ -7,8 +7,12 @@ import {
   formatMoney,
   isNightPricingWindow,
   isWeekendPricingWindow,
+  OutsideServiceAreaError,
+  parsePricingZones,
   type PricingConfig,
+  type Quote,
 } from "@protego/domain";
+import { formatQuoteLineLabel } from "./quote-lines";
 import { supabase } from "./supabase";
 import { createSegmentPayment } from "./payments";
 import { computeRouteDistanceKm, type PlacePrediction } from "./places";
@@ -18,7 +22,16 @@ import { hasStripePublishableKey, PaymentErrorBoundary, StripeKeyMissing } from 
 
 type SegmentPricing = Pick<
   PricingConfig,
-  "waitFreeMinutes" | "waitPerMinuteRate" | "perKm" | "coefNight" | "coefWeekend" | "coefUrgent" | "coefCap" | "vatRate"
+  | "waitFreeMinutes"
+  | "waitPerMinuteRate"
+  | "perKm"
+  | "coefNight"
+  | "coefWeekend"
+  | "coefUrgent"
+  | "coefCap"
+  | "vatRate"
+  | "priceIncludesVat"
+  | "zones"
 >;
 
 /**
@@ -102,7 +115,9 @@ function ContinueRideButtonInner({
       if (!svc) return;
       const { data } = await supabase
         .from("pricing_config")
-        .select("wait_free_minutes, wait_per_minute_rate, per_km, coef_night, coef_weekend, coef_urgent, coef_cap, vat_rate")
+        .select(
+          "wait_free_minutes, wait_per_minute_rate, per_km, coef_night, coef_weekend, coef_urgent, coef_cap, vat_rate, price_includes_vat, zones"
+        )
         .eq("service_id", svc.id)
         .eq("city", city)
         .single();
@@ -116,6 +131,8 @@ function ContinueRideButtonInner({
         coefUrgent: data.coef_urgent,
         coefCap: data.coef_cap,
         vatRate: data.vat_rate,
+        priceIncludesVat: data.price_includes_vat,
+        zones: parsePricingZones(data.zones),
       });
     })();
   }, [expanded, pricing, city]);
@@ -147,20 +164,28 @@ function ContinueRideButtonInner({
   }, [newPlaceId, newAddress, currentDestinationAddress]);
 
   const now = new Date();
-  const preview =
-    pricing && distanceKm !== null
-      ? computeSegmentQuote(
-          {
-            consumedWaitMinutes: consumedMinutes,
-            newKm: distanceKm,
-            isNight: isNightPricingWindow(now),
-            isWeekend: isWeekendPricingWindow(now),
-          },
-          pricing
-        )
-      : null;
+  // The new address can be beyond the zones we serve; the server would
+  // refuse it too, so the preview says so instead of showing a price.
+  let preview: Quote | null = null;
+  let outsideServiceArea = false;
+  if (pricing && distanceKm !== null) {
+    try {
+      preview = computeSegmentQuote(
+        {
+          consumedWaitMinutes: consumedMinutes,
+          newKm: distanceKm,
+          isNight: isNightPricingWindow(now),
+          isWeekend: isWeekendPricingWindow(now),
+        },
+        pricing
+      );
+    } catch (previewError) {
+      if (!(previewError instanceof OutsideServiceAreaError)) throw previewError;
+      outsideServiceArea = true;
+    }
+  }
 
-  const canConfirm = Boolean(newPlaceId) && distanceKm !== null && !busy;
+  const canConfirm = Boolean(newPlaceId) && distanceKm !== null && !outsideServiceArea && !busy;
 
   async function confirmAndPay() {
     if (!newPlaceId || distanceKm === null) return;
@@ -234,13 +259,14 @@ function ContinueRideButtonInner({
         <>
           {preview.lines.map((line, index) => (
             <View style={s.quoteLine} key={`${line.label}-${index}`}>
-              <Text style={s.quoteLineLabel}>{t(`quote.line${line.label === "wait_at_destination" ? "Wait" : line.label === "distance" ? "Distance" : "Vat"}` as "quote.lineWait")}</Text>
+              <Text style={s.quoteLineLabel}>{formatQuoteLineLabel(line.label, t, { city, line })}</Text>
               <Text style={s.quoteLineAmount}>{formatMoney(line.amount)} lei</Text>
             </View>
           ))}
           <Text style={s.quoteTotal}>{formatMoney(preview.total)} lei</Text>
         </>
       ) : null}
+      {outsideServiceArea ? <Text style={s.error}>{t("booking.outsideServiceArea")}</Text> : null}
 
       <View style={s.row}>
         <Pressable style={s.ghostButton} onPress={() => setExpanded(false)} disabled={busy}>
