@@ -4,7 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import type { AddressPrecision } from "@protego/domain";
+import {
+  OUTSIDE_SERVICE_AREA_CODE,
+  parsePricingZones,
+  pricingZoneFor,
+  type AddressPrecision,
+  type PricingZone,
+} from "@protego/domain";
 import type { Database } from "@protego/supabase";
 import {
   BackButton,
@@ -32,7 +38,7 @@ import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus 
 import { computeRoute } from "../../../lib/places";
 import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
 import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
-import { formatQuoteLineLabel } from "../../../lib/quote-lines";
+import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 
 type ServiceKey = "protect_ride" | "escort" | "hourly";
 type Mobility = Database["public"]["Enums"]["mission_mobility"];
@@ -43,23 +49,28 @@ type Step = "where" | "when" | "people" | "mobility" | "context" | "quote" | "pa
 type PersonRelation = Database["public"]["Enums"]["protected_person_relation"];
 type WhenChoice = "now" | "in30" | "schedule";
 
-interface QuoteLine {
+interface QuoteLine extends QuoteLineExtras {
   label: string;
   amount: number;
 }
 
 const MIN_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
-  escort: 1,
+  escort: 0.5,
   hourly: 2,
 };
+
+// Escort is sold in 30-minute steps, up to MAX_DURATION (founder
+// decision, 2026-12-04); Hourly stays by the hour. The price of a step
+// comes from pricing_config, never from here.
+const ESCORT_DURATIONS: readonly number[] = [0.5, 1, 1.5, 2];
 
 // The pilot runs in one city (MASTERPROMPT: oraș pilot Oradea); missions
 // and the pricing lookup both use it.
 const PILOT_CITY = "Oradea";
 
-// Escortă is the 1–2 hour service (catalog; booking.durationEscort says
-// so to the client) — longer than that is Protecție cu ora.
+// Escortă is the short service, up to 2 hours — longer than that is
+// Protecție cu ora.
 const MAX_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
   escort: 2,
@@ -165,6 +176,11 @@ export default function BookingWizardScreen() {
   // compute_quote()'s default_distance_km stays as the server-side
   // safety net for that case (20260731160002/160003).
   const [distanceKm, setDistanceKm] = useState("");
+  // Protect Ride is priced by zone; the route distance picks the zone.
+  // Read from pricing_config so the wizard can say at the address step
+  // that a route is beyond the zones served — the server refuses to
+  // price such a mission (compute_quote(), SQLSTATE PT001).
+  const [zones, setZones] = useState<PricingZone[] | null>(null);
   const [distanceLoading, setDistanceLoading] = useState(false);
   const [distanceError, setDistanceError] = useState<string | null>(null);
 
@@ -495,7 +511,7 @@ export default function BookingWizardScreen() {
     supabase
       .from("pricing_config")
       .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size"
+        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones"
       )
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
@@ -513,6 +529,7 @@ export default function BookingWizardScreen() {
         setMaxPartySize(data.max_party_size);
         setMaxAgentCount(data.max_agent_count);
         setSecondAgentFromPartySize(data.second_agent_from_party_size);
+        setZones(data.price_includes_vat ? parsePricingZones(data.zones) : null);
       });
     return () => {
       cancelled = true;
@@ -549,7 +566,12 @@ export default function BookingWizardScreen() {
     setDestinationPrecision(next.precision);
     setDestinationNumberStatus(next.numberStatus);
   }
-  const canContinueWhere = isAddressReady(pickup) && (!isRide || isAddressReady(destination));
+  const routeKm = Number.parseFloat(distanceKm);
+  const routeMeasured = isRide && zones !== null && Number.isFinite(routeKm) && routeKm > 0;
+  const routeZone = routeMeasured ? pricingZoneFor(zones, routeKm) : null;
+  const outsideServiceArea = routeMeasured && routeZone === null;
+  const canContinueWhere =
+    isAddressReady(pickup) && (!isRide || isAddressReady(destination)) && !outsideServiceArea;
 
   // Same "nothing ambiguous advances" principle: Escort/Hourly must
   // actively choose a mobility option (no preselection — it changes the
@@ -694,7 +716,11 @@ export default function BookingWizardScreen() {
 
     if (rpcError || !quoteId) {
       setBusy(false);
-      setError(rpcError?.message ?? "quote failed");
+      setError(
+        rpcError?.code === OUTSIDE_SERVICE_AREA_CODE
+          ? t("booking.outsideServiceArea")
+          : (rpcError?.message ?? "quote failed")
+      );
       return;
     }
 
@@ -871,7 +897,17 @@ export default function BookingWizardScreen() {
                 {distanceLoading ? (
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
                 ) : distanceKm ? (
-                  <Text style={s.note}>{t("booking.distanceComputed", { km: distanceKm })}</Text>
+                  // Priced by zone: the client is told the zone, which is
+                  // what sets the price. The kilometres only pick it.
+                  routeZone ? (
+                    <Text style={s.note}>
+                      {t("booking.zoneComputed", {
+                        zone: t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY }),
+                      })}
+                    </Text>
+                  ) : outsideServiceArea ? null : (
+                    <Text style={s.note}>{t("booking.distanceComputed", { km: distanceKm })}</Text>
+                  )
                 ) : distanceError ? (
                   <Text style={s.note}>{t("booking.distanceUnavailable")}</Text>
                 ) : null}
@@ -898,20 +934,39 @@ export default function BookingWizardScreen() {
                 <Text style={s.label}>
                   {t(serviceKey === "escort" ? "booking.durationEscort" : "booking.durationHourly")}
                 </Text>
-                <Counter
-                  value={durationHours}
-                  min={MIN_DURATION[serviceKey]}
-                  max={MAX_DURATION[serviceKey]}
-                  onChange={setDurationHours}
-                  formatValue={(hours) => `${hours} h`}
-                  decrementLabel={t("common.decrease")}
-                  incrementLabel={t("common.increase")}
-                />
-                <Text style={s.note}>{t("booking.durationNote")}</Text>
+                {serviceKey === "escort" ? (
+                  <View style={s.row}>
+                    {ESCORT_DURATIONS.map((hours) => (
+                      <Chip
+                        key={hours}
+                        label={t("quote.minuteCount", { count: hours * 60 })}
+                        selected={durationHours === hours}
+                        onPress={() => setDurationHours(hours)}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <Counter
+                    value={durationHours}
+                    min={MIN_DURATION[serviceKey]}
+                    max={MAX_DURATION[serviceKey]}
+                    onChange={setDurationHours}
+                    formatValue={(hours) => `${hours} h`}
+                    decrementLabel={t("common.decrease")}
+                    incrementLabel={t("common.increase")}
+                  />
+                )}
+                <Text style={s.note}>
+                  {t(serviceKey === "escort" ? "booking.durationNoteEscort" : "booking.durationNoteHourly")}
+                </Text>
               </View>
             )}
             <Text style={s.note}>{t("booking.zoneNote")}</Text>
-            {!canContinueWhere ? <Text style={s.note}>{t("booking.confirmAddressesHint")}</Text> : null}
+            {outsideServiceArea ? (
+              <Text style={s.error}>{t("booking.outsideServiceArea")}</Text>
+            ) : !canContinueWhere ? (
+              <Text style={s.note}>{t("booking.confirmAddressesHint")}</Text>
+            ) : null}
             <View style={s.grow} />
             <Pressable
               style={[s.button, !canContinueWhere && s.buttonDisabled]}
@@ -1058,56 +1113,67 @@ export default function BookingWizardScreen() {
               <Text style={[s.note, local.centerText]}>
                 {t(isRide ? "booking.partyMaxRide" : "booking.partyMax", { count: maxPartySize })}
               </Text>
+              {/* The pilot vehicles have no child seat (founder,
+                  2026-12-04), and a child under 135 cm may only travel
+                  in one. Said here, before the client counts on it. */}
+              {isRide ? <Text style={[s.note, local.centerText]}>{t("booking.childSeatNote")}</Text> : null}
             </View>
 
-            <View>
-              <Text style={s.label}>{t("booking.agentCountQuestion")}</Text>
-              <Counter
-                value={agentCount}
-                min={1}
-                max={maxAgentCount}
-                onChange={(agents) => {
-                  setAgentCountTouched(true);
-                  setAgentCount(agents);
-                }}
-                decrementLabel={t("common.decrease")}
-                incrementLabel={t("common.increase")}
-              />
-              <Text style={[s.note, local.centerText]}>
-                {t("booking.recommendation", {
-                  people: t("booking.peopleFor", { count: partySize }),
-                  agents: t("booking.agentsRecommended", { count: recommendedAgentsFor(partySize) }),
-                })}
-              </Text>
-            </View>
-
-            {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
-                decision — the entire agent-preference selector is
-                removed from the pilot UI (this supersedes the prior
-                2026-08-03 decision to remove only "female"). The
-                column/enum stay in the data model; every mission is
-                submitted with agent_preference: "any" (see goToQuote).
-                Comes back as a real, client-facing selector with Drum
-                Sigur in Wave 2. */}
-            <View>
-              <Text style={s.label}>{t("booking.dress")}</Text>
-              <View style={s.row}>
-                {(["formal", "casual", "discreet"] as const).map((dress) => (
-                  <Chip
-                    key={dress}
-                    label={
-                      dress === "formal"
-                        ? t("booking.dressFormal")
-                        : dress === "casual"
-                          ? t("booking.dressCasual")
-                          : t("booking.dressCivil")
-                    }
-                    selected={dressCode === dress}
-                    onPress={() => setDressCode(dress)}
+            {/* A Protect Ride mission is one agent with the vehicle: how
+                many agents and what they wear are questions for Escort
+                and Hourly only. */}
+            {isRide ? null : (
+              <>
+                <View>
+                  <Text style={s.label}>{t("booking.agentCountQuestion")}</Text>
+                  <Counter
+                    value={agentCount}
+                    min={1}
+                    max={maxAgentCount}
+                    onChange={(agents) => {
+                      setAgentCountTouched(true);
+                      setAgentCount(agents);
+                    }}
+                    decrementLabel={t("common.decrease")}
+                    incrementLabel={t("common.increase")}
                   />
-                ))}
-              </View>
-            </View>
+                  <Text style={[s.note, local.centerText]}>
+                    {t("booking.recommendation", {
+                      people: t("booking.peopleFor", { count: partySize }),
+                      agents: t("booking.agentsRecommended", { count: recommendedAgentsFor(partySize) }),
+                    })}
+                  </Text>
+                </View>
+
+                {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
+                    decision — the entire agent-preference selector is
+                    removed from the pilot UI (this supersedes the prior
+                    2026-08-03 decision to remove only "female"). The
+                    column/enum stay in the data model; every mission is
+                    submitted with agent_preference: "any" (see goToQuote).
+                    Comes back as a real, client-facing selector with Drum
+                    Sigur in Wave 2. */}
+                <View>
+                  <Text style={s.label}>{t("booking.dress")}</Text>
+                  <View style={s.row}>
+                    {(["formal", "casual", "discreet"] as const).map((dress) => (
+                      <Chip
+                        key={dress}
+                        label={
+                          dress === "formal"
+                            ? t("booking.dressFormal")
+                            : dress === "casual"
+                              ? t("booking.dressCasual")
+                              : t("booking.dressCivil")
+                        }
+                        selected={dressCode === dress}
+                        onPress={() => setDressCode(dress)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              </>
+            )}
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
@@ -1224,6 +1290,7 @@ export default function BookingWizardScreen() {
 
             {mobility === "protego_vehicle" && (
               <View>
+                <Text style={s.note}>{t("booking.childSeatNote")}</Text>
                 <Text style={s.label}>{t("booking.vehKmEstimateLabel")}</Text>
                 <TextInput
                   style={s.input}
@@ -1357,7 +1424,9 @@ export default function BookingWizardScreen() {
               currency="RON"
               note={t("quote.estimateNote")}
               lines={quoteLines}
-              formatLineLabel={(label) => formatQuoteLineLabel(label, t, { distanceKm, agentCount, hours: durationHours })}
+              formatLineLabel={(label, line) =>
+                formatQuoteLineLabel(label, t, { distanceKm, agentCount, hours: durationHours, city: PILOT_CITY, line })
+              }
             />
 
             <Text style={s.note}>{t("quote.extendPolicy")}</Text>

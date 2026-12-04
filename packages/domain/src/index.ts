@@ -13,8 +13,20 @@ export {
   computeSegmentQuote,
   isNightPricingWindow,
   isWeekendPricingWindow,
+  OUTSIDE_SERVICE_AREA_CODE,
+  OutsideServiceAreaError,
+  parsePricingZones,
+  pricingZoneFor,
 } from "./pricing/engine";
-export type { PricingConfig, Quote, QuoteInput, QuoteLine, ServiceKey, Mobility } from "./pricing/types";
+export type {
+  PricingConfig,
+  PricingZone,
+  Quote,
+  QuoteInput,
+  QuoteLine,
+  ServiceKey,
+  Mobility,
+} from "./pricing/types";
 export type { SegmentQuoteInput } from "./pricing/engine";
 
 export { computeRiskLevel } from "./risk/rules";

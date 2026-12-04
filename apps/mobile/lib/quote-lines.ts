@@ -21,7 +21,24 @@ export const QUOTE_LINE_KEYS: Record<string, string> = {
   wait_at_destination: "quote.lineWait",
   accompany_inside: "quote.lineAccompany",
   vehicle_km_surcharge: "quote.lineVehicleKmSurcharge",
+  protection_mission: "quote.lineProtectionMission",
+  next_leg: "quote.lineNextLeg",
+  vat_included: "quote.lineVatIncluded",
 };
+
+// The zones of pricing_config.zones, by key. A zone the app has no
+// wording for is simply not named on the line.
+const ZONE_KEYS: Record<string, string> = {
+  city: "quote.zoneCity",
+  metro: "quote.zoneMetro",
+};
+
+/** What compute_quote() adds to some lines besides the label and the amount. */
+export interface QuoteLineExtras {
+  zone?: string;
+  blocks?: number;
+  block_minutes?: number;
+}
 
 interface QuoteLineDetails {
   /** The computed route km, appended to the two distance labels. */
@@ -29,10 +46,27 @@ interface QuoteLineDetails {
   /** With both set, the agent line spells out "N agenți × M ore". */
   agentCount?: number;
   hours?: number;
+  /** The mission's city, for the zone named on a zone-priced line. */
+  city?: string;
+  /** The line itself, when it carries a zone or a number of billed blocks. */
+  line?: QuoteLineExtras;
 }
 
 export function formatQuoteLineLabel(label: string, t: Translate, details: QuoteLineDetails = {}): string {
-  const { distanceKm, agentCount, hours } = details;
+  const { distanceKm, agentCount, hours, city, line } = details;
+  if (label === "protection_mission" || label === "next_leg") {
+    const name = t(QUOTE_LINE_KEYS[label]);
+    const zoneKey = line?.zone ? ZONE_KEYS[line.zone] : undefined;
+    if (!zoneKey) return name;
+    const zone = line?.zone === "city" && !city ? t("quote.zoneCityPlain") : t(zoneKey, { city });
+    return `${name} · ${zone}`;
+  }
+  if (label === "agent" && line?.blocks && line.block_minutes) {
+    // Sold in blocks (Escort): the line says the minutes that were billed.
+    const minuteLabel = t("quote.minuteCount", { count: line.blocks * line.block_minutes });
+    if (agentCount === undefined) return t("quote.lineAgentMinutesPlain", { minuteLabel });
+    return t("quote.lineAgent", { agentLabel: t("quote.agentCount", { count: agentCount }), hourLabel: minuteLabel });
+  }
   if (label === "agent") {
     // The final summary does not know the real duration the server
     // billed, so it names the line without a multiplication it would

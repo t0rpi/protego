@@ -1,4 +1,4 @@
-import type { PricingConfig, Quote, QuoteInput, QuoteLine } from "./types";
+import type { PricingConfig, PricingZone, Quote, QuoteInput, QuoteLine } from "./types";
 
 /**
  * Client-side preview mirror of the authoritative SQL engine
@@ -101,7 +101,161 @@ function combinedCoefficient(
   return Math.min(raw, config.coefCap);
 }
 
+/**
+ * The server's code for "this route is longer than the zones we serve"
+ * (SQLSTATE raised by public.compute_quote() and
+ * public.compute_segment_quote()).
+ */
+export const OUTSIDE_SERVICE_AREA_CODE = "PT001";
+
+/** Thrown by the previews below where the server would raise OUTSIDE_SERVICE_AREA_CODE. */
+export class OutsideServiceAreaError extends Error {
+  readonly code = OUTSIDE_SERVICE_AREA_CODE;
+  constructor() {
+    super("outside_service_area");
+    this.name = "OutsideServiceAreaError";
+  }
+}
+
+/**
+ * pricing_config.zones as it comes from the database (snake_case JSON)
+ * → PricingZone[]. Anything that is not a well-formed list yields null,
+ * so a preview never prices from half a zone.
+ */
+export function parsePricingZones(raw: unknown): PricingZone[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const zones: PricingZone[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) return null;
+    const row = item as Record<string, unknown>;
+    const maxKm = Number(row.max_km);
+    const priceDay = Number(row.price_day);
+    if (typeof row.key !== "string" || !Number.isFinite(maxKm) || !Number.isFinite(priceDay)) return null;
+    zones.push({
+      key: row.key,
+      maxKm,
+      priceDay,
+      priceNight: row.price_night == null ? null : Number(row.price_night),
+      nextLegPrice: row.next_leg_price == null ? null : Number(row.next_leg_price),
+    });
+  }
+  return zones;
+}
+
+/** The nearest zone that covers a route of `km` — mirrors public.pricing_zone_for(). Null: outside every zone. */
+export function pricingZoneFor(zones: readonly PricingZone[] | null, km: number): PricingZone | null {
+  if (!zones) return null;
+  const covering = zones.filter((zone) => zone.maxKm >= km).sort((a, b) => a.maxKm - b.maxKm);
+  return covering[0] ?? null;
+}
+
+/** Weekend and urgency on top of a VAT-inclusive price (both 1.00 during the pilot); night has its own price. */
+function extraCoefficient(
+  config: Pick<PricingConfig, "coefWeekend" | "coefUrgent">,
+  input: Pick<QuoteInput, "isWeekend" | "isUrgent">
+): number {
+  return (input.isWeekend ? config.coefWeekend : 1) * (input.isUrgent ? config.coefUrgent : 1);
+}
+
+function withExtra(price: number, extra: number): number {
+  return extra === 1 ? price : Math.ceil(round2(price * extra));
+}
+
+/** Total → { net, vat } for prices that already include VAT. */
+function splitVat(total: number, vatRate: number): { net: number; vat: number } {
+  const net = round2(total / (1 + vatRate));
+  return { net, vat: round2(total - net) };
+}
+
+/**
+ * Prices the client is shown, VAT included: Protect Ride by zone, Escort
+ * by block. Mirrors the price_includes_vat branch of
+ * public.compute_quote() (supabase/migrations/
+ * 20261204140001_zone_and_block_pricing.sql).
+ */
+function computeVatInclusiveQuote(input: QuoteInput, config: PricingConfig): Quote {
+  const lines: QuoteLine[] = [];
+  const extra = extraCoefficient(config, input);
+  let total: number;
+  let laborGross: number;
+
+  if (input.serviceKey === "protect_ride") {
+    const km = input.km && input.km > 0 ? input.km : config.defaultDistanceKm;
+    if (km === null || km === undefined) throw new Error("a route distance is needed to price this mission");
+
+    const zone = pricingZoneFor(config.zones, km);
+    if (!zone) throw new OutsideServiceAreaError();
+
+    const price = withExtra(input.isNight ? (zone.priceNight ?? zone.priceDay) : zone.priceDay, extra);
+    lines.push({ label: "protection_mission", amount: price, zone: zone.key });
+
+    if (config.doorToDoorIncluded) {
+      lines.push({ label: "door_to_door_included", amount: 0 });
+    }
+
+    let waitCost = 0;
+    if (input.waitMinutes && input.waitMinutes > 0) {
+      const billableMinutes = Math.max(0, input.waitMinutes - config.waitFreeMinutes);
+      waitCost = round2(billableMinutes * (config.waitPerMinuteRate ?? 0));
+      lines.push({ label: "wait_at_destination", amount: waitCost });
+    }
+
+    let accompanyCost = 0;
+    if (input.accompanyMinutes && input.accompanyMinutes > 0) {
+      const extraMinutes = Math.max(0, input.accompanyMinutes - config.accompanyInsideIncludedMinutes);
+      accompanyCost = round2((config.accompanyInsideFee ?? 0) + extraMinutes * (config.waitPerMinuteRate ?? 0));
+      lines.push({ label: "accompany_inside", amount: accompanyCost });
+    }
+
+    total = round2(price + waitCost + accompanyCost);
+    // The agent's share is taken from the whole mission, add-ons included.
+    laborGross = total;
+  } else {
+    if (config.blockMinutes === null || config.blockPriceDay === null) {
+      throw new Error("this service has no block price configured");
+    }
+
+    const minutes = Math.max(input.hours, config.minBillingHours) * 60;
+    const blocks = Math.max(1, Math.ceil(round2((minutes - config.blockGraceMinutes) / config.blockMinutes)));
+    const price = withExtra(input.isNight ? (config.blockPriceNight ?? config.blockPriceDay) : config.blockPriceDay, extra);
+
+    laborGross = round2(input.agentCount * blocks * price);
+    lines.push({ label: "agent", amount: laborGross, blocks, block_minutes: config.blockMinutes });
+
+    let vehicleCost = 0;
+    if (input.mobility === "protego_vehicle") {
+      vehicleCost = round2(blocks * (config.vehicleBlockPrice ?? 0));
+      lines.push({ label: "vehicle", amount: vehicleCost });
+
+      if (config.vehicleIncludedKmPerHour !== null && config.vehicleKmSurchargeRate !== null && input.km) {
+        const includedKm = (config.vehicleIncludedKmPerHour * blocks * config.blockMinutes) / 60;
+        if (input.km > includedKm) {
+          const kmSurcharge = round2((input.km - includedKm) * config.vehicleKmSurchargeRate);
+          vehicleCost = round2(vehicleCost + kmSurcharge);
+          lines.push({ label: "vehicle_km_surcharge", amount: kmSurcharge });
+        }
+      }
+    } else if (input.mobility === "client_vehicle") {
+      lines.push({ label: "client_vehicle", amount: 0 });
+    }
+
+    total = round2(laborGross + vehicleCost);
+  }
+
+  lines.push({ label: "vat_included", amount: splitVat(total, config.vatRate).vat });
+
+  return {
+    lines,
+    total,
+    currency: "RON",
+    laborComponent: splitVat(laborGross, config.vatRate).net,
+    pricesIncludeVat: true,
+  };
+}
+
 export function computeQuote(input: QuoteInput, config: PricingConfig): Quote {
+  if (config.priceIncludesVat) return computeVatInclusiveQuote(input, config);
+
   const lines: QuoteLine[] = [];
   const coef = combinedCoefficient(config, input);
   let laborComponent: number;
@@ -224,13 +378,46 @@ export function computeSegmentQuote(
   input: SegmentQuoteInput,
   config: Pick<
     PricingConfig,
-    "waitFreeMinutes" | "waitPerMinuteRate" | "perKm" | "coefNight" | "coefWeekend" | "coefUrgent" | "coefCap" | "vatRate"
+    | "waitFreeMinutes"
+    | "waitPerMinuteRate"
+    | "perKm"
+    | "coefNight"
+    | "coefWeekend"
+    | "coefUrgent"
+    | "coefCap"
+    | "vatRate"
+    | "priceIncludesVat"
+    | "zones"
   >
 ): Quote {
-  const coef = combinedCoefficient(config, input);
-
   const billableMinutes = Math.max(0, input.consumedWaitMinutes - config.waitFreeMinutes);
   const waitCost = round2(billableMinutes * (config.waitPerMinuteRate ?? 0));
+
+  if (config.priceIncludesVat) {
+    // The next leg of a mission whose agent is already with the client:
+    // the waiting that was used, plus one price for the leg, by zone.
+    // Same price day and night, like the other add-ons.
+    const zone = pricingZoneFor(config.zones, input.newKm);
+    if (!zone) throw new OutsideServiceAreaError();
+
+    const legPrice = zone.nextLegPrice ?? zone.priceDay;
+    const total = round2(waitCost + legPrice);
+    const { net, vat } = splitVat(total, config.vatRate);
+
+    return {
+      lines: [
+        { label: "wait_at_destination", amount: waitCost },
+        { label: "next_leg", amount: legPrice, zone: zone.key },
+        { label: "vat_included", amount: vat },
+      ],
+      total,
+      currency: "RON",
+      laborComponent: net,
+      pricesIncludeVat: true,
+    };
+  }
+
+  const coef = combinedCoefficient(config, input);
   const distanceCost = round2(input.newKm * config.perKm * coef);
 
   const subtotal = waitCost + distanceCost;
@@ -262,6 +449,28 @@ export function computeOverageQuote(
   input: Pick<QuoteInput, "agentCount" | "isNight" | "isWeekend" | "isUrgent">,
   config: PricingConfig
 ): Quote {
+  if (config.priceIncludesVat && config.blockMinutes !== null && config.blockPriceDay !== null) {
+    // An extension is sold in the same blocks as the booking.
+    const price = withExtra(
+      input.isNight ? (config.blockPriceNight ?? config.blockPriceDay) : config.blockPriceDay,
+      extraCoefficient(config, input)
+    );
+    const blocks = Math.max(1, Math.ceil(round2((Math.max(extraHours, 0) * 60) / config.blockMinutes)));
+    const total = round2(input.agentCount * blocks * price);
+    const { net, vat } = splitVat(total, config.vatRate);
+
+    return {
+      lines: [
+        { label: "overage", amount: total, blocks, block_minutes: config.blockMinutes },
+        { label: "vat_included", amount: vat },
+      ],
+      total,
+      currency: "RON",
+      laborComponent: net,
+      pricesIncludeVat: true,
+    };
+  }
+
   const coef = combinedCoefficient(config, input);
 
   const agentCost = round2(input.agentCount * config.perHourAgent * coef * extraHours);

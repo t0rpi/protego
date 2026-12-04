@@ -1076,6 +1076,10 @@ export type Database = {
           agent_minimum_per_mission: number | null
           agent_share_pct: number
           base: number
+          block_grace_minutes: number
+          block_minutes: number | null
+          block_price_day: number | null
+          block_price_night: number | null
           cancellation_fee_minimum: number
           cancellation_fee_pct: number
           city: string
@@ -1099,14 +1103,17 @@ export type Database = {
           per_km: number
           platform_fee: number
           platform_fee_per_hour: number | null
+          price_includes_vat: boolean
           second_agent_from_party_size: number | null
           service_id: string
           updated_at: string
           vat_rate: number
+          vehicle_block_price: number | null
           vehicle_included_km_per_hour: number | null
           vehicle_km_surcharge_rate: number | null
           wait_free_minutes: number
           wait_per_minute_rate: number | null
+          zones: Json | null
         }
         Insert: {
           accompany_inside_fee?: number | null
@@ -1115,6 +1122,10 @@ export type Database = {
           agent_minimum_per_mission?: number | null
           agent_share_pct?: number
           base?: number
+          block_grace_minutes?: number
+          block_minutes?: number | null
+          block_price_day?: number | null
+          block_price_night?: number | null
           cancellation_fee_minimum?: number
           cancellation_fee_pct?: number
           city: string
@@ -1138,14 +1149,17 @@ export type Database = {
           per_km?: number
           platform_fee?: number
           platform_fee_per_hour?: number | null
+          price_includes_vat?: boolean
           second_agent_from_party_size?: number | null
           service_id: string
           updated_at?: string
           vat_rate?: number
+          vehicle_block_price?: number | null
           vehicle_included_km_per_hour?: number | null
           vehicle_km_surcharge_rate?: number | null
           wait_free_minutes?: number
           wait_per_minute_rate?: number | null
+          zones?: Json | null
         }
         Update: {
           accompany_inside_fee?: number | null
@@ -1154,6 +1168,10 @@ export type Database = {
           agent_minimum_per_mission?: number | null
           agent_share_pct?: number
           base?: number
+          block_grace_minutes?: number
+          block_minutes?: number | null
+          block_price_day?: number | null
+          block_price_night?: number | null
           cancellation_fee_minimum?: number
           cancellation_fee_pct?: number
           city?: string
@@ -1177,14 +1195,17 @@ export type Database = {
           per_km?: number
           platform_fee?: number
           platform_fee_per_hour?: number | null
+          price_includes_vat?: boolean
           second_agent_from_party_size?: number | null
           service_id?: string
           updated_at?: string
           vat_rate?: number
+          vehicle_block_price?: number | null
           vehicle_included_km_per_hour?: number | null
           vehicle_km_surcharge_rate?: number | null
           wait_free_minutes?: number
           wait_per_minute_rate?: number | null
+          zones?: Json | null
         }
         Relationships: [
           {

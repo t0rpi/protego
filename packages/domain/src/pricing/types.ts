@@ -46,6 +46,36 @@ export interface PricingConfig {
   vehicleKmSurchargeRate: number | null;
   /** 2026-08-04 founder decision — Escort/Hourly only: platform fee is max(platformFee, platformFeePerHour * billed hours), so it scales past ~4h instead of staying flat. Null elsewhere (Protect Ride stays flat). */
   platformFeePerHour: number | null;
+  /**
+   * 2026-12-04 founder decisions — true when the prices in this row are
+   * the ones the client is shown, VAT included, in whole lei: Protect
+   * Ride by zone, Escort by 30-minute block. The net amount and the VAT
+   * are then derived from the total. False: the net pricing above
+   * (Hourly).
+   */
+  priceIncludesVat: boolean;
+  /** Protect Ride with priceIncludesVat: nearest zone first. The route distance only picks the zone. */
+  zones: PricingZone[] | null;
+  /** Time-based service with priceIncludesVat: length of one billed block, in minutes (Escort: 30). */
+  blockMinutes: number | null;
+  /** Price of one block for one agent, VAT included. */
+  blockPriceDay: number | null;
+  blockPriceNight: number | null;
+  /** Minutes past the end of a block that do not start a new one. */
+  blockGraceMinutes: number;
+  /** Price of the PROTEGO vehicle for one block, VAT included. */
+  vehicleBlockPrice: number | null;
+}
+
+/** One row of pricing_config.zones. */
+export interface PricingZone {
+  key: string;
+  /** The zone covers routes up to this many km. */
+  maxKm: number;
+  priceDay: number;
+  priceNight: number | null;
+  /** The price of a further leg while the agent is already with the client. */
+  nextLegPrice: number | null;
 }
 
 export type ServiceKey = "protect_ride" | "escort" | "hourly";
@@ -81,8 +111,16 @@ export interface QuoteLine {
     | "door_to_door_included"
     | "wait_at_destination"
     | "accompany_inside"
-    | "vehicle_km_surcharge";
+    | "vehicle_km_surcharge"
+    | "protection_mission"
+    | "next_leg"
+    | "vat_included";
   amount: number;
+  /** protection_mission, next_leg: the key of the zone that set the price. */
+  zone?: string;
+  /** agent, overage on a block-priced service: how many blocks were billed, and their length. */
+  blocks?: number;
+  block_minutes?: number;
 }
 
 export interface Quote {
@@ -91,4 +129,6 @@ export interface Quote {
   currency: "RON";
   /** The part of `total` that is the agent's 55% share base — excludes vehicle cost and the platform fee. */
   laborComponent: number;
+  /** True when the line amounts and the total already include VAT (the "vat_included" line says how much of the total it is). */
+  pricesIncludeVat?: boolean;
 }

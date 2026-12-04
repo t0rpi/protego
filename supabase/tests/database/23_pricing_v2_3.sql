@@ -2,6 +2,21 @@ begin;
 
 select plan(19);
 
+-- This file exercises the net pricing engine (base + per km or per hour,
+-- platform fee, VAT on top). compute_quote() keeps that engine for every
+-- pricing_config row that does not set price_includes_vat. Since migration
+-- 20261204140001 the Oradea rows for Protect Ride and Escort are priced by
+-- zone and by block instead (test 34 covers those), so for its own
+-- transaction this file puts the two rows back on net pricing, with the
+-- values they had when these assertions were written.
+update public.pricing_config pc
+set
+  price_includes_vat = false,
+  min_billing_hours = case when s.key = 'escort' then 1 else pc.min_billing_hours end,
+  accompany_inside_fee = case when s.key = 'protect_ride' then 25 else pc.accompany_inside_fee end
+from public.services s
+where s.id = pc.service_id and pc.city = 'Oradea' and s.key in ('protect_ride', 'escort');
+
 -- Protect Ride: flat base + per-km, vehicle bundled in, no agent/vehicle
 -- lines at all (v2.3 §16/§19).
 select is(
