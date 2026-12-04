@@ -247,8 +247,8 @@
     "abandonedTitle": "Rezervarea a fost anulată",
     "abandonedBody": "Nu s-a blocat nicio sumă pe card.",
     "abandonError": "Rezervarea nu a putut fi anulată. Încearcă din nou.",
-    "addressDetailsPh": "Nr., bloc, scară, ap., interfon",
-    "addressDetailsLabel": "Detalii la adresă, opțional: număr, bloc, scară, apartament, interfon",
+    "addressDetailsPh": "Bloc, scară, etaj, ap., interfon",
+    "addressDetailsLabel": "Detalii pentru agent, opțional: bloc, scară, etaj, apartament, interfon",
     "peopleTitle": "Persoane și echipă",
     "forWhom": "Pentru cine e rezervarea?",
     "addPerson": "Persoană nouă",
@@ -277,7 +277,15 @@
     "peopleFor_other": "{{count}} de persoane",
     "agentsRecommended_one": "un agent",
     "agentsRecommended_few": "{{count}} agenți",
-    "agentsRecommended_other": "{{count}} de agenți"
+    "agentsRecommended_other": "{{count}} de agenți",
+    "numberQuestion": "La ce număr?",
+    "numberPh": "Nr.",
+    "numberConfirm": "Confirmă",
+    "numberSkip": "Nu are număr sau nu îl știu",
+    "numberNotFound": "Nu găsim acest număr pe hartă. Calculăm distanța până la stradă, iar agentul primește numărul.",
+    "numberSkipped": "Fără număr, calculăm distanța până la stradă.",
+    "numberLookupError": "Nu am putut verifica numărul. Încearcă din nou.",
+    "addressTooVague": "Adresa e prea generală. Alege o stradă sau un loc anume, de exemplu un hotel sau gara."
   },
   "quote": {
     "title": "Oferta ta",

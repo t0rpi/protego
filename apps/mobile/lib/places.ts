@@ -10,6 +10,11 @@ import { supabase } from "./supabase";
 export interface PlacePrediction {
   place_id: string;
   description: string;
+  /** Google place types — tells a street from a numbered address or a
+   * named place (see @protego/domain addressPrecision()). */
+  types?: string[];
+  /** Set for a geocoded address: Google matched the house number. */
+  has_street_number?: boolean;
 }
 
 export async function autocompletePlaces(
@@ -28,6 +33,8 @@ export interface GeocodeResult {
   place_id: string;
   lat: number;
   lng: number;
+  types?: string[];
+  has_street_number?: boolean;
 }
 
 /**

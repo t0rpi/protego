@@ -14,6 +14,7 @@ interface PlacePredictionNew {
   placePrediction?: {
     placeId: string;
     text?: { text?: string };
+    types?: string[];
   };
 }
 
@@ -59,6 +60,10 @@ Deno.serve(async (req) => {
       .map((s) => ({
         place_id: s.placePrediction!.placeId,
         description: s.placePrediction!.text?.text ?? "",
+        // What kind of place this is ("route" = a street without a
+        // number, "street_address", "establishment", "locality"…). The
+        // app uses it to tell an exact address from a whole street.
+        types: s.placePrediction!.types ?? [],
       }));
 
     return jsonResponse({ predictions });

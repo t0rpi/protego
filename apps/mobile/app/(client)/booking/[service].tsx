@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import type { AddressPrecision } from "@protego/domain";
 import type { Database } from "@protego/supabase";
 import {
   BackButton,
@@ -27,8 +28,8 @@ import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
 import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
-import { PlaceAutocompleteInput } from "../../../lib/place-autocomplete-input";
-import { computeRoute, type PlacePrediction } from "../../../lib/places";
+import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
+import { computeRoute } from "../../../lib/places";
 import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
 import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 import { formatQuoteLineLabel } from "../../../lib/quote-lines";
@@ -143,6 +144,14 @@ export default function BookingWizardScreen() {
   const [pickupPlaceId, setPickupPlaceId] = useState<string | null>(null);
   const [destinationAddress, setDestinationAddress] = useState("");
   const [destinationPlaceId, setDestinationPlaceId] = useState<string | null>(null);
+  // How exact each confirmed address is (a door, a whole street) and,
+  // for a street, how the "what number?" question ended — see
+  // lib/address-field.tsx. The booking goes on only from an address an
+  // agent can actually be sent to.
+  const [pickupPrecision, setPickupPrecision] = useState<AddressPrecision | null>(null);
+  const [pickupNumberStatus, setPickupNumberStatus] = useState<NumberStatus | null>(null);
+  const [destinationPrecision, setDestinationPrecision] = useState<AddressPrecision | null>(null);
+  const [destinationNumberStatus, setDestinationNumberStatus] = useState<NumberStatus | null>(null);
   // What the confirmed address cannot hold: number, block, staircase,
   // flat, intercom. Stored apart from the address (missions.*_details)
   // so the address text stays exactly what the map lookup confirmed.
@@ -516,7 +525,31 @@ export default function BookingWizardScreen() {
   // mandatory, not just available — a real agent gets dispatched to
   // whatever ends up stored on the mission, so raw unconfirmed text
   // ("nothing ambiguous advances") must never proceed past this step.
-  const canContinueWhere = Boolean(pickupPlaceId) && (!isRide || Boolean(destinationPlaceId));
+  const pickup: ConfirmedAddress = {
+    address: pickupAddress,
+    placeId: pickupPlaceId,
+    precision: pickupPrecision,
+    numberStatus: pickupNumberStatus,
+  };
+  const destination: ConfirmedAddress = {
+    address: destinationAddress,
+    placeId: destinationPlaceId,
+    precision: destinationPrecision,
+    numberStatus: destinationNumberStatus,
+  };
+  function setPickup(next: ConfirmedAddress) {
+    setPickupAddress(next.address);
+    setPickupPlaceId(next.placeId);
+    setPickupPrecision(next.precision);
+    setPickupNumberStatus(next.numberStatus);
+  }
+  function setDestination(next: ConfirmedAddress) {
+    setDestinationAddress(next.address);
+    setDestinationPlaceId(next.placeId);
+    setDestinationPrecision(next.precision);
+    setDestinationNumberStatus(next.numberStatus);
+  }
+  const canContinueWhere = isAddressReady(pickup) && (!isRide || isAddressReady(destination));
 
   // Same "nothing ambiguous advances" principle: Escort/Hourly must
   // actively choose a mobility option (no preselection — it changes the
@@ -803,71 +836,38 @@ export default function BookingWizardScreen() {
         {step === "where" && (
           <>
             <Text style={s.label}>{t("booking.route")}</Text>
-            <View>
-              <PlaceAutocompleteInput
-                dot="gold"
-                placeholder={t("booking.pickupPh")}
-                value={pickupAddress}
-                isConfirmed={Boolean(pickupPlaceId)}
-                onChangeText={(text) => {
-                  setPickupAddress(text);
-                  setPickupPlaceId(null);
-                }}
-                onSelect={(prediction: PlacePrediction) => {
-                  setPickupAddress(prediction.description);
-                  setPickupPlaceId(prediction.place_id);
-                }}
-                onFocus={handlePickupFocus}
-              />
-              {/* A hint about location only helps while the address is still to be found. */}
-              {!pickupPlaceId && (gpsStatus === "services_disabled" || gpsStatus === "permission_denied") ? (
-                <Pressable onPress={handlePickupFocus}>
-                  <Text style={[s.note, { textDecorationLine: "underline" }]}>
-                    {t(gpsStatus === "services_disabled" ? "booking.locationDisabledHint" : "booking.locationPermissionHint")}
-                  </Text>
-                </Pressable>
-              ) : null}
-              {pickupPlaceId ? (
-                <TextInput
-                  style={[s.input, local.details]}
-                  placeholder={t("booking.addressDetailsPh")}
-                  placeholderTextColor={tokens.color.semantic.textTertiary}
-                  accessibilityLabel={t("booking.addressDetailsLabel")}
-                  value={pickupDetails}
-                  onChangeText={setPickupDetails}
-                  maxLength={200}
-                />
-              ) : null}
-            </View>
+            <AddressField
+              dot="gold"
+              placeholder={t("booking.pickupPh")}
+              value={pickup}
+              onChange={setPickup}
+              details={pickupDetails}
+              onDetailsChange={setPickupDetails}
+              onFocus={handlePickupFocus}
+              hint={
+                gpsStatus === "services_disabled" || gpsStatus === "permission_denied" ? (
+                  <Pressable onPress={handlePickupFocus}>
+                    <Text style={[s.note, { textDecorationLine: "underline" }]}>
+                      {t(
+                        gpsStatus === "services_disabled"
+                          ? "booking.locationDisabledHint"
+                          : "booking.locationPermissionHint"
+                      )}
+                    </Text>
+                  </Pressable>
+                ) : null
+              }
+            />
             {isRide ? (
               <>
-                <View>
-                  <PlaceAutocompleteInput
-                    dot="dim"
-                    placeholder={t("booking.destPh")}
-                    value={destinationAddress}
-                    isConfirmed={Boolean(destinationPlaceId)}
-                    onChangeText={(text) => {
-                      setDestinationAddress(text);
-                      setDestinationPlaceId(null);
-                    }}
-                    onSelect={(prediction: PlacePrediction) => {
-                      setDestinationAddress(prediction.description);
-                      setDestinationPlaceId(prediction.place_id);
-                    }}
-                  />
-                  {destinationPlaceId ? (
-                    <TextInput
-                      style={[s.input, local.details]}
-                      placeholder={t("booking.addressDetailsPh")}
-                      placeholderTextColor={tokens.color.semantic.textTertiary}
-                      accessibilityLabel={t("booking.addressDetailsLabel")}
-                      value={destinationDetails}
-                      onChangeText={setDestinationDetails}
-                      maxLength={200}
-                    />
-                  ) : null}
-                </View>
+                <AddressField
+                  dot="dim"
+                  placeholder={t("booking.destPh")}
+                  value={destination}
+                  onChange={setDestination}
+                  details={destinationDetails}
+                  onDetailsChange={setDestinationDetails}
+                />
                 {distanceLoading ? (
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
                 ) : distanceKm ? (
@@ -1416,10 +1416,6 @@ const local = StyleSheet.create({
   },
   centerText: {
     textAlign: "center",
-  },
-  // The optional details field sits right under its address.
-  details: {
-    marginTop: tokens.spacing[2],
   },
   // "Persoană nouă": a quiet row under the saved people, not a button
   // competing with the step's gold one.
