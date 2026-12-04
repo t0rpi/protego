@@ -462,6 +462,12 @@
     "missions": "misiuni",
     "thisWeek": "săptămâna asta",
     "nextMission": "Următoarea misiune programată",
+    "missionStatus": {
+      "assigned": "Acceptată · pornește spre client",
+      "enroute": "Ești pe drum spre client",
+      "arrived": "Ai ajuns la client",
+      "active": "Protecție în desfășurare"
+    },
     "docExpiry": "Cazierul expiră în {{days}} zile",
     "docExpiryBody": "Încarcă documentul reînnoit — altfel disponibilitatea se blochează automat.",
     "seeDocs": "Vezi documentele",

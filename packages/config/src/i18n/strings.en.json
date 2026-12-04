@@ -462,6 +462,12 @@
     "missions": "missions",
     "thisWeek": "this week",
     "nextMission": "Next scheduled mission",
+    "missionStatus": {
+      "assigned": "Accepted · head to the client",
+      "enroute": "On your way to the client",
+      "arrived": "You have arrived",
+      "active": "Protection in progress"
+    },
     "docExpiry": "Criminal record certificate expires in {{days}} days",
     "docExpiryBody": "Upload the renewed document — otherwise availability is blocked automatically.",
     "seeDocs": "See documents",
