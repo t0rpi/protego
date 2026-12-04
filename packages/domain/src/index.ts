@@ -7,7 +7,13 @@ export {
 } from "./verification/rules";
 export type { VerificationGateInput } from "./verification/rules";
 
-export { computeQuote, computeOverageQuote, computeSegmentQuote, isWeekendPricingWindow } from "./pricing/engine";
+export {
+  computeQuote,
+  computeOverageQuote,
+  computeSegmentQuote,
+  isNightPricingWindow,
+  isWeekendPricingWindow,
+} from "./pricing/engine";
 export type { PricingConfig, Quote, QuoteInput, QuoteLine, ServiceKey, Mobility } from "./pricing/types";
 export type { SegmentQuoteInput } from "./pricing/engine";
 

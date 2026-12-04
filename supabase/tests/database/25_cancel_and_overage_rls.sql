@@ -15,10 +15,9 @@ select plan(16);
 -- see. Absolute price levels stay pinned in 23_pricing_v2_3.sql and
 -- 28_pricing_v2_4.sql, which pass the flags explicitly.
 select
-  (extract(hour from now()) >= 22 or extract(hour from now()) < 6) as night_now,
+  public.is_night_pricing_window(now()) as night_now,
   public.is_weekend_pricing_window(now()) as weekend_now,
-  (extract(hour from now() + interval '10 minutes') >= 22
-    or extract(hour from now() + interval '10 minutes') < 6) as night_in_10,
+  public.is_night_pricing_window(now() + interval '10 minutes') as night_in_10,
   public.is_weekend_pricing_window(now() + interval '10 minutes') as weekend_in_10
 \gset
 

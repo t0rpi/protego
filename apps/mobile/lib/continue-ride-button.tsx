@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StripeProvider, useStripe } from "./stripe";
-import { computeSegmentQuote, formatMoney, isWeekendPricingWindow, type PricingConfig } from "@protego/domain";
+import {
+  computeSegmentQuote,
+  formatMoney,
+  isNightPricingWindow,
+  isWeekendPricingWindow,
+  type PricingConfig,
+} from "@protego/domain";
 import { supabase } from "./supabase";
 import { createSegmentPayment } from "./payments";
 import { computeRouteDistanceKm, type PlacePrediction } from "./places";
@@ -147,7 +153,7 @@ function ContinueRideButtonInner({
           {
             consumedWaitMinutes: consumedMinutes,
             newKm: distanceKm,
-            isNight: now.getHours() >= 22 || now.getHours() < 6,
+            isNight: isNightPricingWindow(now),
             isWeekend: isWeekendPricingWindow(now),
           },
           pricing

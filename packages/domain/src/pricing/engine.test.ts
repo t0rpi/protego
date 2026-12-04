@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeOverageQuote, computeQuote, computeSegmentQuote, isWeekendPricingWindow } from "./engine";
+import {
+  computeOverageQuote,
+  computeQuote,
+  computeSegmentQuote,
+  isNightPricingWindow,
+  isWeekendPricingWindow,
+} from "./engine";
 import type { PricingConfig } from "./types";
 
 // Mirrors the v2.3 Hourly/Escort config shape (PROTEGO_MASTERPROMPT_v2.3.md
@@ -361,29 +367,72 @@ describe("computeSegmentQuote — chained rides (2026-08-04)", () => {
   });
 });
 
+// The windows are Romanian hours, whatever time zone the code runs in
+// (CI runs on UTC; a phone can be set to anything). Every instant below
+// is written with Romania's own offset — +03:00 in summer, +02:00 in
+// winter — so the hour in the literal is the Romanian wall-clock hour.
+// Same cases as supabase/tests/database/30_pricing_local_time.sql.
+//
 // 2026-08-03 is a confirmed Monday (used as the ISO week anchor
 // elsewhere in this project's pgTAP fixtures) — so 08-07 is Friday,
 // 08-08 Saturday, 08-09 Sunday, 08-10 the following Monday.
-describe("isWeekendPricingWindow (v2.3 §21: Fri 20:00 -> Sun 24:00)", () => {
+describe("isWeekendPricingWindow (v2.3 §21: Fri 20:00 -> Sun 24:00, Romanian time)", () => {
   it("is false on Friday before 20:00", () => {
-    expect(isWeekendPricingWindow(new Date(2026, 7, 7, 19, 59))).toBe(false);
+    expect(isWeekendPricingWindow(new Date("2026-08-07T19:59:00+03:00"))).toBe(false);
   });
 
   it("is true on Friday at/after 20:00", () => {
-    expect(isWeekendPricingWindow(new Date(2026, 7, 7, 20, 0))).toBe(true);
-    expect(isWeekendPricingWindow(new Date(2026, 7, 7, 23, 30))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-08-07T20:00:00+03:00"))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-08-07T23:30:00+03:00"))).toBe(true);
   });
 
   it("is true all day Saturday and Sunday", () => {
-    expect(isWeekendPricingWindow(new Date(2026, 7, 8, 3, 0))).toBe(true);
-    expect(isWeekendPricingWindow(new Date(2026, 7, 9, 23, 59))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-08-08T03:00:00+03:00"))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-08-09T23:59:00+03:00"))).toBe(true);
   });
 
   it("is false again once Monday starts (Sunday 24:00 boundary)", () => {
-    expect(isWeekendPricingWindow(new Date(2026, 7, 10, 0, 0))).toBe(false);
+    expect(isWeekendPricingWindow(new Date("2026-08-10T00:00:00+03:00"))).toBe(false);
   });
 
   it("is false on a plain weekday", () => {
-    expect(isWeekendPricingWindow(new Date(2026, 7, 5, 14, 0))).toBe(false);
+    expect(isWeekendPricingWindow(new Date("2026-08-05T14:00:00+03:00"))).toBe(false);
+  });
+
+  it("keeps the same hours in winter (Friday 4 December 2026)", () => {
+    expect(isWeekendPricingWindow(new Date("2026-12-04T19:59:00+02:00"))).toBe(false);
+    expect(isWeekendPricingWindow(new Date("2026-12-04T20:00:00+02:00"))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-12-06T23:59:00+02:00"))).toBe(true);
+    expect(isWeekendPricingWindow(new Date("2026-12-07T00:00:00+02:00"))).toBe(false);
+  });
+});
+
+describe("isNightPricingWindow (v2.3 §21: 22:00 -> 06:00, Romanian time)", () => {
+  it("starts at 22:00 and ends at 06:00 in winter", () => {
+    expect(isNightPricingWindow(new Date("2026-12-07T21:59:00+02:00"))).toBe(false);
+    expect(isNightPricingWindow(new Date("2026-12-07T22:00:00+02:00"))).toBe(true);
+    expect(isNightPricingWindow(new Date("2026-12-08T05:59:00+02:00"))).toBe(true);
+    expect(isNightPricingWindow(new Date("2026-12-08T06:00:00+02:00"))).toBe(false);
+  });
+
+  it("starts at 22:00 and ends at 06:00 in summer", () => {
+    expect(isNightPricingWindow(new Date("2026-07-06T21:59:00+03:00"))).toBe(false);
+    expect(isNightPricingWindow(new Date("2026-07-06T22:00:00+03:00"))).toBe(true);
+    expect(isNightPricingWindow(new Date("2026-07-07T06:00:00+03:00"))).toBe(false);
+  });
+
+  it("does not follow the UTC clock", () => {
+    // 05:00 UTC is 07:00 in Romania: day. 20:30 UTC is 22:30: night.
+    expect(isNightPricingWindow(new Date("2026-12-07T05:00:00Z"))).toBe(false);
+    expect(isNightPricingWindow(new Date("2026-12-07T20:30:00Z"))).toBe(true);
+  });
+
+  it("ends at 06:00 on the new clock on the days the clocks change", () => {
+    // Sunday 28 March 2027, 01:00 UTC: 03:00 -> 04:00.
+    expect(isNightPricingWindow(new Date("2027-03-28T02:59:00Z"))).toBe(true);
+    expect(isNightPricingWindow(new Date("2027-03-28T03:00:00Z"))).toBe(false);
+    // Sunday 25 October 2026, 01:00 UTC: 04:00 -> 03:00.
+    expect(isNightPricingWindow(new Date("2026-10-25T03:59:00Z"))).toBe(true);
+    expect(isNightPricingWindow(new Date("2026-10-25T04:00:00Z"))).toBe(false);
   });
 });
