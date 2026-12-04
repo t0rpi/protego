@@ -55,6 +55,16 @@ function lookup(map: Record<string, string>, value: string | null | undefined): 
 export const missionStatusLabel = (value: string | null | undefined) => lookup(MISSION_STATUS_LABEL, value);
 export const serviceLabel = (value: string | null | undefined) => lookup(SERVICE_LABEL, value);
 export const mobilityLabel = (value: string | null | undefined) => lookup(MOBILITY_LABEL, value);
+
+// The client's answer to "what kind of trip is this" (booking.kind*).
+const CONTEXT_KIND_LABEL: Record<string, string> = {
+  usual: "drum obișnuit",
+  stranger: "întâlnire cu necunoscut",
+  atm: "retragere numerar",
+  club: "ieșire din club",
+};
+
+export const contextKindLabel = (value: string | null | undefined) => lookup(CONTEXT_KIND_LABEL, value);
 export const dressCodeLabel = (value: string | null | undefined) => lookup(DRESS_CODE_LABEL, value);
 export const agentPreferenceLabel = (value: string | null | undefined) => lookup(AGENT_PREFERENCE_LABEL, value);
 

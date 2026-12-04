@@ -310,7 +310,8 @@
     "cancelFeeCharged": "Cancelled outside the free window — a {{amount}} lei fee was charged.",
     "cancelReleased": "Mission cancelled — the held amount was released in full.",
     "extendPolicy": "Extensions are approved in-app, with re-authorization.",
-    "toPay": "Continue to payment"
+    "toPay": "Continue to payment",
+    "lineAgentPlain": "Certified agent"
   },
   "pay": {
     "title": "Payment",
@@ -377,7 +378,11 @@
     "continueRide": "Continue to another address",
     "continueRideTitle": "Where to next?",
     "consumedWaitMinutes": "Wait minutes consumed",
-    "continueAndPay": "Continue and pay"
+    "continueAndPay": "Continue and pay",
+    "confirmed": "Finding the right agent",
+    "assigned": "Agent confirmed · getting ready to leave",
+    "unfinished": "Unfinished booking",
+    "cancelled": "Mission cancelled"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -389,7 +394,7 @@
   "summary": {
     "eyebrow": "Mission complete",
     "headline": "You arrived safely.",
-    "note": "The mission report and invoice were sent by email.",
+    "note": "The payment is settled on the card used for the booking. You can find this mission in History at any time.",
     "duration": "Duration",
     "agent": "Agent",
     "charged": "Charged to card",
@@ -399,7 +404,8 @@
     "tagDiscreet": "Discreet",
     "tagCalmDriving": "Careful driving",
     "submit": "Submit rating",
-    "thanks": "Thank you for your rating!"
+    "thanks": "Thank you for your rating!",
+    "total": "Total"
   },
   "history": {
     "title": "Mission history",

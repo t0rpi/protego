@@ -194,7 +194,9 @@ function CardForm({
             },
           },
         });
-        const paymentElement = elements.create("payment");
+        // Card only. Link ("save my details for faster checkout") asks for
+        // an email and a phone number the booking has no use for.
+        const paymentElement = elements.create("payment", { wallets: { link: "never" } });
         paymentElement.on("ready", () => {
           if (!disposed) setReady(true);
         });

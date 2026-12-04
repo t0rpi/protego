@@ -310,7 +310,8 @@
     "cancelFeeCharged": "Anulare în afara ferestrei gratuite — s-a reținut o taxă de {{amount}} lei.",
     "cancelReleased": "Misiune anulată — suma blocată a fost eliberată integral.",
     "extendPolicy": "Prelungirea se aprobă din aplicație, cu re-preautorizare.",
-    "toPay": "Continuă spre plată"
+    "toPay": "Continuă spre plată",
+    "lineAgentPlain": "Agent atestat"
   },
   "pay": {
     "title": "Plata",
@@ -377,7 +378,11 @@
     "continueRide": "Continuă spre altă adresă",
     "continueRideTitle": "Unde continuăm?",
     "consumedWaitMinutes": "Minute de așteptare consumate",
-    "continueAndPay": "Continuă și plătește"
+    "continueAndPay": "Continuă și plătește",
+    "confirmed": "Căutăm agentul potrivit",
+    "assigned": "Agent confirmat · se pregătește de plecare",
+    "unfinished": "Rezervare neterminată",
+    "cancelled": "Misiune anulată"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -389,7 +394,7 @@
   "summary": {
     "eyebrow": "Misiune încheiată",
     "headline": "Ai ajuns în siguranță.",
-    "note": "Raportul misiunii și factura au fost trimise pe email.",
+    "note": "Plata se încheie pe cardul folosit la rezervare. Găsești misiunea oricând în Istoric.",
     "duration": "Durată",
     "agent": "Agent",
     "charged": "Încasat de pe card",
@@ -399,7 +404,8 @@
     "tagDiscreet": "Discret",
     "tagCalmDriving": "Condus atent",
     "submit": "Trimite evaluarea",
-    "thanks": "Mulțumim pentru evaluare!"
+    "thanks": "Mulțumim pentru evaluare!",
+    "total": "Total"
   },
   "history": {
     "title": "Istoric misiuni",
