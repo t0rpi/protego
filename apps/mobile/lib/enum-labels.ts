@@ -40,3 +40,12 @@ export const CONTEXT_KIND_KEY: Record<string, string> = {
   atm: "booking.kindAtm",
   club: "booking.kindClub",
 };
+
+// The agent's own mission, as the agent reads it on Home. The client's
+// wording for the same statuses ("agent în drum") is in home.status.
+export const AGENT_MISSION_STATUS_KEY: Record<string, string> = {
+  assigned: "agentApp.missionStatus.assigned",
+  enroute: "agentApp.missionStatus.enroute",
+  arrived: "agentApp.missionStatus.arrived",
+  active: "agentApp.missionStatus.active",
+};

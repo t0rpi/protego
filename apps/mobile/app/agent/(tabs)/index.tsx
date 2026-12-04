@@ -7,7 +7,7 @@ import { CardSkeleton } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
-import { SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { AGENT_MISSION_STATUS_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 interface AgentRow {
   status: "in_review" | "approved" | "active" | "blocked";
@@ -151,8 +151,15 @@ export default function AgentHomeScreen() {
     // expired. Realtime pushes the refetch the instant mission_offers
     // changes for this agent, while the app is actually open on Home.
     if (!session) return;
+    // The topic is unique per subscription. supabase.channel() hands back
+    // the existing channel when the topic is already in use, and adding a
+    // listener to a channel that has subscribed throws. That happened every
+    // time this screen mounted while an earlier copy was still going away
+    // (back from the mission report, or a refreshed session): the agent got
+    // a blank screen right after sending a report (seen live 2026-12-04).
+    const topic = `agent-offers-${session.user.id}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const channel = supabase
-      .channel(`agent-offers-${session.user.id}`)
+      .channel(topic)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "mission_offers", filter: `agent_id=eq.${session.user.id}` },
@@ -259,7 +266,9 @@ export default function AgentHomeScreen() {
             {missionBanner ? (
               <Pressable style={s.card} onPress={() => router.push(`/agent/mission/${missionBanner.mission_id}`)}>
                 <Text style={s.cardTitle}>{t("agentApp.nextMission")}</Text>
-                <Text style={s.cardDesc}>{missionBanner.mission_status}</Text>
+                <Text style={s.cardDesc}>
+                  {t(AGENT_MISSION_STATUS_KEY[missionBanner.mission_status] ?? "agentApp.missionStatus.assigned")}
+                </Text>
               </Pressable>
             ) : null}
           </>
