@@ -35,6 +35,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ result: null });
     }
     url.searchParams.set("region", "ro");
+    // Same language as the suggestions, so a confirmed address reads
+    // "România", not "Romania", next to the ones picked from the list.
+    url.searchParams.set("language", "ro");
     url.searchParams.set("key", apiKey);
 
     const res = await fetch(url);
@@ -48,12 +51,19 @@ Deno.serve(async (req) => {
     }
 
     const top = data.results[0];
+    const components = (top.address_components ?? []) as { types?: string[] }[];
     return jsonResponse({
       result: {
         formatted_address: top.formatted_address as string,
         place_id: top.place_id as string,
         lat: top.geometry.location.lat as number,
         lng: top.geometry.location.lng as number,
+        // How exact the match is. Asked for "Strada X 59", Google answers
+        // with the street alone when it does not know that number: the
+        // result then has no street_number component. The app must know,
+        // because the distance is measured to this point.
+        types: (top.types ?? []) as string[],
+        has_street_number: components.some((c) => (c.types ?? []).includes("street_number")),
       },
     });
   } catch (error) {

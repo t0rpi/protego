@@ -125,7 +125,12 @@ export function PlaceAutocompleteInput({
 
   function handleConfirmGeocode() {
     if (!geocodeSuggestion) return;
-    handleSelect({ place_id: geocodeSuggestion.place_id, description: geocodeSuggestion.formatted_address });
+    handleSelect({
+      place_id: geocodeSuggestion.place_id,
+      description: geocodeSuggestion.formatted_address,
+      types: geocodeSuggestion.types,
+      has_street_number: geocodeSuggestion.has_street_number,
+    });
   }
 
   return (

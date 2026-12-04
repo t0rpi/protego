@@ -63,3 +63,6 @@ export { decodePolyline, computeMapBounds, projectToUnit } from "./tracking/map"
 export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tracking/map";
 
 export { formatMoney } from "./format/money";
+
+export { addressPrecision, withStreetNumber } from "./address/precision";
+export type { AddressPrecision } from "./address/precision";

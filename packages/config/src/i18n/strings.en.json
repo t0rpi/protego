@@ -247,8 +247,8 @@
     "abandonedTitle": "Booking cancelled",
     "abandonedBody": "Nothing was held on your card.",
     "abandonError": "The booking couldn't be cancelled. Please try again.",
-    "addressDetailsPh": "No., block, staircase, flat, intercom",
-    "addressDetailsLabel": "Address details, optional: number, block, staircase, flat, intercom",
+    "addressDetailsPh": "Block, staircase, floor, flat, intercom",
+    "addressDetailsLabel": "Details for the agent, optional: block, staircase, floor, flat, intercom",
     "peopleTitle": "People and team",
     "forWhom": "Who is this booking for?",
     "addPerson": "New person",
@@ -277,7 +277,15 @@
     "peopleFor_other": "{{count}} people",
     "agentsRecommended_one": "one agent",
     "agentsRecommended_few": "{{count}} agents",
-    "agentsRecommended_other": "{{count}} agents"
+    "agentsRecommended_other": "{{count}} agents",
+    "numberQuestion": "What number?",
+    "numberPh": "No.",
+    "numberConfirm": "Confirm",
+    "numberSkip": "It has no number, or I don't know it",
+    "numberNotFound": "We can't find this number on the map. The distance is calculated to the street, and the agent gets the number.",
+    "numberSkipped": "Without a number, the distance is calculated to the street.",
+    "numberLookupError": "We couldn't check the number. Please try again.",
+    "addressTooVague": "This address is too general. Choose a street or a specific place, such as a hotel or the station."
   },
   "quote": {
     "title": "Your quote",
