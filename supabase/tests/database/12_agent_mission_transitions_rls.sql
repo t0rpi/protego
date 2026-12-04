@@ -196,14 +196,15 @@ select is(
   'completing the mission wrote exactly one guided report'
 );
 
--- v2.3 (M5): complete_mission() recomputes the final labor component
--- from REAL duration with no coefficients (min-billing floor still
--- applies: 130*2h=260), then applies agent_share_pct=0.55 to that —
--- not to the (possibly coefficient-inflated) initial quote total.
+-- complete_mission() recomputes the final labor component from the REAL
+-- duration, at the tariff of the offer (20261204120001). This mission is
+-- scheduled for a weekday afternoon (day tariff) and is completed in the
+-- same instant it starts, so the min-billing floor applies: 130*2h=260.
+-- agent_share_pct=0.55 is applied to that labor, not to the quote total.
 select is(
   (select amount from public.agent_earnings where mission_id = :'mission_a'::uuid),
   143.00,
-  'agent earnings = final recomputed labor (130*2=260, no coefficients at completion) x agent_share_pct (0.55) = 143.00'
+  'agent earnings = final recomputed labor (130*2=260, day tariff, minimum billing) x agent_share_pct (0.55) = 143.00'
 );
 
 -- 10: isolation on mission D. Carol has no accepted offer here, so she

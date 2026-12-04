@@ -15,6 +15,7 @@ import { createClient } from "../../../../lib/supabase/client";
 import {
   agentDisplayName,
   agentPreferenceLabel,
+  contextKindLabel,
   dressCodeLabel,
   missionStatusLabel,
   mobilityLabel,
@@ -742,8 +743,8 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Context:</span>{" "}
-                  {detail.context_threat_known ? "amenințare cunoscută" : "context uzual"}
-                  {detail.context_kind ? ` · ${detail.context_kind}` : ""}
+                  {detail.context_threat_known ? "amenințare cunoscută" : "fără amenințare cunoscută"}
+                  {detail.context_kind ? ` · ${contextKindLabel(detail.context_kind)}` : ""}
                 </p>
                 {detail.context_details ? (
                   <p className="rounded border border-[var(--border)] p-2 text-xs text-[var(--text-secondary)]">

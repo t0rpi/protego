@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
 import { Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
+import { formatQuoteLineLabel } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { cancelMissionPayment } from "../../../lib/payments";
@@ -37,6 +38,23 @@ interface ChatMessage {
 }
 
 const SOS_HOLD_MS = 3000;
+
+// While a mission is in one of these states it can change without the
+// client doing anything, so the screen refreshes itself.
+const LIVE_STATUSES = ["review", "confirmed", "assigned", "enroute", "arrived", "active"];
+const LIVE_REFRESH_MS = 6000;
+
+// What the screen says before an agent is on the way. From "enroute"
+// on, the status pill takes over (tracking.enroute … tracking.done).
+const PRE_DEPARTURE_TITLE_KEY: Record<string, string> = {
+  draft: "tracking.unfinished",
+  quoted: "tracking.unfinished",
+  review: "review.pill",
+  confirmed: "tracking.confirmed",
+  assigned: "tracking.assigned",
+  cancelled_client: "tracking.cancelled",
+  cancelled_dispatcher: "tracking.cancelled",
+};
 
 /**
  * Client's live mission screen (design `tracking.*`/`chat.*`/`sos.*`) —
@@ -79,9 +97,12 @@ export default function ClientMissionScreen() {
   } | null>(null);
   const routeFetchKeyRef = useRef<string | null>(null);
 
-  const load = useCallback(async () => {
+  // `quiet` is the background refresh: it never clears the screen. A
+  // refresh that fails keeps what is shown and the next one tries again.
+  const load = useCallback(async (options?: { quiet?: boolean }) => {
+    const quiet = options?.quiet === true;
     if (!missionId || !session) return;
-    setLoadError(null);
+    if (!quiet) setLoadError(null);
 
     // P0 fix: a genuinely hung fetch (bad network, dropped connection)
     // could otherwise leave this screen spinning with no way out at
@@ -98,6 +119,7 @@ export default function ClientMissionScreen() {
     const { data: m, error: missionError } = await Promise.race([missionQuery, timeout]);
 
     if (missionError || !m) {
+      if (quiet) return;
       if (__DEV__) console.error("mission load failed:", missionId, missionError);
       setMission(null);
       setLoadError(missionError?.message ?? "Misiunea nu a fost găsită.");
@@ -170,6 +192,23 @@ export default function ClientMissionScreen() {
     useCallback(() => {
       load();
     }, [load])
+  );
+
+  // This screen is the client's window onto a live mission, so it keeps
+  // itself current — status, agent position, chat — for as long as the
+  // mission can still change and the screen is in front. Before this it
+  // only loaded on arrival: the client could be looking at "agent on
+  // the way" while protection was already active (found at the first
+  // end-to-end booking, 2026-12-04).
+  const liveStatus = mission?.status;
+  useFocusEffect(
+    useCallback(() => {
+      if (!liveStatus || !LIVE_STATUSES.includes(liveStatus)) return;
+      const interval = setInterval(() => {
+        void load({ quiet: true });
+      }, LIVE_REFRESH_MS);
+      return () => clearInterval(interval);
+    }, [load, liveStatus])
   );
 
   // Pass B: geocode/route-compute once per distinct address pair, not
@@ -322,7 +361,7 @@ export default function ClientMissionScreen() {
         <ScrollView contentContainerStyle={s.scroll}>
           <Text style={s.title}>{t("tracking.loadErrorTitle")}</Text>
           <Text style={s.intro}>{loadError ?? t("tracking.loadErrorBody")}</Text>
-          <Button label={t("tracking.retry")} onPress={load} />
+          <Button label={t("tracking.retry")} onPress={() => void load()} />
           <Button label={t("common.back")} variant="ghost" onPress={() => router.replace("/")} />
         </ScrollView>
       </View>
@@ -354,7 +393,7 @@ export default function ClientMissionScreen() {
             label={t(`tracking.${mission.status}` as "tracking.enroute", { eta: "—", code: mission.verification_code ?? "" })}
           />
         ) : (
-          <Text style={s.title}>{mission.status}</Text>
+          <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
 
         {routeInfo?.origin || position ? (
@@ -488,9 +527,13 @@ export default function ClientMissionScreen() {
             {receipt ? (
               <Card style={{ gap: tokens.spacing[2] }}>
                 {receipt.lines.map((line, index) => (
-                  <RowLine key={`${line.label}-${index}`} label={line.label} value={`${formatMoney(line.amount)} lei`} />
+                  <RowLine
+                    key={`${line.label}-${index}`}
+                    label={formatQuoteLineLabel(line.label, t)}
+                    value={`${formatMoney(line.amount)} lei`}
+                  />
                 ))}
-                <RowLine label={t("quote.total")} value={`${formatMoney(receipt.total)} lei`} strong gold last />
+                <RowLine label={t("summary.total")} value={`${formatMoney(receipt.total)} lei`} strong gold last />
               </Card>
             ) : null}
             <Text style={s.note}>{t("summary.note")}</Text>

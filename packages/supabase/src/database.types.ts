@@ -1296,6 +1296,9 @@ export type Database = {
           created_at: string
           currency: string
           id: string
+          is_night: boolean
+          is_urgent: boolean
+          is_weekend: boolean
           kind: string
           labor_component: number
           mission_id: string
@@ -1306,6 +1309,9 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
+          is_night?: boolean
+          is_urgent?: boolean
+          is_weekend?: boolean
           kind?: string
           labor_component?: number
           mission_id: string
@@ -1316,6 +1322,9 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
+          is_night?: boolean
+          is_urgent?: boolean
+          is_weekend?: boolean
           kind?: string
           labor_component?: number
           mission_id?: string

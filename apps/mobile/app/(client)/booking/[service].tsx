@@ -31,6 +31,7 @@ import { PlaceAutocompleteInput } from "../../../lib/place-autocomplete-input";
 import { computeRoute, type PlacePrediction } from "../../../lib/places";
 import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
 import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { formatQuoteLineLabel } from "../../../lib/quote-lines";
 
 type ServiceKey = "protect_ride" | "escort" | "hourly";
 type Mobility = Database["public"]["Enums"]["mission_mobility"];
@@ -96,54 +97,6 @@ const PREVIOUS_STEP: Partial<Record<Step, Step>> = {
   context: "mobility",
   payment: "quote",
 };
-
-const QUOTE_LINE_KEYS: Record<string, string> = {
-  base: "quote.lineBase",
-  distance: "quote.lineDistance",
-  distance_estimated: "quote.lineDistanceEstimated",
-  minimum_adjustment: "quote.lineMinimumAdjustment",
-  agent: "quote.lineAgent",
-  vehicle: "quote.lineVehicle",
-  client_vehicle: "quote.lineClientVeh",
-  platform_fee: "quote.linePlatform",
-  vat: "quote.lineVat",
-  overage: "quote.lineOverage",
-  door_to_door_included: "quote.lineDoorToDoor",
-  wait_at_destination: "quote.lineWait",
-  accompany_inside: "quote.lineAccompany",
-  vehicle_km_surcharge: "quote.lineVehicleKmSurcharge",
-};
-
-/**
- * compute_quote() returns raw internal labels (see supabase/migrations/
- * 20260803100003_compute_quote_last_mile.sql) — translates them to
- * user-facing copy, and appends the actual computed km for the two
- * distance labels (founder QA: the breakdown needs to visibly show the
- * km driving the price, not just an opaque amount).
- */
-function formatQuoteLineLabel(
-  label: string,
-  t: (key: string, options?: Record<string, unknown>) => string,
-  distanceKm: string,
-  agentCount: number,
-  hours: number
-): string {
-  const key = QUOTE_LINE_KEYS[label];
-  if (label === "agent") {
-    // P2e QA fix: this used to be one string with a hand-rolled
-    // "agent(ți)" pseudo-plural and an unconditional "ore" (wrong for
-    // hours=1, "1 ore" isn't real Romanian) — real i18next pluralization
-    // needs a `count` per noun, so each noun is its own translation key.
-    const agentLabel = t("quote.agentCount", { count: agentCount });
-    const hourLabel = t("quote.hourCount", { count: hours });
-    return t(key, { agentLabel, hourLabel });
-  }
-  const base = key ? t(key) : label;
-  if ((label === "distance" || label === "distance_estimated") && distanceKm) {
-    return `${base} ${t("quote.distanceKmSuffix", { km: distanceKm })}`;
-  }
-  return base;
-}
 
 /**
  * The MVP paid-service booking flow (MASTERPROMPT §5A's 10 steps,
@@ -866,7 +819,8 @@ export default function BookingWizardScreen() {
                 }}
                 onFocus={handlePickupFocus}
               />
-              {gpsStatus === "services_disabled" || gpsStatus === "permission_denied" ? (
+              {/* A hint about location only helps while the address is still to be found. */}
+              {!pickupPlaceId && (gpsStatus === "services_disabled" || gpsStatus === "permission_denied") ? (
                 <Pressable onPress={handlePickupFocus}>
                   <Text style={[s.note, { textDecorationLine: "underline" }]}>
                     {t(gpsStatus === "services_disabled" ? "booking.locationDisabledHint" : "booking.locationPermissionHint")}
@@ -1403,7 +1357,7 @@ export default function BookingWizardScreen() {
               currency="RON"
               note={t("quote.estimateNote")}
               lines={quoteLines}
-              formatLineLabel={(label) => formatQuoteLineLabel(label, t, distanceKm, agentCount, durationHours)}
+              formatLineLabel={(label) => formatQuoteLineLabel(label, t, { distanceKm, agentCount, hours: durationHours })}
             />
 
             <Text style={s.note}>{t("quote.extendPolicy")}</Text>
