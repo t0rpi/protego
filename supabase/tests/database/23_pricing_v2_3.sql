@@ -1,6 +1,6 @@
 begin;
 
-select plan(15);
+select plan(19);
 
 -- Protect Ride: flat base + per-km, vehicle bundled in, no agent/vehicle
 -- lines at all (v2.3 §16/§19).
@@ -81,15 +81,46 @@ select is(
   'Hourly degressive rate (0.85, v2.3 §18): 130 * (8 + 2*0.85) = 1261'
 );
 
--- Coefficient cap (v2.3 §21): raw 1.25*1.15*1.20=1.725, capped at 1.5.
+-- Pilot settings (founder decision 2026-12-04, 20261204100002): only
+-- the night coefficient is on; weekend and urgency are set to 1.00.
 -- 2h (= Hourly's own min_billing_hours floor, so the minimum-billing
 -- rule doesn't also kick in and confound the expected value): 130*2=260
--- labor at coef 1.0, *1.5 capped coefficient = 390.
+-- labor at coef 1.0.
+select is(
+  (select array_agg(distinct array[coef_night, coef_weekend, coef_urgent]::text) from public.pricing_config),
+  array['{1.25,1.00,1.00}'],
+  'pilot settings on every service: night x1.25, weekend and urgency off (x1.00)'
+);
+
+select is(
+  (select (public.compute_quote('hourly', 'Oradea', 1, 2, null, 'on_foot', true, false, false) ->> 'labor_component')::numeric),
+  325.00,
+  'night tariff: 130*2 = 260 labor, x1.25 = 325'
+);
+
+select is(
+  (select (public.compute_quote('hourly', 'Oradea', 1, 2, null, 'on_foot', false, true, true) ->> 'labor_component')::numeric),
+  260.00,
+  'a weekend booking made in a hurry pays the listed price: weekend and urgency add nothing'
+);
+
+select is(
+  (select (public.compute_quote('hourly', 'Oradea', 1, 2, null, 'on_foot', true, true, true) ->> 'labor_component')::numeric),
+  325.00,
+  'Saturday night, in a hurry: still only the night tariff (325)'
+);
+
+-- The coefficient mechanism itself (v2.3 §21) stays in place for when a
+-- value is switched back on: coefficients multiply and the product is
+-- capped at coef_cap. Checked with the v2.3 values set for this one
+-- assertion: raw 1.25*1.15*1.20=1.725, capped at 1.5 -> 260*1.5 = 390.
+update public.pricing_config set coef_weekend = 1.15, coef_urgent = 1.20;
 select is(
   (select (public.compute_quote('hourly', 'Oradea', 1, 2, null, 'on_foot', true, true, true) ->> 'labor_component')::numeric),
   390.00,
   'combined night+weekend+urgent coefficient is capped at 1.5, not the raw 1.725 product'
 );
+update public.pricing_config set coef_weekend = 1.00, coef_urgent = 1.00;
 
 -- Overage: incremental labor only, no platform fee/vehicle line
 select is(
