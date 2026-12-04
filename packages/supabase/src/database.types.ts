@@ -714,13 +714,16 @@ export type Database = {
           context_threat_known: boolean
           created_at: string
           destination_address: string | null
+          destination_details: string | null
           distance_km: number | null
           dress_code: Database["public"]["Enums"]["mission_dress_code"]
           duration_hours: number | null
           elevated_priority: boolean
           id: string
           mobility: Database["public"]["Enums"]["mission_mobility"]
+          party_size: number
           pickup_address: string | null
+          pickup_details: string | null
           protected_person_id: string | null
           risk_level: string
           scheduled_at: string | null
@@ -743,13 +746,16 @@ export type Database = {
           context_threat_known?: boolean
           created_at?: string
           destination_address?: string | null
+          destination_details?: string | null
           distance_km?: number | null
           dress_code?: Database["public"]["Enums"]["mission_dress_code"]
           duration_hours?: number | null
           elevated_priority?: boolean
           id?: string
           mobility?: Database["public"]["Enums"]["mission_mobility"]
+          party_size?: number
           pickup_address?: string | null
+          pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
           scheduled_at?: string | null
@@ -772,13 +778,16 @@ export type Database = {
           context_threat_known?: boolean
           created_at?: string
           destination_address?: string | null
+          destination_details?: string | null
           distance_km?: number | null
           dress_code?: Database["public"]["Enums"]["mission_dress_code"]
           duration_hours?: number | null
           elevated_priority?: boolean
           id?: string
           mobility?: Database["public"]["Enums"]["mission_mobility"]
+          party_size?: number
           pickup_address?: string | null
+          pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
           scheduled_at?: string | null
@@ -1081,6 +1090,8 @@ export type Database = {
           door_to_door_included: boolean
           free_cancel_minutes: number
           id: string
+          max_agent_count: number
+          max_party_size: number
           min_billing_hours: number
           minimum_total: number | null
           per_hour_agent: number
@@ -1088,6 +1099,7 @@ export type Database = {
           per_km: number
           platform_fee: number
           platform_fee_per_hour: number | null
+          second_agent_from_party_size: number | null
           service_id: string
           updated_at: string
           vat_rate: number
@@ -1117,6 +1129,8 @@ export type Database = {
           door_to_door_included?: boolean
           free_cancel_minutes?: number
           id?: string
+          max_agent_count?: number
+          max_party_size?: number
           min_billing_hours?: number
           minimum_total?: number | null
           per_hour_agent?: number
@@ -1124,6 +1138,7 @@ export type Database = {
           per_km?: number
           platform_fee?: number
           platform_fee_per_hour?: number | null
+          second_agent_from_party_size?: number | null
           service_id: string
           updated_at?: string
           vat_rate?: number
@@ -1153,6 +1168,8 @@ export type Database = {
           door_to_door_included?: boolean
           free_cancel_minutes?: number
           id?: string
+          max_agent_count?: number
+          max_party_size?: number
           min_billing_hours?: number
           minimum_total?: number | null
           per_hour_agent?: number
@@ -1160,6 +1177,7 @@ export type Database = {
           per_km?: number
           platform_fee?: number
           platform_fee_per_hour?: number | null
+          second_agent_from_party_size?: number | null
           service_id?: string
           updated_at?: string
           vat_rate?: number
@@ -1777,6 +1795,7 @@ export type Database = {
             | Database["public"]["Enums"]["mission_context_kind"]
             | null
           destination_address: string | null
+          destination_details: string | null
           distance_km: number | null
           dress_code: Database["public"]["Enums"]["mission_dress_code"] | null
           duration_hours: number | null
@@ -1789,7 +1808,13 @@ export type Database = {
             | Database["public"]["Enums"]["mission_offer_status"]
             | null
           offered_at: string | null
+          party_size: number | null
           pickup_address: string | null
+          pickup_details: string | null
+          protected_person_name: string | null
+          protected_person_relation:
+            | Database["public"]["Enums"]["protected_person_relation"]
+            | null
           responded_at: string | null
           scheduled_at: string | null
           service_key: string | null
