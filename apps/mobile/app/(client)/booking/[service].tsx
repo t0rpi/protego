@@ -30,14 +30,15 @@ import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { PlaceAutocompleteInput } from "../../../lib/place-autocomplete-input";
 import { computeRoute, type PlacePrediction } from "../../../lib/places";
 import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
-import { SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 type ServiceKey = "protect_ride" | "escort" | "hourly";
 type Mobility = Database["public"]["Enums"]["mission_mobility"];
 type DressCode = Database["public"]["Enums"]["mission_dress_code"];
 type ContextKind = Database["public"]["Enums"]["mission_context_kind"];
 
-type Step = "where" | "when" | "who" | "team" | "mobility" | "context" | "quote" | "payment" | "result";
+type Step = "where" | "when" | "people" | "mobility" | "context" | "quote" | "payment" | "result";
+type PersonRelation = Database["public"]["Enums"]["protected_person_relation"];
 type WhenChoice = "now" | "in30" | "schedule";
 
 interface QuoteLine {
@@ -63,20 +64,26 @@ const MAX_DURATION: Record<ServiceKey, number> = {
   hourly: 24,
 };
 
-// The design's booking flow has 10 steps; step 1 is picking the service
-// on Home, so the wizard starts at 2 (design/claude-design-export,
-// ui_kits/client: s-b2 … s-b9, then the confirmation).
+// Step 1 is picking the service on Home, so the wizard starts at 2.
+// The design's flow had 10 steps (design/claude-design-export,
+// ui_kits/client: s-b2 … s-b9, then the confirmation); "who is
+// protected" and "the team" are one screen here ("people"), because
+// the second question follows from the first — so 9.
+const TOTAL_STEPS = 9;
 const STEP_NUMBER: Record<Step, number> = {
   where: 2,
   when: 3,
-  who: 4,
-  team: 5,
-  mobility: 6,
-  context: 7,
-  quote: 8,
-  payment: 9,
-  result: 10,
+  people: 4,
+  mobility: 5,
+  context: 6,
+  quote: 7,
+  payment: 8,
+  result: 9,
 };
+
+// Whom a saved person is to the client, as offered when adding one
+// from the booking ("self" is the client's own entry, not a choice here).
+const NEW_PERSON_RELATIONS: readonly PersonRelation[] = ["child", "parent", "partner", "other"];
 
 // Where the back button leads. From "where" it leaves the wizard. From
 // "quote" there is deliberately no way back: by then the mission has
@@ -84,9 +91,8 @@ const STEP_NUMBER: Record<Step, number> = {
 // not a path the state machine has been tested for.
 const PREVIOUS_STEP: Partial<Record<Step, Step>> = {
   when: "where",
-  who: "when",
-  team: "who",
-  mobility: "team",
+  people: "when",
+  mobility: "people",
   context: "mobility",
   payment: "quote",
 };
@@ -184,6 +190,11 @@ export default function BookingWizardScreen() {
   const [pickupPlaceId, setPickupPlaceId] = useState<string | null>(null);
   const [destinationAddress, setDestinationAddress] = useState("");
   const [destinationPlaceId, setDestinationPlaceId] = useState<string | null>(null);
+  // What the confirmed address cannot hold: number, block, staircase,
+  // flat, intercom. Stored apart from the address (missions.*_details)
+  // so the address text stays exactly what the map lookup confirmed.
+  const [pickupDetails, setPickupDetails] = useState("");
+  const [destinationDetails, setDestinationDetails] = useState("");
   const [durationHours, setDurationHours] = useState(MIN_DURATION[serviceKey]);
   // Auto-computed from pickup/destination place ids (route-distance Edge
   // Function) — M7 QA founder decision: a client can't know the real
@@ -226,14 +237,27 @@ export default function BookingWizardScreen() {
   const [whenChoice, setWhenChoice] = useState<WhenChoice>("now");
   const [scheduleInput, setScheduleInput] = useState("");
 
-  // step: who
-  const [protectedPersons, setProtectedPersons] = useState<{ id: string; full_name: string }[]>([]);
+  // step: people — who the booking is for, how many people are
+  // protected, how many agents and their dress code, on one screen.
+  const [protectedPersons, setProtectedPersons] = useState<{ id: string; full_name: string; relation: string }[]>([]);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [ownFullName, setOwnFullName] = useState<string | null>(null);
-
-  // step: team
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [newPersonName, setNewPersonName] = useState("");
+  const [newPersonRelation, setNewPersonRelation] = useState<PersonRelation>("child");
+  const [savingPerson, setSavingPerson] = useState(false);
+  const [partySize, setPartySize] = useState(1);
   const [agentCount, setAgentCount] = useState(1);
+  // The agent counter follows the recommendation until the client
+  // changes it by hand; from then on the number is theirs.
+  const [agentCountTouched, setAgentCountTouched] = useState(false);
   const [dressCode, setDressCode] = useState<DressCode>("casual");
+  // The limits of this service in this city, read with the other
+  // configured values below (pricing_config) — never constants here.
+  // Until they arrive both counters stay at 1, the safe side.
+  const [maxPartySize, setMaxPartySize] = useState(1);
+  const [maxAgentCount, setMaxAgentCount] = useState(1);
+  const [secondAgentFromPartySize, setSecondAgentFromPartySize] = useState<number | null>(null);
 
   // step: mobility — Protect Ride is Uber-style (always the Protego
   // vehicle, no client choice, founder decision); Escort/Hourly keep
@@ -480,7 +504,7 @@ export default function BookingWizardScreen() {
     if (!session) return;
     supabase
       .from("protected_persons")
-      .select("id, full_name")
+      .select("id, full_name, relation")
       .eq("owner_id", session.user.id)
       .then(({ data }) => setProtectedPersons(data ?? []));
   }, [session]);
@@ -509,7 +533,7 @@ export default function BookingWizardScreen() {
     supabase
       .from("pricing_config")
       .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate"
+        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size"
       )
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
@@ -524,6 +548,9 @@ export default function BookingWizardScreen() {
         setVehicleIncludedKmPerHour(data.vehicle_included_km_per_hour);
         setVehicleKmSurchargeRate(data.vehicle_km_surcharge_rate);
         setAccompanyMinutes(data.accompany_inside_included_minutes);
+        setMaxPartySize(data.max_party_size);
+        setMaxAgentCount(data.max_agent_count);
+        setSecondAgentFromPartySize(data.second_agent_from_party_size);
       });
     return () => {
       cancelled = true;
@@ -545,6 +572,42 @@ export default function BookingWizardScreen() {
   // checked (consent, insurance, signature).
   const canContinueMobility =
     mobility !== null && (mobility !== "client_vehicle" || (vehicleConsent && vehicleInsurance && vehicleSignature));
+
+  // How many agents the configuration recommends for a party: one, or
+  // two from second_agent_from_party_size people on — never more than
+  // the service allows.
+  function recommendedAgentsFor(people: number): number {
+    const recommended = secondAgentFromPartySize !== null && people >= secondAgentFromPartySize ? 2 : 1;
+    return Math.min(recommended, maxAgentCount);
+  }
+
+  function changePartySize(next: number) {
+    setPartySize(next);
+    if (!agentCountTouched) setAgentCount(recommendedAgentsFor(next));
+  }
+
+  // "Persoană nouă", straight from the booking: the profile only lists
+  // saved people, so without this the booking could only ever be "for me".
+  async function saveNewPerson() {
+    const name = newPersonName.trim();
+    if (!session || name.length < 2) return;
+    setSavingPerson(true);
+    setError(null);
+    const { data, error: insertError } = await supabase
+      .from("protected_persons")
+      .insert({ owner_id: session.user.id, full_name: name, relation: newPersonRelation })
+      .select("id, full_name, relation")
+      .single();
+    setSavingPerson(false);
+    if (insertError || !data) {
+      setError(t("booking.personSaveError"));
+      return;
+    }
+    setProtectedPersons((persons) => [...persons, data]);
+    setSelectedPersonId(data.id);
+    setAddingPerson(false);
+    setNewPersonName("");
+  }
 
   /** null = "acum" (missions.scheduled_at's own convention — see that column's comment). */
   function resolveScheduledAt(): { value: string | null; error: string | null } {
@@ -578,6 +641,9 @@ export default function BookingWizardScreen() {
       .update({
         pickup_address: pickupAddress || null,
         destination_address: isRide ? destinationAddress || null : null,
+        pickup_details: pickupDetails.trim() || null,
+        destination_details: isRide ? destinationDetails.trim() || null : null,
+        party_size: partySize,
         scheduled_at: scheduledAt,
         duration_hours: isRide ? null : durationHours,
         distance_km: isRide
@@ -682,17 +748,15 @@ export default function BookingWizardScreen() {
       ? t(SERVICE_TITLE_KEY[serviceKey])
       : step === "when"
         ? t("booking.whenTitle")
-        : step === "who"
-          ? t("booking.whoTitle")
-          : step === "team"
-            ? t("booking.teamTitle")
-            : step === "mobility"
-              ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
-              : step === "context"
-                ? t("booking.contextTitle")
-                : step === "quote"
-                  ? t("quote.title")
-                  : t("pay.title");
+        : step === "people"
+          ? t("booking.peopleTitle")
+          : step === "mobility"
+            ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
+            : step === "context"
+              ? t("booking.contextTitle")
+              : step === "quote"
+                ? t("quote.title")
+                : t("pay.title");
 
   // The client gave the booking up from the quote or the payment step;
   // the mission is already cancelled on the server (AbandonBooking).
@@ -780,7 +844,7 @@ export default function BookingWizardScreen() {
           )
         }
       />
-      <Stepper steps={10} current={STEP_NUMBER[step]} />
+      <Stepper steps={TOTAL_STEPS} current={STEP_NUMBER[step]} />
       <ScrollView contentContainerStyle={[s.scroll, s.scrollStep]} keyboardShouldPersistTaps="handled">
 
         {step === "where" && (
@@ -809,6 +873,17 @@ export default function BookingWizardScreen() {
                   </Text>
                 </Pressable>
               ) : null}
+              {pickupPlaceId ? (
+                <TextInput
+                  style={[s.input, local.details]}
+                  placeholder={t("booking.addressDetailsPh")}
+                  placeholderTextColor={tokens.color.semantic.textTertiary}
+                  accessibilityLabel={t("booking.addressDetailsLabel")}
+                  value={pickupDetails}
+                  onChangeText={setPickupDetails}
+                  maxLength={200}
+                />
+              ) : null}
             </View>
             {isRide ? (
               <>
@@ -827,6 +902,17 @@ export default function BookingWizardScreen() {
                       setDestinationPlaceId(prediction.place_id);
                     }}
                   />
+                  {destinationPlaceId ? (
+                    <TextInput
+                      style={[s.input, local.details]}
+                      placeholder={t("booking.addressDetailsPh")}
+                      placeholderTextColor={tokens.color.semantic.textTertiary}
+                      accessibilityLabel={t("booking.addressDetailsLabel")}
+                      value={destinationDetails}
+                      onChangeText={setDestinationDetails}
+                      maxLength={200}
+                    />
+                  ) : null}
                 </View>
                 {distanceLoading ? (
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
@@ -920,7 +1006,7 @@ export default function BookingWizardScreen() {
                   return;
                 }
                 setError(null);
-                setStep("who");
+                setStep("people");
               }}
             >
               <Text style={s.buttonText}>{t("common.continue")}</Text>
@@ -928,8 +1014,9 @@ export default function BookingWizardScreen() {
           </>
         )}
 
-        {step === "who" && (
+        {step === "people" && (
           <>
+            <Text style={s.label}>{t("booking.forWhom")}</Text>
             <View style={s.stack}>
               <OptionCard
                 title={ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
@@ -940,30 +1027,106 @@ export default function BookingWizardScreen() {
                 <OptionCard
                   key={person.id}
                   title={person.full_name}
-                  description={t("booking.savedPerson")}
+                  description={
+                    PERSON_RELATION_KEY[person.relation] ? t(PERSON_RELATION_KEY[person.relation]) : t("booking.savedPerson")
+                  }
                   selected={selectedPersonId === person.id}
                   onPress={() => setSelectedPersonId(person.id)}
                 />
               ))}
+              {addingPerson ? (
+                <View style={s.card}>
+                  <TextInput
+                    style={s.input}
+                    placeholder={t("booking.personNamePh")}
+                    placeholderTextColor={tokens.color.semantic.textTertiary}
+                    accessibilityLabel={t("booking.personNamePh")}
+                    value={newPersonName}
+                    onChangeText={setNewPersonName}
+                    maxLength={80}
+                    autoFocus
+                  />
+                  <View style={s.row}>
+                    {NEW_PERSON_RELATIONS.map((relation) => (
+                      <Chip
+                        key={relation}
+                        label={t(PERSON_RELATION_KEY[relation])}
+                        selected={newPersonRelation === relation}
+                        onPress={() => setNewPersonRelation(relation)}
+                      />
+                    ))}
+                  </View>
+                  <View style={local.formActions}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      label={t("common.cancel")}
+                      disabled={savingPerson}
+                      onPress={() => {
+                        setAddingPerson(false);
+                        setNewPersonName("");
+                        setError(null);
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      label={t("booking.savePerson")}
+                      loading={savingPerson}
+                      disabled={newPersonName.trim().length < 2}
+                      onPress={saveNewPerson}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Pressable accessibilityRole="button" style={local.addRow} onPress={() => setAddingPerson(true)}>
+                  <Ionicons name="add" size={18} color={tokens.color.base.goldHi} />
+                  <Text style={local.addRowText}>{t("booking.addPerson")}</Text>
+                </Pressable>
+              )}
             </View>
-            <View style={s.grow} />
-            <Pressable style={s.button} onPress={() => setStep("team")}>
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
-          </>
-        )}
 
-        {step === "team" && (
-          <>
-            <Text style={s.label}>{t("booking.agentCount")}</Text>
-            <Counter
-              value={agentCount}
-              min={1}
-              onChange={setAgentCount}
-              decrementLabel={t("common.decrease")}
-              incrementLabel={t("common.increase")}
-            />
-            <Text style={[s.note, local.centerText]}>{t("booking.recommended")}</Text>
+            <View>
+              <Text style={s.label}>{t("booking.partySize")}</Text>
+              <Counter
+                value={partySize}
+                min={1}
+                max={maxPartySize}
+                onChange={changePartySize}
+                formatValue={(people) =>
+                  people === 1 && !selectedPersonId
+                    ? t("booking.partyJustMe")
+                    : t("booking.partyCount", { count: people })
+                }
+                decrementLabel={t("common.decrease")}
+                incrementLabel={t("common.increase")}
+              />
+              <Text style={[s.note, local.centerText]}>
+                {t(isRide ? "booking.partyMaxRide" : "booking.partyMax", { count: maxPartySize })}
+              </Text>
+            </View>
+
+            <View>
+              <Text style={s.label}>{t("booking.agentCountQuestion")}</Text>
+              <Counter
+                value={agentCount}
+                min={1}
+                max={maxAgentCount}
+                onChange={(agents) => {
+                  setAgentCountTouched(true);
+                  setAgentCount(agents);
+                }}
+                decrementLabel={t("common.decrease")}
+                incrementLabel={t("common.increase")}
+              />
+              <Text style={[s.note, local.centerText]}>
+                {t("booking.recommendation", {
+                  people: t("booking.peopleFor", { count: partySize }),
+                  agents: t("booking.agentsRecommended", { count: recommendedAgentsFor(partySize) }),
+                })}
+              </Text>
+            </View>
+
             {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
                 decision — the entire agent-preference selector is
                 removed from the pilot UI (this supersedes the prior
@@ -972,25 +1135,36 @@ export default function BookingWizardScreen() {
                 submitted with agent_preference: "any" (see goToQuote).
                 Comes back as a real, client-facing selector with Drum
                 Sigur in Wave 2. */}
-            <Text style={s.label}>{t("booking.dress")}</Text>
-            <View style={s.row}>
-              {(["formal", "casual", "discreet"] as const).map((dress) => (
-                <Chip
-                  key={dress}
-                  label={
-                    dress === "formal"
-                      ? t("booking.dressFormal")
-                      : dress === "casual"
-                        ? t("booking.dressCasual")
-                        : t("booking.dressCivil")
-                  }
-                  selected={dressCode === dress}
-                  onPress={() => setDressCode(dress)}
-                />
-              ))}
+            <View>
+              <Text style={s.label}>{t("booking.dress")}</Text>
+              <View style={s.row}>
+                {(["formal", "casual", "discreet"] as const).map((dress) => (
+                  <Chip
+                    key={dress}
+                    label={
+                      dress === "formal"
+                        ? t("booking.dressFormal")
+                        : dress === "casual"
+                          ? t("booking.dressCasual")
+                          : t("booking.dressCivil")
+                    }
+                    selected={dressCode === dress}
+                    onPress={() => setDressCode(dress)}
+                  />
+                ))}
+              </View>
             </View>
+
+            {error ? <Text style={s.error}>{error}</Text> : null}
+
             <View style={s.grow} />
-            <Pressable style={s.button} onPress={() => setStep("mobility")}>
+            <Pressable
+              style={s.button}
+              onPress={() => {
+                setError(null);
+                setStep("mobility");
+              }}
+            >
               <Text style={s.buttonText}>{t("common.continue")}</Text>
             </Pressable>
           </>
@@ -1288,6 +1462,33 @@ const local = StyleSheet.create({
   },
   centerText: {
     textAlign: "center",
+  },
+  // The optional details field sits right under its address.
+  details: {
+    marginTop: tokens.spacing[2],
+  },
+  // "Persoană nouă": a quiet row under the saved people, not a button
+  // competing with the step's gold one.
+  addRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[2],
+    paddingVertical: tokens.spacing[3],
+    paddingHorizontal: tokens.spacing[4],
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    borderStyle: "dashed",
+    borderRadius: tokens.radius.md,
+  },
+  addRowText: {
+    ...ui(600),
+    fontSize: tokens.typography.size.body,
+    color: tokens.color.semantic.textSecondary,
+  },
+  formActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: tokens.spacing[2],
   },
   codeCard: {
     flexDirection: "row",

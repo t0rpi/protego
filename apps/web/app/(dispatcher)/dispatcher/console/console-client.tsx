@@ -372,6 +372,11 @@ interface AgentOption extends AgentSuggestionInput {
 interface QueueDetail {
   pickup_address: string | null;
   destination_address: string | null;
+  pickup_details: string | null;
+  destination_details: string | null;
+  party_size: number;
+  agent_count: number;
+  protected_person_name: string | null;
   distance_km: number | null;
   scheduled_at: string | null;
   agent_preference: string | null;
@@ -409,12 +414,12 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "pickup_address, destination_address, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id"
+        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id"
       )
       .eq("id", missionId)
       .single();
     if (!m) return;
-    const [{ data: profile }, { data: quote }] = await Promise.all([
+    const [{ data: profile }, { data: quote }, { data: person }] = await Promise.all([
       supabase.from("profiles").select("full_name, verification_level").eq("id", m.client_id).single(),
       supabase
         .from("quotes")
@@ -423,10 +428,19 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      // Set only when the client booked for a saved person, not for themselves.
+      m.protected_person_id
+        ? supabase.from("protected_persons").select("full_name").eq("id", m.protected_person_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     setDetail({
       pickup_address: m.pickup_address,
       destination_address: m.destination_address,
+      pickup_details: m.pickup_details,
+      destination_details: m.destination_details,
+      party_size: m.party_size,
+      agent_count: m.agent_count,
+      protected_person_name: person?.full_name ?? null,
       distance_km: m.distance_km,
       scheduled_at: m.scheduled_at,
       agent_preference: m.agent_preference,
@@ -691,12 +705,24 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   <span className="text-[var(--text-secondary)]">Client:</span>{" "}
                   {detail.client_name ?? "—"} · nivel verificare {detail.verification_level ?? "?"}
                 </p>
+                {detail.protected_person_name ? (
+                  <p>
+                    <span className="text-[var(--text-secondary)]">Persoana protejată:</span>{" "}
+                    {detail.protected_person_name}
+                  </p>
+                ) : null}
+                <p>
+                  <span className="text-[var(--text-secondary)]">Persoane protejate:</span> {detail.party_size} ·{" "}
+                  <span className="text-[var(--text-secondary)]">agenți ceruți:</span> {detail.agent_count}
+                </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Preluare:</span> {detail.pickup_address ?? "—"}
+                  {detail.pickup_details ? ` · ${detail.pickup_details}` : ""}
                 </p>
                 {detail.destination_address ? (
                   <p>
                     <span className="text-[var(--text-secondary)]">Destinație:</span> {detail.destination_address}
+                    {detail.destination_details ? ` · ${detail.destination_details}` : ""}
                     {detail.distance_km ? ` · ${detail.distance_km} km` : ""}
                   </p>
                 ) : null}

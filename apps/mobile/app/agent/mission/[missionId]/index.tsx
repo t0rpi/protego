@@ -7,17 +7,22 @@ import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
-import { CONTEXT_KIND_KEY } from "../../../../lib/enum-labels";
+import { CONTEXT_KIND_KEY, PERSON_RELATION_KEY } from "../../../../lib/enum-labels";
 
 interface Brief {
   mission_status: string;
   mobility: string;
   pickup_address: string | null;
   destination_address: string | null;
+  pickup_details: string | null;
+  destination_details: string | null;
   verification_code: string | null;
   context_kind: string;
   context_details: string | null;
   client_full_name: string | null;
+  party_size: number | null;
+  protected_person_name: string | null;
+  protected_person_relation: string | null;
 }
 
 interface Checklist {
@@ -80,7 +85,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, destination_address, verification_code, context_kind, context_details, client_full_name"
+        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -92,10 +97,15 @@ export default function MissionScreen() {
             mobility: data.mobility ?? "",
             pickup_address: data.pickup_address,
             destination_address: data.destination_address,
+            pickup_details: data.pickup_details,
+            destination_details: data.destination_details,
             verification_code: data.verification_code,
             context_kind: data.context_kind ?? "",
             context_details: data.context_details,
             client_full_name: data.client_full_name,
+            party_size: data.party_size,
+            protected_person_name: data.protected_person_name,
+            protected_person_relation: data.protected_person_relation,
           }
         : null
     );
@@ -346,16 +356,36 @@ export default function MissionScreen() {
               <Text style={s.cardTitle}>{brief.client_full_name}</Text>
             </>
           ) : null}
+          {/* Who is protected, when the client booked for someone else,
+              and how many people — the agent needs both before arriving. */}
+          {brief.protected_person_name ? (
+            <>
+              <Text style={s.label}>{t("agentApp.protectedPerson")}</Text>
+              <Text style={s.cardDesc}>
+                {brief.protected_person_relation && PERSON_RELATION_KEY[brief.protected_person_relation]
+                  ? `${brief.protected_person_name} · ${t(PERSON_RELATION_KEY[brief.protected_person_relation])}`
+                  : brief.protected_person_name}
+              </Text>
+            </>
+          ) : null}
+          {brief.party_size ? (
+            <>
+              <Text style={s.label}>{t("agentApp.partySize")}</Text>
+              <Text style={s.cardDesc}>{t("booking.partyCount", { count: brief.party_size })}</Text>
+            </>
+          ) : null}
           {brief.pickup_address ? (
             <>
               <Text style={s.label}>{t("agentApp.pickup")}</Text>
               <Text style={s.cardDesc}>{brief.pickup_address}</Text>
+              {brief.pickup_details ? <Text style={s.cardDesc}>{brief.pickup_details}</Text> : null}
             </>
           ) : null}
           {brief.destination_address ? (
             <>
               <Text style={s.label}>{t("agentApp.destination")}</Text>
               <Text style={s.cardDesc}>{brief.destination_address}</Text>
+              {brief.destination_details ? <Text style={s.cardDesc}>{brief.destination_details}</Text> : null}
             </>
           ) : null}
           {brief.verification_code ? (
