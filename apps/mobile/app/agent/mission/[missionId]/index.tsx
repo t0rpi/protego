@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { TRACKING_PERSIST_INTERVAL_SECONDS, VEHICLE_CHECKLIST_PHOTO_KEYS, type VehiclePhotoKey } from "@protego/domain";
+import { describeAddons } from "../../../../lib/addons";
 import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
@@ -21,6 +22,9 @@ interface Brief {
   context_details: string | null;
   client_full_name: string | null;
   party_size: number | null;
+  wait_at_destination_minutes: number | null;
+  accompany_inside_minutes: number | null;
+  route_stop_requested: boolean | null;
   protected_person_name: string | null;
   protected_person_relation: string | null;
 }
@@ -85,7 +89,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation"
+        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -104,6 +108,9 @@ export default function MissionScreen() {
             context_details: data.context_details,
             client_full_name: data.client_full_name,
             party_size: data.party_size,
+            wait_at_destination_minutes: data.wait_at_destination_minutes,
+            accompany_inside_minutes: data.accompany_inside_minutes,
+            route_stop_requested: data.route_stop_requested,
             protected_person_name: data.protected_person_name,
             protected_person_relation: data.protected_person_relation,
           }
@@ -372,6 +379,16 @@ export default function MissionScreen() {
             <>
               <Text style={s.label}>{t("agentApp.partySize")}</Text>
               <Text style={s.cardDesc}>{t("booking.partyCount", { count: brief.party_size })}</Text>
+            </>
+          ) : null}
+          {describeAddons(brief, t).length > 0 ? (
+            <>
+              <Text style={s.label}>{t("agentApp.addons")}</Text>
+              {describeAddons(brief, t).map((line) => (
+                <Text style={s.cardDesc} key={line}>
+                  {line}
+                </Text>
+              ))}
             </>
           ) : null}
           {brief.pickup_address ? (

@@ -726,6 +726,7 @@ export type Database = {
           pickup_details: string | null
           protected_person_id: string | null
           risk_level: string
+          route_stop_requested: boolean
           scheduled_at: string | null
           service_id: string
           started_at: string | null
@@ -758,6 +759,7 @@ export type Database = {
           pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
+          route_stop_requested?: boolean
           scheduled_at?: string | null
           service_id: string
           started_at?: string | null
@@ -790,6 +792,7 @@ export type Database = {
           pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
+          route_stop_requested?: boolean
           scheduled_at?: string | null
           service_id?: string
           started_at?: string | null
@@ -1104,6 +1107,8 @@ export type Database = {
           platform_fee: number
           platform_fee_per_hour: number | null
           price_includes_vat: boolean
+          route_stop_fee: number | null
+          route_stop_max_minutes: number | null
           second_agent_from_party_size: number | null
           service_id: string
           updated_at: string
@@ -1150,6 +1155,8 @@ export type Database = {
           platform_fee?: number
           platform_fee_per_hour?: number | null
           price_includes_vat?: boolean
+          route_stop_fee?: number | null
+          route_stop_max_minutes?: number | null
           second_agent_from_party_size?: number | null
           service_id: string
           updated_at?: string
@@ -1196,6 +1203,8 @@ export type Database = {
           platform_fee?: number
           platform_fee_per_hour?: number | null
           price_includes_vat?: boolean
+          route_stop_fee?: number | null
+          route_stop_max_minutes?: number | null
           second_agent_from_party_size?: number | null
           service_id?: string
           updated_at?: string
@@ -1816,6 +1825,7 @@ export type Database = {
     Views: {
       agent_mission_briefs: {
         Row: {
+          accompany_inside_minutes: number | null
           agent_count: number | null
           agent_id: string | null
           city: string | null
@@ -1846,9 +1856,11 @@ export type Database = {
             | Database["public"]["Enums"]["protected_person_relation"]
             | null
           responded_at: string | null
+          route_stop_requested: boolean | null
           scheduled_at: string | null
           service_key: string | null
           verification_code: string | null
+          wait_at_destination_minutes: number | null
         }
         Relationships: [
           {
@@ -1960,6 +1972,7 @@ export type Database = {
           p_km: number
           p_mobility: string
           p_night?: boolean
+          p_route_stop?: boolean
           p_service_key: string
           p_urgent?: boolean
           p_wait_minutes?: number

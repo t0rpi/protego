@@ -370,6 +370,19 @@ interface AgentOption extends AgentSuggestionInput {
   is_available: boolean;
 }
 
+/** What the client bought on top of the mission, for the dispatcher's detail panel. */
+function paidAddons(detail: {
+  wait_at_destination_minutes: number | null;
+  accompany_inside_minutes: number | null;
+  route_stop_requested: boolean;
+}): string[] {
+  const lines: string[] = [];
+  if (detail.route_stop_requested) lines.push("oprire pe traseu");
+  if (detail.wait_at_destination_minutes) lines.push(`așteptare la destinație ${detail.wait_at_destination_minutes} min`);
+  if (detail.accompany_inside_minutes) lines.push(`însoțire în interior ${detail.accompany_inside_minutes} min`);
+  return lines;
+}
+
 interface QueueDetail {
   pickup_address: string | null;
   destination_address: string | null;
@@ -377,6 +390,9 @@ interface QueueDetail {
   destination_details: string | null;
   party_size: number;
   agent_count: number;
+  wait_at_destination_minutes: number | null;
+  accompany_inside_minutes: number | null;
+  route_stop_requested: boolean;
   protected_person_name: string | null;
   distance_km: number | null;
   scheduled_at: string | null;
@@ -415,7 +431,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id"
+        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id"
       )
       .eq("id", missionId)
       .single();
@@ -441,6 +457,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       destination_details: m.destination_details,
       party_size: m.party_size,
       agent_count: m.agent_count,
+      wait_at_destination_minutes: m.wait_at_destination_minutes,
+      accompany_inside_minutes: m.accompany_inside_minutes,
+      route_stop_requested: m.route_stop_requested,
       protected_person_name: person?.full_name ?? null,
       distance_km: m.distance_km,
       scheduled_at: m.scheduled_at,
@@ -716,6 +735,12 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   <span className="text-[var(--text-secondary)]">Persoane protejate:</span> {detail.party_size} ·{" "}
                   <span className="text-[var(--text-secondary)]">agenți ceruți:</span> {detail.agent_count}
                 </p>
+                {paidAddons(detail).length > 0 ? (
+                  <p>
+                    <span className="text-[var(--text-secondary)]">Servicii în plus plătite:</span>{" "}
+                    {paidAddons(detail).join(" · ")}
+                  </p>
+                ) : null}
                 <p>
                   <span className="text-[var(--text-secondary)]">Preluare:</span> {detail.pickup_address ?? "—"}
                   {detail.pickup_details ? ` · ${detail.pickup_details}` : ""}

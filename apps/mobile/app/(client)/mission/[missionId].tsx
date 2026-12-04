@@ -79,7 +79,7 @@ export default function ClientMissionScreen() {
   // failed/found nothing — only the former shows the spinner now.
   const [mission, setMission] = useState<MissionInfo | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<{ lines: ReceiptLine[]; total: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ lines: ReceiptLine[]; total: number; isNight: boolean } | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [position, setPosition] = useState<{ lat: number; lng: number; recorded_at: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -166,7 +166,7 @@ export default function ClientMissionScreen() {
     if (m?.status === "done") {
       const { data: finalQuote } = await supabase
         .from("quotes")
-        .select("breakdown, total_estimate")
+        .select("breakdown, total_estimate, is_night")
         .eq("mission_id", missionId)
         .eq("kind", "final")
         .order("created_at", { ascending: false })
@@ -176,6 +176,7 @@ export default function ClientMissionScreen() {
         setReceipt({
           lines: (finalQuote.breakdown as unknown as ReceiptLine[]) ?? [],
           total: finalQuote.total_estimate,
+          isNight: finalQuote.is_night,
         });
       }
     }
@@ -503,14 +504,20 @@ export default function ClientMissionScreen() {
                 onError={setError}
                 onContinued={load}
               />
-            ) : (
-              <OverageButton
-                missionId={missionId}
-                hours={1}
-                label={`+1h (${t("quote.extendPolicy")})`}
-                onError={setError}
-              />
-            )}
+            ) : mission.service_key === "escort" || mission.service_key === "hourly" ? (
+              // An extension is sold in the service's own step: 30 minutes
+              // for an Escort, an hour for Hourly. Protect Ride has none
+              // (the server refuses one), so it gets no button.
+              <>
+                <OverageButton
+                  missionId={missionId}
+                  hours={mission.service_key === "escort" ? 0.5 : 1}
+                  label={t(mission.service_key === "escort" ? "tracking.extendHalfHour" : "tracking.extendHour")}
+                  onError={setError}
+                />
+                <Text style={s.note}>{t("quote.extendPolicy")}</Text>
+              </>
+            ) : null}
           </>
         ) : null}
 
@@ -529,8 +536,8 @@ export default function ClientMissionScreen() {
                 {receipt.lines.map((line, index) => (
                   <RowLine
                     key={`${line.label}-${index}`}
-                    label={formatQuoteLineLabel(line.label, t, { city: mission.city, line })}
-                    value={`${formatMoney(line.amount)} lei`}
+                    label={formatQuoteLineLabel(line.label, t, { city: mission.city, line, isNight: receipt.isNight })}
+                    value={line.amount === 0 ? t("quote.included") : `${formatMoney(line.amount)} lei`}
                   />
                 ))}
                 <RowLine label={t("summary.total")} value={`${formatMoney(receipt.total)} lei`} strong gold last />

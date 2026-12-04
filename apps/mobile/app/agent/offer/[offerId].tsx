@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { secondsUntilOfferExpires } from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { describeAddons } from "../../../lib/addons";
 import { DRESS_CODE_KEY, MOBILITY_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 interface Brief {
@@ -16,6 +17,9 @@ interface Brief {
   mobility: string;
   party_size: number | null;
   offer_expires_at: string;
+  wait_at_destination_minutes: number | null;
+  accompany_inside_minutes: number | null;
+  route_stop_requested: boolean | null;
 }
 
 /**
@@ -41,7 +45,9 @@ export default function OfferScreen() {
     if (!offerId) return;
     supabase
       .from("agent_mission_briefs")
-      .select("mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at")
+      .select(
+        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested"
+      )
       .eq("offer_id", offerId)
       .single()
       .then(({ data }) => {
@@ -55,6 +61,9 @@ export default function OfferScreen() {
           mobility: data.mobility ?? "",
           party_size: data.party_size,
           offer_expires_at: data.offer_expires_at ?? new Date().toISOString(),
+          wait_at_destination_minutes: data.wait_at_destination_minutes,
+          accompany_inside_minutes: data.accompany_inside_minutes,
+          route_stop_requested: data.route_stop_requested,
         });
       });
   }, [offerId]);
@@ -153,6 +162,8 @@ export default function OfferScreen() {
     );
   }
 
+  const addons = describeAddons(brief, t);
+
   return (
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
@@ -183,10 +194,26 @@ export default function OfferScreen() {
             </>
           ) : null}
 
-          <Text style={s.label}>{t("agentApp.dress")}</Text>
-          <Text style={s.cardDesc}>
-            {DRESS_CODE_KEY[brief.dress_code] ? t(DRESS_CODE_KEY[brief.dress_code]) : brief.dress_code}
-          </Text>
+          {addons.length > 0 ? (
+            <>
+              <Text style={s.label}>{t("agentApp.addons")}</Text>
+              {addons.map((line) => (
+                <Text style={s.cardDesc} key={line}>
+                  {line}
+                </Text>
+              ))}
+            </>
+          ) : null}
+
+          {/* The client is not asked about dress for Protect Ride. */}
+          {brief.service_key === "protect_ride" ? null : (
+            <>
+              <Text style={s.label}>{t("agentApp.dress")}</Text>
+              <Text style={s.cardDesc}>
+                {DRESS_CODE_KEY[brief.dress_code] ? t(DRESS_CODE_KEY[brief.dress_code]) : brief.dress_code}
+              </Text>
+            </>
+          )}
 
           <Text style={s.label}>{t("agentApp.vehicle")}</Text>
           <Text style={s.cardDesc}>{MOBILITY_KEY[brief.mobility] ? t(MOBILITY_KEY[brief.mobility]) : brief.mobility}</Text>

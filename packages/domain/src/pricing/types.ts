@@ -65,6 +65,8 @@ export interface PricingConfig {
   blockGraceMinutes: number;
   /** Price of the PROTEGO vehicle for one block, VAT included. */
   vehicleBlockPrice: number | null;
+  /** Protect Ride with priceIncludesVat: price of one short stop on the way, VAT included. Null: not offered. */
+  routeStopFee: number | null;
 }
 
 /** One row of pricing_config.zones. */
@@ -94,6 +96,8 @@ export interface QuoteInput {
   waitMinutes?: number;
   /** Protect Ride only — estimated duration for the agent to accompany the client inside a venue, in minutes. 0/undefined = not requested. */
   accompanyMinutes?: number;
+  /** Protect Ride only — one short stop on the way, asked for at booking. */
+  routeStop?: boolean;
 }
 
 export interface QuoteLine {
@@ -114,6 +118,7 @@ export interface QuoteLine {
     | "vehicle_km_surcharge"
     | "protection_mission"
     | "next_leg"
+    | "route_stop"
     | "vat_included";
   amount: number;
   /** protection_mission, next_leg: the key of the zone that set the price. */
