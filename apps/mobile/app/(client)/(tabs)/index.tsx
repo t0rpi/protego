@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { isNightPricingWindow } from "@protego/domain";
 import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
@@ -109,6 +110,7 @@ export default function ClientHomeScreen() {
     <HomeView
       fullName={profile?.full_name ?? null}
       hour={new Date().getHours()}
+      nightTariff={isNightPricingWindow(new Date())}
       activeMission={activeMission}
       needsIdentityCheck={Boolean(profile && profile.verification_level < 2)}
       refreshControl={

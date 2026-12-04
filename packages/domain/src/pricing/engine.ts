@@ -207,7 +207,14 @@ function computeVatInclusiveQuote(input: QuoteInput, config: PricingConfig): Quo
       lines.push({ label: "accompany_inside", amount: accompanyCost });
     }
 
-    total = round2(price + waitCost + accompanyCost);
+    // A short stop on the way (pharmacy, cash machine), chosen at booking.
+    let stopCost = 0;
+    if (input.routeStop && config.routeStopFee !== null) {
+      stopCost = config.routeStopFee;
+      lines.push({ label: "route_stop", amount: stopCost });
+    }
+
+    total = round2(price + waitCost + accompanyCost + stopCost);
     // The agent's share is taken from the whole mission, add-ons included.
     laborGross = total;
   } else {

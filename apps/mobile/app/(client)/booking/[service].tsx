@@ -256,6 +256,12 @@ export default function BookingWizardScreen() {
   const [waitAtDestination, setWaitAtDestination] = useState(false);
   const [waitMinutes, setWaitMinutes] = useState(10);
   const [accompanyInsideRequested, setAccompanyInsideRequested] = useState(false);
+  // One short stop on the way (pharmacy, cash machine). Offered only
+  // where pricing_config has a price for it.
+  const [routeStopRequested, setRouteStopRequested] = useState(false);
+  const [routeStopFee, setRouteStopFee] = useState<number | null>(null);
+  const [routeStopMaxMinutes, setRouteStopMaxMinutes] = useState<number | null>(null);
+  const [quoteIsNight, setQuoteIsNight] = useState(false);
   // 2026-08-04 v2.4: flat fee now covers the first N minutes (config-driven,
   // default 15) before per-minute overage kicks in — replaces the old plain
   // boolean, mirrors the waitAtDestination/waitMinutes stepper pattern.
@@ -511,7 +517,7 @@ export default function BookingWizardScreen() {
     supabase
       .from("pricing_config")
       .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones"
+        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes"
       )
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
@@ -530,6 +536,8 @@ export default function BookingWizardScreen() {
         setMaxAgentCount(data.max_agent_count);
         setSecondAgentFromPartySize(data.second_agent_from_party_size);
         setZones(data.price_includes_vat ? parsePricingZones(data.zones) : null);
+        setRouteStopFee(data.route_stop_fee);
+        setRouteStopMaxMinutes(data.route_stop_max_minutes);
       });
     return () => {
       cancelled = true;
@@ -676,6 +684,7 @@ export default function BookingWizardScreen() {
         context_details: contextDetails || null,
         wait_at_destination_minutes: isRide && waitAtDestination ? waitMinutes : null,
         accompany_inside_minutes: isRide && accompanyInsideRequested ? accompanyMinutes : null,
+        route_stop_requested: isRide && routeStopFee !== null && routeStopRequested,
       })
       .eq("id", missionId);
 
@@ -725,12 +734,13 @@ export default function BookingWizardScreen() {
     }
 
     const [{ data: quote }, { data: mission }] = await Promise.all([
-      supabase.from("quotes").select("breakdown, total_estimate").eq("id", quoteId).single(),
+      supabase.from("quotes").select("breakdown, total_estimate, is_night").eq("id", quoteId).single(),
       supabase.from("missions").select("risk_level").eq("id", missionId).single(),
     ]);
 
     setQuoteLines((quote?.breakdown as unknown as QuoteLine[]) ?? []);
     setQuoteTotal(quote?.total_estimate ?? null);
+    setQuoteIsNight(Boolean(quote?.is_night));
     setRiskLevel((mission?.risk_level as "normal" | "high") ?? null);
     setBusy(false);
     setStep("quote");
@@ -1272,6 +1282,26 @@ export default function BookingWizardScreen() {
               </>
             ) : null}
 
+            {routeStopFee !== null ? (
+              <Pressable
+                style={[s.card, routeStopRequested && s.cardSelected]}
+                onPress={() => setRouteStopRequested((v) => !v)}
+              >
+                <Text style={s.cardTitle}>
+                  <Ionicons
+                    name={routeStopRequested ? "checkbox" : "square-outline"}
+                    size={16}
+                    color={tokens.color.base.goldHi}
+                  />{" "}
+                  {t("booking.routeStopTitle")}
+                </Text>
+                <Text style={s.cardDesc}>{t("booking.routeStopDesc")}</Text>
+                <Text style={s.cardDesc}>
+                  {t("booking.routeStopRateNote", { fee: routeStopFee, minutes: routeStopMaxMinutes ?? 10 })}
+                </Text>
+              </Pressable>
+            ) : null}
+
             <View style={s.grow} />
             <Pressable style={s.button} onPress={() => setStep("context")}>
               <Text style={s.buttonText}>{t("common.continue")}</Text>
@@ -1425,11 +1455,25 @@ export default function BookingWizardScreen() {
               note={t("quote.estimateNote")}
               lines={quoteLines}
               formatLineLabel={(label, line) =>
-                formatQuoteLineLabel(label, t, { distanceKm, agentCount, hours: durationHours, city: PILOT_CITY, line })
+                formatQuoteLineLabel(label, t, {
+                  distanceKm,
+                  agentCount,
+                  hours: durationHours,
+                  city: PILOT_CITY,
+                  line,
+                  isNight: quoteIsNight,
+                })
               }
+              includedLabel={t("quote.included")}
             />
 
-            <Text style={s.note}>{t("quote.extendPolicy")}</Text>
+            {quoteIsNight ? (
+              <View style={local.nightRow}>
+                <Ionicons name="moon-outline" size={15} color={tokens.color.base.goldHi} />
+                <Text style={[s.note, local.nightText]}>{t("quote.nightNote")}</Text>
+              </View>
+            ) : null}
+            {isRide ? null : <Text style={s.note}>{t("quote.extendPolicy")}</Text>}
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
@@ -1465,6 +1509,16 @@ export default function BookingWizardScreen() {
 }
 
 const local = StyleSheet.create({
+  // The night tariff, said in words under the offer.
+  nightRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[2],
+  },
+  nightText: {
+    flex: 1,
+    color: tokens.color.base.goldHi,
+  },
   // Design `.big-ok`: the gold-tinted disc above a result headline.
   disc: {
     width: 78,

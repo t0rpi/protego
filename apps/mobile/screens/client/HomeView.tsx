@@ -24,6 +24,8 @@ interface HomeViewProps {
   fullName: string | null;
   /** Hour of the day, 0–23 — passed in so the greeting can be shown at any hour. */
   hour: number;
+  /** True while the night tariff applies (22:00–06:00, Romanian time). */
+  nightTariff?: boolean;
   /** The client's mission in progress, if any; `status` is a `home.status.*` key. */
   activeMission: { status: string } | null;
   /** True until the client has passed identity verification (level 2). */
@@ -55,6 +57,7 @@ function greetingKey(hour: number, hasName: boolean): string {
 export function HomeView({
   fullName,
   hour,
+  nightTariff,
   activeMission,
   needsIdentityCheck,
   refreshControl,
@@ -96,6 +99,12 @@ export function HomeView({
         <View style={styles.hello}>
           <Text style={styles.greeting}>{t(greetingKey(hour, Boolean(firstName)), { name: firstName ?? "" })}</Text>
           <Text style={styles.greetingSub}>{t("home.greetingSub")}</Text>
+          {nightTariff ? (
+            <View style={styles.night}>
+              <Ionicons name="moon-outline" size={14} color={tokens.color.base.goldHi} />
+              <Text style={styles.nightText}>{t("home.nightTariff")}</Text>
+            </View>
+          ) : null}
         </View>
 
         {activeMission || needsIdentityCheck ? (
@@ -194,6 +203,26 @@ const styles = StyleSheet.create({
     fontSize: tokens.typography.size.h2,
     lineHeight: tokens.typography.size.h2 * tokens.typography.lineHeight.tight,
     color: tokens.color.semantic.textPrimary,
+  },
+  // The one sign that it is night: the same dark screen, a moon and the
+  // tariff in words. The price is on the offer; this only says it early.
+  night: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: tokens.spacing[2],
+    marginTop: tokens.spacing[3],
+    paddingVertical: tokens.spacing[1],
+    paddingHorizontal: tokens.spacing[3],
+    borderRadius: tokens.radius.pill,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.base.lineGold,
+    backgroundColor: tokens.color.semantic.accentSoft,
+  },
+  nightText: {
+    ...ui(600),
+    fontSize: 12.5,
+    color: tokens.color.base.goldHi,
   },
   greetingSub: {
     ...ui(500),

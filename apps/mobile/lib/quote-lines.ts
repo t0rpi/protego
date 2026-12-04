@@ -23,6 +23,7 @@ export const QUOTE_LINE_KEYS: Record<string, string> = {
   vehicle_km_surcharge: "quote.lineVehicleKmSurcharge",
   protection_mission: "quote.lineProtectionMission",
   next_leg: "quote.lineNextLeg",
+  route_stop: "quote.lineRouteStop",
   vat_included: "quote.lineVatIncluded",
 };
 
@@ -50,33 +51,39 @@ interface QuoteLineDetails {
   city?: string;
   /** The line itself, when it carries a zone or a number of billed blocks. */
   line?: QuoteLineExtras;
+  /** The offer was priced at the night tariff: said on the line whose price it changes. */
+  isNight?: boolean;
 }
 
 export function formatQuoteLineLabel(label: string, t: Translate, details: QuoteLineDetails = {}): string {
-  const { distanceKm, agentCount, hours, city, line } = details;
+  const { distanceKm, agentCount, hours, city, line, isNight } = details;
+  // Night has its own price on the mission line and on the agent line;
+  // the add-ons cost the same day and night.
+  const night = isNight ? ` · ${t("quote.nightTag")}` : "";
   if (label === "protection_mission" || label === "next_leg") {
     const name = t(QUOTE_LINE_KEYS[label]);
     const zoneKey = line?.zone ? ZONE_KEYS[line.zone] : undefined;
-    if (!zoneKey) return name;
+    const tag = label === "protection_mission" ? night : "";
+    if (!zoneKey) return `${name}${tag}`;
     const zone = line?.zone === "city" && !city ? t("quote.zoneCityPlain") : t(zoneKey, { city });
-    return `${name} · ${zone}`;
+    return `${name} · ${zone}${tag}`;
   }
   if (label === "agent" && line?.blocks && line.block_minutes) {
     // Sold in blocks (Escort): the line says the minutes that were billed.
     const minuteLabel = t("quote.minuteCount", { count: line.blocks * line.block_minutes });
-    if (agentCount === undefined) return t("quote.lineAgentMinutesPlain", { minuteLabel });
-    return t("quote.lineAgent", { agentLabel: t("quote.agentCount", { count: agentCount }), hourLabel: minuteLabel });
+    if (agentCount === undefined) return `${t("quote.lineAgentMinutesPlain", { minuteLabel })}${night}`;
+    return `${t("quote.lineAgent", { agentLabel: t("quote.agentCount", { count: agentCount }), hourLabel: minuteLabel })}${night}`;
   }
   if (label === "agent") {
     // The final summary does not know the real duration the server
     // billed, so it names the line without a multiplication it would
     // have to guess.
-    if (agentCount === undefined || hours === undefined) return t("quote.lineAgentPlain");
+    if (agentCount === undefined || hours === undefined) return `${t("quote.lineAgentPlain")}${night}`;
     // P2e QA fix: real i18next pluralization needs a `count` per noun,
     // so each noun is its own translation key.
     const agentLabel = t("quote.agentCount", { count: agentCount });
     const hourLabel = t("quote.hourCount", { count: hours });
-    return t("quote.lineAgent", { agentLabel, hourLabel });
+    return `${t("quote.lineAgent", { agentLabel, hourLabel })}${night}`;
   }
   const key = QUOTE_LINE_KEYS[label];
   const base = key ? t(key) : label;

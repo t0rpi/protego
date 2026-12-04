@@ -52,6 +52,7 @@ const baseConfig: PricingConfig = {
   blockPriceNight: null,
   blockGraceMinutes: 0,
   vehicleBlockPrice: null,
+  routeStopFee: null,
 };
 
 describe("computeQuote — Escort/Hourly (hourly agent rate)", () => {
@@ -460,6 +461,7 @@ const rideZoneConfig: PricingConfig = {
   waitPerMinuteRate: 2,
   accompanyInsideFee: 30,
   accompanyInsideIncludedMinutes: 15,
+  routeStopFee: 15,
   zones: [
     { key: "city", maxKm: 12, priceDay: 79, priceNight: 99, nextLegPrice: 49 },
     { key: "metro", maxKm: 25, priceDay: 129, priceNight: 159, nextLegPrice: 79 },
@@ -520,6 +522,19 @@ describe("computeQuote — Protect Ride by zone, VAT included", () => {
     expect(ride(3, { accompanyMinutes: 10 }).total).toBe(109);
     expect(ride(3, { accompanyMinutes: 45 }).lines.find((l) => l.label === "accompany_inside")?.amount).toBe(90);
     expect(ride(3, { isNight: true, waitMinutes: 15, accompanyMinutes: 15 }).total).toBe(149);
+  });
+
+  it("adds one fixed price for a stop on the way, the same day and night", () => {
+    const quote = ride(3, { routeStop: true });
+    expect(quote.total).toBe(94);
+    expect(quote.lines.find((l) => l.label === "route_stop")?.amount).toBe(15);
+    expect(ride(3, { routeStop: true, isNight: true }).total).toBe(114);
+    expect(
+      computeQuote(
+        { serviceKey: "protect_ride", agentCount: 1, hours: 0, km: 3, mobility: "protego_vehicle", routeStop: true },
+        { ...rideZoneConfig, routeStopFee: null }
+      ).total
+    ).toBe(79);
   });
 
   it("takes the agent's share from the whole mission, add-ons included", () => {

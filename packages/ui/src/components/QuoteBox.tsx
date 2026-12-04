@@ -21,6 +21,8 @@ interface QuoteBoxProps {
   note?: string;
   lines: QuoteLineData[];
   formatLineLabel?: (label: string, line: QuoteLineData) => string;
+  /** Shown instead of "0,00 lei" on a line that is part of the price. */
+  includedLabel?: string;
 }
 
 /**
@@ -29,7 +31,7 @@ interface QuoteBoxProps {
  * împreună cu defalcarea completă"). Values are never hardcoded — every
  * caller passes compute_quote()'s own numbers.
  */
-export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabel }: QuoteBoxProps) {
+export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabel, includedLabel }: QuoteBoxProps) {
   return (
     <View style={styles.container}>
       <Text style={styles.eyebrow}>{eyebrow}</Text>
@@ -42,7 +44,7 @@ export function QuoteBox({ eyebrow, total, currency, note, lines, formatLineLabe
           <RowLine
             key={`${line.label}-${index}`}
             label={formatLineLabel ? formatLineLabel(line.label, line) : line.label}
-            value={`${formatMoney(line.amount)} lei`}
+            value={includedLabel && line.amount === 0 ? includedLabel : `${formatMoney(line.amount)} lei`}
             last={index === lines.length - 1}
           />
         ))}
