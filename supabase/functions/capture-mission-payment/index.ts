@@ -41,11 +41,11 @@ Deno.serve(async (req) => {
     }
 
     // What to charge, and on which card hold, is decided in the database
-    // (mission_capture_plan, migration 20261205120001), where the tests
-    // can reach it: the mission's own authorisation for the amount
-    // complete_mission() settled on, each paid extension and each paid
-    // next leg for its own amount. This function only carries the plan
-    // out. It used to look for "the" authorisation of the mission by row
+    // (mission_capture_plan, migrations 20261205120001 and
+    // 20261205130001), where the tests can reach it: the mission's own
+    // authorisation for the amount complete_mission() settled on, each
+    // paid extension for what was used of it, each paid next leg for its
+    // own amount. This function only carries the plan out. It used to look for "the" authorisation of the mission by row
     // type; with a paid extension recorded as a second one it found two
     // and charged nothing, and it never charged a next leg at all (B14).
     const { data: plan, error: planError } = await supabase.rpc("mission_capture_plan", {
@@ -61,6 +61,29 @@ Deno.serve(async (req) => {
 
     for (const item of (plan ?? []) as { kind: string; stripe_payment_intent_id: string; amount: number }[]) {
       const amount = Number(item.amount);
+
+      // Nothing of this hold was used: an extension the client paid for
+      // and the mission never reached (B15). The plan lists it with 0 so
+      // that the money is given back now instead of staying blocked
+      // until the hold expires on its own. Releasing is not a charge, so
+      // a release that fails is reported but not recorded as a failed
+      // payment; the hold stays in the plan with 0 and is released at
+      // the next call.
+      if (!(amount > 0)) {
+        try {
+          const released = await stripe.paymentIntents.cancel(item.stripe_payment_intent_id);
+          results[`${item.kind}_${item.stripe_payment_intent_id}`] = {
+            id: released.id,
+            status: released.status,
+            amount: 0,
+            released: true,
+          };
+        } catch (releaseError) {
+          failures.push(releaseError instanceof Error ? releaseError.message : `${item.kind} release failed`);
+        }
+        continue;
+      }
+
       try {
         const captured = await stripe.paymentIntents.capture(item.stripe_payment_intent_id, {
           amount_to_capture: Math.round(amount * 100),

@@ -7,7 +7,7 @@ import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, 
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
-import { cancelMissionPayment } from "../../../lib/payments";
+import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments";
 import { computeRoute, geocodeAddress } from "../../../lib/places";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
@@ -96,6 +96,12 @@ export default function ClientMissionScreen() {
   // and the clock as of the last refresh (every few seconds while live).
   const [paidExtensions, setPaidExtensions] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // What one more step costs, shown on the button before the client
+  // taps it, and the moment an extension was last paid for (the bank's
+  // confirmation reaches the server a few seconds after the card form
+  // closes; until then the screen says the payment was received).
+  const [extensionPrice, setExtensionPrice] = useState<number | null>(null);
+  const [extensionPaid, setExtensionPaid] = useState<{ atMs: number; countBefore: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStart = useRef<number>(0);
@@ -230,6 +236,22 @@ export default function ClientMissionScreen() {
       return () => clearInterval(interval);
     }, [load, liveStatus])
   );
+
+  // The price of one more step is read from the server (never worked
+  // out here), once the mission is active and again after each paid
+  // extension, since the next one is priced from the time bought so far.
+  const liveServiceKey = mission?.service_key ?? null;
+  useEffect(() => {
+    const stepHours = liveServiceKey ? EXTENSION_STEP_HOURS[liveServiceKey] : undefined;
+    if (!missionId || liveStatus !== "active" || !stepHours) return;
+    let stale = false;
+    void previewOveragePrice(missionId, stepHours).then((price) => {
+      if (!stale) setExtensionPrice(price);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [missionId, liveStatus, liveServiceKey, paidExtensions]);
 
   // Pass B: geocode/route-compute once per distinct address pair, not
   // on every load()/focus cycle — missions only store text addresses,
@@ -416,6 +438,25 @@ export default function ClientMissionScreen() {
           now: new Date(nowMs),
         })
       : null;
+  // In the unit the client booked in: minutes for an Escort, hours for Hourly.
+  const formatBooked = (hours: number) =>
+    mission.service_key === "escort"
+      ? t("quote.minuteCount", { count: Math.round(hours * 60) })
+      : t("quote.hourCount", { count: hours });
+  const extendBaseLabel = t(mission.service_key === "escort" ? "tracking.extendHalfHour" : "tracking.extendHour");
+  const extendLabel =
+    extensionPrice !== null
+      ? t("tracking.extendWithPrice", { label: extendBaseLabel, amount: formatMoney(extensionPrice) })
+      : extendBaseLabel;
+  const payLabelFor = (total: number) => t("pay.holdCta", { amount: formatMoney(total) });
+  const onExtensionPaid = () => {
+    setExtensionPaid({ atMs: Date.now(), countBefore: paidExtensions });
+    void load({ quiet: true });
+  };
+  // Shown from the moment the card form closes until the server counts
+  // the extension, for a minute at most.
+  const extensionPending =
+    extensionPaid !== null && paidExtensions <= extensionPaid.countBefore && nowMs - extensionPaid.atMs < 60000;
 
   return (
     <View style={s.container}>
@@ -428,6 +469,27 @@ export default function ClientMissionScreen() {
         ) : (
           <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
+
+        {/* What is booked, against the clock: the same card the agent
+            sees. After a paid extension it shows the new end, which is
+            how the client knows the extension went through. */}
+        {timeStatus && extensionStepHours ? (
+          <Card style={{ gap: tokens.spacing[1] }}>
+            <Text style={s.label}>{t("tracking.bookedTime")}</Text>
+            <Text style={s.cardTitle}>
+              {t("tracking.bookedUntil", {
+                duration: formatBooked(Number(mission.duration_hours ?? 0) + paidExtensions * extensionStepHours),
+                time: formatTime(timeStatus.endsAt),
+              })}
+            </Text>
+            {paidExtensions > 0 ? (
+              <Text style={s.cardDesc}>
+                {t("tracking.extended", { duration: formatBooked(paidExtensions * extensionStepHours) })}
+              </Text>
+            ) : null}
+            {extensionPending ? <Text style={s.cardDesc}>{t("tracking.extensionPending")}</Text> : null}
+          </Card>
+        ) : null}
 
         {/* The question about extending goes first on the screen, where it
             is seen without scrolling, with its own button. The same
@@ -446,9 +508,12 @@ export default function ClientMissionScreen() {
             <OverageButton
               missionId={missionId}
               hours={extensionStepHours}
-              label={t(mission.service_key === "escort" ? "tracking.extendHalfHour" : "tracking.extendHour")}
+              label={extendLabel}
+              payLabelFor={payLabelFor}
               onError={setError}
+              onPaid={onExtensionPaid}
             />
+            <Text style={s.note}>{t("tracking.extendNote")}</Text>
           </>
         ) : null}
 
@@ -566,17 +631,19 @@ export default function ClientMissionScreen() {
               // Near the end of the booked time the button moves to the
               // top of the screen, next to the question (see above), so
               // it is shown here only before that.
-              <>
-                {timeStatus && timeStatus.phase !== "running" ? null : (
+              timeStatus && timeStatus.phase !== "running" ? null : (
+                <>
                   <OverageButton
                     missionId={missionId}
                     hours={mission.service_key === "escort" ? 0.5 : 1}
-                    label={t(mission.service_key === "escort" ? "tracking.extendHalfHour" : "tracking.extendHour")}
+                    label={extendLabel}
+                    payLabelFor={payLabelFor}
                     onError={setError}
+                    onPaid={onExtensionPaid}
                   />
-                )}
-                <Text style={s.note}>{t("quote.extendPolicy")}</Text>
-              </>
+                  <Text style={s.note}>{t("tracking.extendNote")}</Text>
+                </>
+              )
             ) : null}
           </>
         ) : null}
