@@ -596,7 +596,20 @@ export default function MissionScreen() {
           <Text style={s.note}>{t("agentApp.statusHint")}</Text>
         ) : null}
 
-        {brief.mission_status === "done" ? <Text style={s.note}>{t("agentApp.doneNote")}</Text> : null}
+        {/* Ended while this screen was open: a dispatcher ended it in the
+            agent's place (the agent's own ending leaves this screen). It
+            used to show the note of the report step, "review and send",
+            with nothing to send and no way back. */}
+        {brief.mission_status === "done" ? (
+          <>
+            <Banner tone="info" title={t("agentApp.endedTitle")}>
+              {t("agentApp.endedBody")}
+            </Banner>
+            <Pressable style={s.ghostButton} onPress={() => router.replace("/agent")}>
+              <Text style={s.ghostButtonText}>{t("agentApp.backHome")}</Text>
+            </Pressable>
+          </>
+        ) : null}
 
         {/* Closed by a dispatcher while the agent was on it. */}
         {brief.mission_status === "cancelled_dispatcher" ? (

@@ -430,7 +430,8 @@
     "unfinished": "Unfinished booking",
     "cancelled": "Mission cancelled",
     "closedByDispatch": "Dispatch closed this mission. You pay nothing: the amount held on your card is released (how fast depends on your bank).",
-    "backHome": "Back to Home"
+    "backHome": "Back to Home",
+    "closedByDispatchTitle": "Closed by dispatch"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -580,6 +581,8 @@
     "closedTitle": "Dispatch closed this mission",
     "closedBody": "There is nothing more to do on this mission. If protection had started, you are paid for the time worked.",
     "backHome": "Back to Home",
+    "endedTitle": "Mission ended",
+    "endedBody": "There is nothing more to do on this mission. If dispatch ended it in your place, you are paid as usual. The amount shows under Earnings.",
     "incidents": "Incidents",
     "none": "none",
     "nightBonus": "Night bonus",

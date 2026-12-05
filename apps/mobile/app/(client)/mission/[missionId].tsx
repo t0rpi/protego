@@ -49,6 +49,11 @@ const SOS_HOLD_MS = 3000;
 // client doing anything, so the screen refreshes itself.
 const LIVE_STATUSES = ["review", "confirmed", "assigned", "enroute", "arrived", "active"];
 const LIVE_REFRESH_MS = 6000;
+// A mission that is over. There is no agent left to verify, call or
+// write to, so the code, the call and share buttons and the chat box
+// are not shown (they stayed on screen after a mission was closed or
+// ended; seen in the live test of 2026-12-05).
+const OVER_STATUSES = ["done", "cancelled_client", "cancelled_agent", "cancelled_dispatcher", "no_agent_available"];
 
 // What the screen says before an agent is on the way. From "enroute"
 // on, the status pill takes over (tracking.enroute … tracking.done).
@@ -475,7 +480,7 @@ export default function ClientMissionScreen() {
             client is told plainly that nothing is charged. */}
         {mission.status === "cancelled_dispatcher" ? (
           <>
-            <Banner tone="info" title={t("tracking.cancelled")}>
+            <Banner tone="info" title={t("tracking.closedByDispatchTitle")}>
               {t("tracking.closedByDispatch")}
             </Banner>
             <Button label={t("tracking.backHome")} variant="ghost" onPress={() => router.replace("/")} />
@@ -563,45 +568,49 @@ export default function ClientMissionScreen() {
           </View>
         )}
 
-        {mission.verification_code ? (
-          <Text style={s.quoteTotal}>{mission.verification_code}</Text>
-        ) : null}
+        {OVER_STATUSES.includes(mission.status) ? null : (
+          <>
+            {mission.verification_code ? (
+              <Text style={s.quoteTotal}>{mission.verification_code}</Text>
+            ) : null}
 
-        <View style={s.row}>
-          <Pressable style={s.chip} onPress={logMaskedCall}>
-            <Text style={s.chipText}>{t("tracking.call")}</Text>
-          </Pressable>
-          <Pressable style={s.chip} onPress={createShareLink}>
-            <Text style={s.chipText}>{t("tracking.share")}</Text>
-          </Pressable>
-        </View>
-        {shareUrl ? <Text style={s.note}>{shareUrl}</Text> : null}
-        <Text style={s.note}>{t("tracking.maskedCall")}</Text>
-
-        <Text style={s.label}>{t("chat.monitored")}</Text>
-        <View style={{ gap: tokens.spacing[2] }}>
-          {messages.map((message) => (
-            <View
-              key={message.id}
-              style={[
-                s.card,
-                message.sender_id === session?.user.id ? s.cardSelected : null,
-              ]}
-            >
-              <Text style={s.cardDesc}>{message.body}</Text>
+            <View style={s.row}>
+              <Pressable style={s.chip} onPress={logMaskedCall}>
+                <Text style={s.chipText}>{t("tracking.call")}</Text>
+              </Pressable>
+              <Pressable style={s.chip} onPress={createShareLink}>
+                <Text style={s.chipText}>{t("tracking.share")}</Text>
+              </Pressable>
             </View>
-          ))}
-        </View>
-        <TextInput
-          style={s.input}
-          placeholder={t("chat.placeholder")}
-          placeholderTextColor="#6B7178"
-          value={messageBody}
-          onChangeText={setMessageBody}
-        />
-        <Pressable style={s.button} onPress={sendMessage}>
-          <Text style={s.buttonText}>{t("chat.send")}</Text>
-        </Pressable>
+            {shareUrl ? <Text style={s.note}>{shareUrl}</Text> : null}
+            <Text style={s.note}>{t("tracking.maskedCall")}</Text>
+
+            <Text style={s.label}>{t("chat.monitored")}</Text>
+            <View style={{ gap: tokens.spacing[2] }}>
+              {messages.map((message) => (
+                <View
+                  key={message.id}
+                  style={[
+                    s.card,
+                    message.sender_id === session?.user.id ? s.cardSelected : null,
+                  ]}
+                >
+                  <Text style={s.cardDesc}>{message.body}</Text>
+                </View>
+              ))}
+            </View>
+            <TextInput
+              style={s.input}
+              placeholder={t("chat.placeholder")}
+              placeholderTextColor="#6B7178"
+              value={messageBody}
+              onChangeText={setMessageBody}
+            />
+            <Pressable style={s.button} onPress={sendMessage}>
+              <Text style={s.buttonText}>{t("chat.send")}</Text>
+            </Pressable>
+          </>
+        )}
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 

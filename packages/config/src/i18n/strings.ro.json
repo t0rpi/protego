@@ -430,7 +430,8 @@
     "unfinished": "Rezervare neterminată",
     "cancelled": "Misiune anulată",
     "closedByDispatch": "Dispeceratul a închis această misiune. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta).",
-    "backHome": "Înapoi la Acasă"
+    "backHome": "Înapoi la Acasă",
+    "closedByDispatchTitle": "Închisă de dispecerat"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -580,6 +581,8 @@
     "closedTitle": "Misiunea a fost închisă de dispecerat",
     "closedBody": "Nu mai ai nimic de făcut la această misiune. Dacă protecția începuse, ești plătit pentru timpul lucrat.",
     "backHome": "Înapoi la Acasă",
+    "endedTitle": "Misiune încheiată",
+    "endedBody": "Nu mai ai nimic de făcut la această misiune. Dacă a încheiat-o dispeceratul în locul tău, ești plătit ca de obicei. Suma apare la Câștiguri.",
     "incidents": "Incidente",
     "none": "niciunul",
     "nightBonus": "Bonus noapte",
