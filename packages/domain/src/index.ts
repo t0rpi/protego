@@ -41,7 +41,7 @@ export {
 } from "./vehicle-checklist/rules";
 export type { BookingTimeChecklistState, VehiclePhotoKey } from "./vehicle-checklist/rules";
 
-export { isOfferExpired, OFFER_EXPIRY_SECONDS, secondsUntilOfferExpires } from "./offers/rules";
+export { formatOfferCountdown, isOfferExpired, secondsUntilOfferExpires } from "./offers/rules";
 
 export {
   AGENT_STATUSES,

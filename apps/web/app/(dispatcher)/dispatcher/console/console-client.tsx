@@ -367,6 +367,16 @@ interface ActiveMissionRow {
 /** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
 const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
 
+const NO_HOLD_MESSAGE =
+  "Suma nu mai e blocată pe cardul clientului, deci misiunea nu poate fi trimisă unui agent. Sună clientul sau închide misiunea.";
+
+/** "3 minute", "90 de secunde": the answer window as a dispatcher says it. */
+function formatOfferWindow(seconds: number): string {
+  if (seconds % 60 !== 0) return `${seconds} de secunde`;
+  const minutes = seconds / 60;
+  return minutes === 1 ? "un minut" : `${minutes} minute`;
+}
+
 /** Statuses a dispatcher can close a mission from (dispatcher_close_mission()). */
 const CLOSABLE_STATUSES = ["confirmed", "assigned", "enroute", "arrived", "active"];
 
@@ -376,7 +386,9 @@ interface QueueRow {
   city: string;
   elevated_priority: boolean;
   created_at: string;
-  has_pending_offer: boolean;
+  /** Offers still waiting for an answer. An offer can be out to several
+   * agents at once: the first to accept gets the mission. */
+  pending_offers: number;
   /** False when the amount is no longer held on the client's card: no
    * agent can be sent until the client pays again. */
   has_valid_hold: boolean;
@@ -434,6 +446,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   const [selectedAgent, setSelectedAgent] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  // How long an agent has to answer, per city (dispatch_settings); only
+  // for telling the dispatcher, the server sets the real deadline.
+  const [offerSeconds, setOfferSeconds] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => new Date());
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<QueueDetail | null>(null);
@@ -643,7 +658,10 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       .select("mission_id")
       .eq("status", "pending")
       .gt("expires_at", new Date().toISOString());
-    const pendingIds = new Set((pendingOffers ?? []).map((o) => o.mission_id));
+    const pendingCount = new Map<string, number>();
+    for (const offer of pendingOffers ?? []) {
+      pendingCount.set(offer.mission_id, (pendingCount.get(offer.mission_id) ?? 0) + 1);
+    }
 
     // Paid in advance: a mission whose amount is no longer held on the
     // client's card cannot be offered to an agent (the server refuses).
@@ -657,7 +675,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       city: row.city,
       elevated_priority: row.elevated_priority,
       created_at: row.created_at,
-      has_pending_offer: pendingIds.has(row.id),
+      pending_offers: pendingCount.get(row.id) ?? 0,
       // An answer that failed to arrive is not treated as "no money held".
       has_valid_hold: holdChecks[index]?.data !== false,
     }));
@@ -670,6 +688,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     }
     knownQueueIds.current = new Set(newQueue.map((row) => row.id));
     setQueue(newQueue);
+
+    const { data: settings } = await supabase.from("dispatch_settings").select("city, offer_seconds");
+    setOfferSeconds(Object.fromEntries((settings ?? []).map((row) => [row.city, row.offer_seconds])));
 
     // Dispatcher-4: show the full active roster (not just currently-free
     // agents) with a visible availability status, so the dispatcher can
@@ -718,11 +739,39 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     setSendingId(null);
     setMessage(
       !error
-        ? "Ofertă trimisă."
+        ? "Ofertă trimisă agentului ales."
         : error.code === "PT002" || error.message.includes("no_valid_hold")
-          ? "Suma nu mai e blocată pe cardul clientului, deci misiunea nu poate fi trimisă unui agent. Sună clientul sau închide misiunea."
+          ? NO_HOLD_MESSAGE
           : `Eroare: ${error.message}`
     );
+    await load();
+  }
+
+  /** One offer to every agent who can take the mission now; the first
+   * to accept gets it (founder decision of 2026-12-05). */
+  async function sendToAll(missionId: string, city: string) {
+    setSendingId(missionId);
+    const { data: sent, error } = await supabase.rpc("offer_mission_to_available_agents", {
+      p_mission_id: missionId,
+    });
+    setSendingId(null);
+    if (error) {
+      setMessage(
+        error.code === "PT002" || error.message.includes("no_valid_hold") ? NO_HOLD_MESSAGE : `Eroare: ${error.message}`
+      );
+    } else if (!sent) {
+      setMessage(
+        "Niciun agent nu poate primi acum oferta: sunt indisponibili, pe altă misiune sau o au deja. Alege un agent din listă sau așteaptă."
+      );
+    } else {
+      const seconds = offerSeconds[city];
+      const window = seconds ? ` Au ${formatOfferWindow(seconds)} să răspundă.` : "";
+      setMessage(
+        sent === 1
+          ? `Ofertă trimisă unui agent.${window}`
+          : `Ofertă trimisă la ${sent} agenți. O ia primul care acceptă.${window}`
+      );
+    }
     await load();
   }
 
@@ -842,16 +891,30 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                     <span className="text-xs text-[var(--text-secondary)]">
                       nu se poate trimite: suma nu mai e blocată pe card
                     </span>
-                  ) : row.has_pending_offer ? (
-                    <span className="text-xs text-[var(--text-secondary)]">ofertă în curs</span>
                   ) : (
-                    <button
-                      onClick={() => sendOffer(row.id)}
-                      disabled={sendingId === row.id}
-                      className="rounded-md bg-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
-                    >
-                      {sendingId === row.id ? "Se trimite…" : "Trimite oferta 45s"}
-                    </button>
+                    <div className="flex flex-col items-start gap-1">
+                      <button
+                        onClick={() => sendToAll(row.id, row.city)}
+                        disabled={sendingId === row.id}
+                        className="rounded-md bg-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
+                      >
+                        {sendingId === row.id ? "Se trimite…" : "Trimite tuturor agenților disponibili"}
+                      </button>
+                      <button
+                        onClick={() => sendOffer(row.id)}
+                        disabled={sendingId === row.id || !selectedAgent[row.id]}
+                        className="rounded-md border border-[var(--border)] px-3 py-1 text-xs disabled:opacity-50"
+                      >
+                        Doar agentului ales
+                      </button>
+                      {row.pending_offers > 0 ? (
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          {row.pending_offers === 1
+                            ? "o ofertă așteaptă răspuns"
+                            : `${row.pending_offers} oferte așteaptă răspuns`}
+                        </span>
+                      ) : null}
+                    </div>
                   )}
                 </td>
               </tr>

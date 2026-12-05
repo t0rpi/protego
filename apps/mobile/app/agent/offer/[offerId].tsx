@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { secondsUntilOfferExpires } from "@protego/domain";
+import { formatOfferCountdown, secondsUntilOfferExpires } from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
@@ -23,7 +23,8 @@ interface Brief {
 }
 
 /**
- * Incoming mission offer (agentApp.offerTitle) — 45s countdown, zone-only
+ * Incoming mission offer (agentApp.offerTitle) — a countdown to the
+ * offer's own expires_at (three minutes during the pilot), zone-only
  * location (no pickup/destination address — agentApp.addressAfter),
  * accept/decline. The estimated-earnings figure design copy implies
  * (agentApp.earnings) isn't computable client-side without the mission's
@@ -39,7 +40,12 @@ export default function OfferScreen() {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resolved, setResolved] = useState<"accepted" | "declined" | "expired" | null>(null);
+  // "taken": another agent accepted first (the offer goes to every
+  // available agent at once). "withdrawn": dispatch closed the mission
+  // or pulled the offer back.
+  const [resolved, setResolved] = useState<"accepted" | "declined" | "expired" | "taken" | "withdrawn" | null>(
+    null
+  );
 
   useEffect(() => {
     if (!offerId) return;
@@ -88,6 +94,30 @@ export default function OfferScreen() {
     }
   }, [secondsLeft, resolved, offerId]);
 
+  // The offer can be closed from the other side while this screen is
+  // open: a colleague accepts first, or dispatch closes the mission. The
+  // agent is told so, instead of watching a countdown for an offer that
+  // is no longer there.
+  useEffect(() => {
+    if (!offerId || !brief || resolved) return;
+    const interval = setInterval(async () => {
+      const { data } = await supabase
+        .from("agent_mission_briefs")
+        .select("offer_status, mission_status")
+        .eq("offer_id", offerId)
+        .maybeSingle();
+      if (!data || data.offer_status === "pending" || data.offer_status === "accepted") return;
+      if (["assigned", "enroute", "arrived", "active", "done"].includes(data.mission_status ?? "")) {
+        setResolved("taken");
+      } else if (data.offer_status === "expired" && data.mission_status === "confirmed") {
+        setResolved("expired");
+      } else {
+        setResolved("withdrawn");
+      }
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [offerId, brief, resolved]);
+
   async function accept() {
     if (!offerId || !brief) return;
     setBusy(true);
@@ -95,6 +125,11 @@ export default function OfferScreen() {
     const { error: acceptError } = await supabase.rpc("accept_mission_offer", { p_offer_id: offerId });
     setBusy(false);
     if (acceptError) {
+      // A colleague accepted a moment earlier (PT003).
+      if (acceptError.code === "PT003" || acceptError.message.includes("offer_taken")) {
+        setResolved("taken");
+        return;
+      }
       setError(acceptError.message);
       return;
     }
@@ -122,24 +157,17 @@ export default function OfferScreen() {
     );
   }
 
-  if (resolved === "declined") {
+  if (resolved === "declined" || resolved === "expired" || resolved === "taken" || resolved === "withdrawn") {
+    const closedNote = {
+      declined: t("agentApp.declined"),
+      expired: t("agentApp.expired"),
+      taken: t("agentApp.offerTaken"),
+      withdrawn: t("agentApp.offerWithdrawn"),
+    }[resolved];
     return (
       <View style={s.container}>
         <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={s.note}>{t("agentApp.declined")}</Text>
-          <Pressable style={s.button} onPress={() => router.replace("/agent")}>
-            <Text style={s.buttonText}>{t("common.close")}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-    );
-  }
-
-  if (resolved === "expired") {
-    return (
-      <View style={s.container}>
-        <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={s.note}>{t("agentApp.expired")}</Text>
+          <Text style={s.note}>{closedNote}</Text>
           <Pressable style={s.button} onPress={() => router.replace("/agent")}>
             <Text style={s.buttonText}>{t("common.close")}</Text>
           </Pressable>
@@ -168,7 +196,7 @@ export default function OfferScreen() {
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
         <Text style={s.title}>{t("agentApp.offerTitle")}</Text>
-        <Text style={s.quoteTotal}>{secondsLeft ?? "…"}s</Text>
+        <Text style={s.quoteTotal}>{secondsLeft === null ? "…" : formatOfferCountdown(secondsLeft)}</Text>
 
         <View style={s.card}>
           <Text style={s.label}>{t("agentApp.service")}</Text>
