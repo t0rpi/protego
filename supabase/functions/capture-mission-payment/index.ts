@@ -1,8 +1,7 @@
 // Capture (audit §4.2) — called by the agent's app right after
 // complete_mission() succeeds. Never trusts a client-supplied amount:
-// reads back what complete_mission() already computed and persisted
-// (the 'final' quote, plus any 'overage' quotes) directly from the DB,
-// then tells Stripe to capture exactly that.
+// asks the database what to charge on each card hold of the mission
+// (mission_capture_plan) and tells Stripe to capture exactly that.
 import { corsHeaders, getCallerUserId, getStripeClient, getSupabaseAdminClient, jsonResponse } from "../_shared/clients.ts";
 
 Deno.serve(async (req) => {
@@ -41,85 +40,44 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "only the assigned agent can trigger capture" }, 403);
     }
 
-    const { data: authPayment } = await supabase
-      .from("payments")
-      .select("stripe_payment_intent_id, amount")
-      .eq("mission_id", mission_id)
-      .eq("type", "auth")
-      .eq("status", "requires_capture")
-      .maybeSingle();
+    // What to charge, and on which card hold, is decided in the database
+    // (mission_capture_plan, migration 20261205120001), where the tests
+    // can reach it: the mission's own authorisation for the amount
+    // complete_mission() settled on, each paid extension and each paid
+    // next leg for its own amount. This function only carries the plan
+    // out. It used to look for "the" authorisation of the mission by row
+    // type; with a paid extension recorded as a second one it found two
+    // and charged nothing, and it never charged a next leg at all (B14).
+    const { data: plan, error: planError } = await supabase.rpc("mission_capture_plan", {
+      p_mission_id: mission_id,
+    });
+    if (planError) {
+      return jsonResponse({ error: `could not read the capture plan: ${planError.message}` }, 500);
+    }
 
     const stripe = getStripeClient();
     const results: Record<string, unknown> = {};
     const failures: string[] = [];
 
-    // F1 fix (2026-08-07): a capture failure here previously only ever
-    // surfaced as a console.error() on the agent's phone (audit-
-    // findings.md F1) — Stripe's payment_intent.payment_failed webhook
-    // covers *async* failures, but a capture that's rejected synchronously
-    // by the Stripe API (e.g. "amount_to_capture exceeds capturable
-    // amount", an already-canceled PI) never fires that webhook at all.
-    // record_payment_event(..., 'failed') is called directly here so the
-    // failure is guaranteed to land in `payments` — and therefore on the
-    // admin payments overview and the dispatcher console flag — no
-    // matter what happens to the agent's app afterward.
-    if (authPayment) {
-      const { data: finalQuote } = await supabase
-        .from("quotes")
-        .select("total_estimate, capture_amount")
-        .eq("mission_id", mission_id)
-        .eq("kind", "final")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      // complete_mission() decides what is charged on this authorisation
-      // and stores it on the final price (migration 20261204160001): the
-      // time used, at most what was held, with a paid extension left to
-      // its own authorisation below. This function only carries it out.
-      // A final price written before that migration has no
-      // capture_amount; it is charged as it always was. Either way,
-      // never more than the hold.
-      const wanted = finalQuote?.capture_amount ?? finalQuote?.total_estimate ?? authPayment.amount;
-      const captureAmount = Math.min(Number(wanted), Number(authPayment.amount));
-
+    for (const item of (plan ?? []) as { kind: string; stripe_payment_intent_id: string; amount: number }[]) {
+      const amount = Number(item.amount);
       try {
-        const captured = await stripe.paymentIntents.capture(authPayment.stripe_payment_intent_id, {
-          amount_to_capture: Math.round(captureAmount * 100),
+        const captured = await stripe.paymentIntents.capture(item.stripe_payment_intent_id, {
+          amount_to_capture: Math.round(amount * 100),
         });
-        results.capture = { id: captured.id, status: captured.status, amount: captureAmount };
+        results[`${item.kind}_${item.stripe_payment_intent_id}`] = { id: captured.id, status: captured.status, amount };
       } catch (captureError) {
+        // A failed charge is recorded as a failed capture of that hold.
+        // The hold's own row is left as it is, so the hold is still in
+        // the plan and the charge can be tried again.
         await supabase.rpc("record_payment_event", {
           p_mission_id: mission_id,
           p_type: "capture",
-          p_stripe_payment_intent_id: authPayment.stripe_payment_intent_id,
-          p_amount: captureAmount,
+          p_stripe_payment_intent_id: item.stripe_payment_intent_id,
+          p_amount: amount,
           p_status: "failed",
         });
-        failures.push(captureError instanceof Error ? captureError.message : "capture failed");
-      }
-    }
-
-    const { data: overagePayments } = await supabase
-      .from("payments")
-      .select("stripe_payment_intent_id, amount")
-      .eq("mission_id", mission_id)
-      .eq("type", "overage_auth")
-      .eq("status", "requires_capture");
-
-    for (const overage of overagePayments ?? []) {
-      try {
-        const captured = await stripe.paymentIntents.capture(overage.stripe_payment_intent_id);
-        results[`overage_${overage.stripe_payment_intent_id}`] = { id: captured.id, status: captured.status };
-      } catch (captureError) {
-        await supabase.rpc("record_payment_event", {
-          p_mission_id: mission_id,
-          p_type: "overage_auth",
-          p_stripe_payment_intent_id: overage.stripe_payment_intent_id,
-          p_amount: overage.amount,
-          p_status: "failed",
-        });
-        failures.push(captureError instanceof Error ? captureError.message : "overage capture failed");
+        failures.push(captureError instanceof Error ? captureError.message : `${item.kind} capture failed`);
       }
     }
 

@@ -141,12 +141,11 @@ export default function ClientMissionScreen() {
 
     setNowMs(Date.now());
     if (m.status === "active") {
-      const { count: extensionCount } = await supabase
-        .from("payments")
-        .select("id", { count: "exact", head: true })
-        .eq("mission_id", missionId)
-        .eq("type", "overage_auth")
-        .eq("status", "requires_capture");
+      // Counted by the server from the card holds of the mission, the
+      // same way the agent's brief and the final charge count them.
+      const { data: extensionCount } = await supabase.rpc("mission_paid_extension_count", {
+        p_mission_id: missionId,
+      });
       setPaidExtensions(extensionCount ?? 0);
     }
 
