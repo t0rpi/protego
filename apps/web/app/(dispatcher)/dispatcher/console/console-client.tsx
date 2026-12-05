@@ -399,6 +399,7 @@ interface QueueDetail {
   agent_preference: string | null;
   dress_code: string | null;
   mobility: string | null;
+  service_key: string | null;
   context_threat_known: boolean;
   context_kind: string | null;
   context_details: string | null;
@@ -431,7 +432,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id"
+        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
       )
       .eq("id", missionId)
       .single();
@@ -466,6 +467,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       agent_preference: m.agent_preference,
       dress_code: m.dress_code,
       mobility: m.mobility,
+      service_key: (m as unknown as { services: { key: string } | null }).services?.key ?? null,
       context_threat_known: m.context_threat_known,
       context_kind: m.context_kind,
       context_details: m.context_details,
@@ -761,10 +763,18 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   {detail.scheduled_at ? new Date(detail.scheduled_at).toLocaleString("ro-RO") : "acum"}
                 </p>
                 <p>
-                  <span className="text-[var(--text-secondary)]">Mobilitate:</span> {mobilityLabel(detail.mobility)} ·{" "}
-                  <span className="text-[var(--text-secondary)]">Ținută:</span> {dressCodeLabel(detail.dress_code)} ·{" "}
-                  <span className="text-[var(--text-secondary)]">Preferință agent:</span>{" "}
-                  {agentPreferenceLabel(detail.agent_preference)}
+                  <span className="text-[var(--text-secondary)]">Mobilitate:</span> {mobilityLabel(detail.mobility)}
+                  {/* Protect Ride no longer asks for a dress code or an agent
+                      preference, so the stored defaults are not shown as if
+                      the client had chosen them. */}
+                  {detail.service_key === "protect_ride" ? null : (
+                    <>
+                      {" "}
+                      · <span className="text-[var(--text-secondary)]">Ținută:</span> {dressCodeLabel(detail.dress_code)} ·{" "}
+                      <span className="text-[var(--text-secondary)]">Preferință agent:</span>{" "}
+                      {agentPreferenceLabel(detail.agent_preference)}
+                    </>
+                  )}
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Context:</span>{" "}
