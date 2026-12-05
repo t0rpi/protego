@@ -1096,6 +1096,7 @@ export type Database = {
           degressive_threshold_hours: number | null
           door_to_door_included: boolean
           free_cancel_minutes: number
+          hold_extra_hours: number
           id: string
           max_agent_count: number
           max_party_size: number
@@ -1144,6 +1145,7 @@ export type Database = {
           degressive_threshold_hours?: number | null
           door_to_door_included?: boolean
           free_cancel_minutes?: number
+          hold_extra_hours?: number
           id?: string
           max_agent_count?: number
           max_party_size?: number
@@ -1192,6 +1194,7 @@ export type Database = {
           degressive_threshold_hours?: number | null
           door_to_door_included?: boolean
           free_cancel_minutes?: number
+          hold_extra_hours?: number
           id?: string
           max_agent_count?: number
           max_party_size?: number
@@ -1323,8 +1326,10 @@ export type Database = {
       quotes: {
         Row: {
           breakdown: Json
+          capture_amount: number | null
           created_at: string
           currency: string
+          hold_amount: number | null
           id: string
           is_night: boolean
           is_urgent: boolean
@@ -1336,8 +1341,10 @@ export type Database = {
         }
         Insert: {
           breakdown: Json
+          capture_amount?: number | null
           created_at?: string
           currency?: string
+          hold_amount?: number | null
           id?: string
           is_night?: boolean
           is_urgent?: boolean
@@ -1349,8 +1356,10 @@ export type Database = {
         }
         Update: {
           breakdown?: Json
+          capture_amount?: number | null
           created_at?: string
           currency?: string
+          hold_amount?: number | null
           id?: string
           is_night?: boolean
           is_urgent?: boolean

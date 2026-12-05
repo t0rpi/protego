@@ -1,5 +1,8 @@
 // Authorize (audit §4.1) — PaymentIntent, capture_method: 'manual',
-// amount = quote.total_estimate. Success = a hold on the card, no
+// amount = quote.hold_amount: the offer plus, for services sold by
+// time, one interval held in reserve (founder decision C18, migration
+// 20261204160001). An offer made before that has no hold_amount and is
+// held at its own total, as before. Success = a hold on the card, no
 // capture. Called by the client's own app: (a) before quoted->confirmed
 // for a normal-risk mission (payment required BEFORE that transition —
 // see enforce_mission_transition()), or (b) after review->confirmed for
@@ -50,7 +53,7 @@ Deno.serve(async (req) => {
 
     const { data: quote, error: quoteError } = await supabase
       .from("quotes")
-      .select("id, total_estimate, currency")
+      .select("id, total_estimate, hold_amount, currency")
       .eq("mission_id", mission_id)
       .eq("kind", "initial")
       .order("created_at", { ascending: false })
@@ -77,7 +80,9 @@ Deno.serve(async (req) => {
       await supabase.from("profiles").update({ stripe_customer_id: stripeCustomerId }).eq("id", userId);
     }
 
-    const amountInBani = Math.round(Number(quote.total_estimate) * 100);
+    // Never less than the offer, whatever the row says.
+    const holdAmount = Math.max(Number(quote.hold_amount ?? quote.total_estimate), Number(quote.total_estimate));
+    const amountInBani = Math.round(holdAmount * 100);
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amountInBani,
@@ -95,7 +100,7 @@ Deno.serve(async (req) => {
       p_mission_id: mission_id,
       p_type: "auth",
       p_stripe_payment_intent_id: paymentIntent.id,
-      p_amount: quote.total_estimate,
+      p_amount: holdAmount,
       p_status: "processing",
     });
 
