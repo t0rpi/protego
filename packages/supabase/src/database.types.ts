@@ -258,6 +258,24 @@ export type Database = {
           },
         ]
       }
+      dispatch_settings: {
+        Row: {
+          city: string
+          offer_seconds: number
+          updated_at: string
+        }
+        Insert: {
+          city: string
+          offer_seconds?: number
+          updated_at?: string
+        }
+        Update: {
+          city?: string
+          offer_seconds?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       groups: {
         Row: {
           created_at: string
@@ -2117,6 +2135,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      offer_mission_to_available_agents: {
+        Args: { p_mission_id: string }
+        Returns: number
+      }
+      offer_window_seconds: { Args: { p_city: string }; Returns: number }
       preview_mission_overage: {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json

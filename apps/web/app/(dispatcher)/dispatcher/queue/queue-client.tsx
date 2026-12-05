@@ -153,7 +153,7 @@ export function QueueClient() {
                     disabled={sendingId === row.id}
                     className="rounded-md bg-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
                   >
-                    {sendingId === row.id ? "Se trimite…" : "Trimite oferta 45s"}
+                    {sendingId === row.id ? "Se trimite…" : "Trimite oferta"}
                   </button>
                 )}
               </td>

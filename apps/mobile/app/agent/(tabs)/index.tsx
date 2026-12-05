@@ -146,7 +146,7 @@ export default function AgentHomeScreen() {
 
   useEffect(() => {
     // P2b QA fix: without this, a new offer was only ever discovered on
-    // the next Home-tab focus — since an offer's whole window is 45s,
+    // the next Home-tab focus — since an offer's window is short (it was 45s then),
     // that discovery delay alone was enough to make it arrive already
     // expired. Realtime pushes the refetch the instant mission_offers
     // changes for this agent, while the app is actually open on Home.
