@@ -647,5 +647,18 @@
     "riskWaiting": "Risc ridicat în așteptare",
     "handoverNote": "Nota ta pentru {{name}}",
     "handoverCta": "Predau tura — sumar jurnalizat"
+  },
+  "testBuild": {
+    "banner": "Versiune de test · nu se fac misiuni reale"
+  },
+  "testLogin": {
+    "title": "Intră în contul de test",
+    "intro": "Aceasta e o versiune de test a aplicației PROTEGO. Se intră doar cu un cont de test primit de la noi; conturi noi nu se pot face de aici.",
+    "email": "E-mail",
+    "password": "Parolă",
+    "show": "Arată",
+    "hide": "Ascunde",
+    "submit": "Intră",
+    "wrong": "E-mailul sau parola nu sunt corecte."
   }
 }

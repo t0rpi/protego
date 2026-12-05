@@ -647,5 +647,18 @@
     "riskWaiting": "High-risk pending",
     "handoverNote": "Your note for {{name}}",
     "handoverCta": "Hand over shift — summary logged"
+  },
+  "testBuild": {
+    "banner": "Test version · no real missions"
+  },
+  "testLogin": {
+    "title": "Sign in to a test account",
+    "intro": "This is a test version of the PROTEGO app. You can only sign in with a test account we gave you; new accounts cannot be created here.",
+    "email": "E-mail",
+    "password": "Password",
+    "show": "Show",
+    "hide": "Hide",
+    "submit": "Sign in",
+    "wrong": "The e-mail or the password is not correct."
   }
 }
