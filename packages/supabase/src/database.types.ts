@@ -1857,6 +1857,7 @@ export type Database = {
             | Database["public"]["Enums"]["mission_offer_status"]
             | null
           offered_at: string | null
+          paid_extensions: number | null
           party_size: number | null
           pickup_address: string | null
           pickup_details: string | null
@@ -1868,6 +1869,7 @@ export type Database = {
           route_stop_requested: boolean | null
           scheduled_at: string | null
           service_key: string | null
+          started_at: string | null
           verification_code: string | null
           wait_at_destination_minutes: number | null
         }
