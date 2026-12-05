@@ -48,6 +48,10 @@ export interface PaymentSheetResult {
 interface InitPaymentSheetParams {
   paymentIntentClientSecret?: string;
   merchantDisplayName?: string;
+  /** Same name and meaning as on the native PaymentSheet: the text of
+   * the confirm button. Used where no screen before the sheet shows the
+   * amount (an extension), so the button itself says it. */
+  primaryButtonLabel?: string;
 }
 
 interface StripeBinding {
@@ -59,14 +63,16 @@ const StripeWebContext = createContext<StripeBinding | null>(null);
 
 export function StripeProvider({ publishableKey, children }: { publishableKey: string; children: ReactNode }) {
   const clientSecretRef = useRef<string | null>(null);
+  const buttonLabelRef = useRef<string | null>(null);
   const resolveRef = useRef<((result: PaymentSheetResult) => void) | null>(null);
-  const [openSecret, setOpenSecret] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ secret: string; buttonLabel: string | null } | null>(null);
 
   const initPaymentSheet = useCallback(async (params: InitPaymentSheetParams): Promise<PaymentSheetResult> => {
     if (!params.paymentIntentClientSecret) {
       return { error: { code: "Failed", message: "paymentIntentClientSecret is required" } };
     }
     clientSecretRef.current = params.paymentIntentClientSecret;
+    buttonLabelRef.current = params.primaryButtonLabel ?? null;
     return {};
   }, []);
 
@@ -77,13 +83,14 @@ export function StripeProvider({ publishableKey, children }: { publishableKey: s
     }
     return new Promise((resolve) => {
       resolveRef.current = resolve;
-      setOpenSecret(secret);
+      setOpen({ secret, buttonLabel: buttonLabelRef.current });
     });
   }, []);
 
   const finish = useCallback((result: PaymentSheetResult) => {
-    setOpenSecret(null);
+    setOpen(null);
     clientSecretRef.current = null;
+    buttonLabelRef.current = null;
     const resolve = resolveRef.current;
     resolveRef.current = null;
     resolve?.(result);
@@ -104,7 +111,14 @@ export function StripeProvider({ publishableKey, children }: { publishableKey: s
   return (
     <StripeWebContext.Provider value={value}>
       {children}
-      {openSecret ? <CardSheet publishableKey={publishableKey} clientSecret={openSecret} onDone={finish} /> : null}
+      {open ? (
+        <CardSheet
+          publishableKey={publishableKey}
+          clientSecret={open.secret}
+          buttonLabel={open.buttonLabel}
+          onDone={finish}
+        />
+      ) : null}
     </StripeWebContext.Provider>
   );
 }
@@ -120,10 +134,12 @@ export function useStripe(): StripeBinding {
 function CardSheet({
   publishableKey,
   clientSecret,
+  buttonLabel,
   onDone,
 }: {
   publishableKey: string;
   clientSecret: string;
+  buttonLabel: string | null;
   onDone: (result: PaymentSheetResult) => void;
 }) {
   const { t } = useTranslation();
@@ -139,7 +155,13 @@ function CardSheet({
         <View style={styles.sheet}>
           {/* The form is its own component so its mount effect runs only
               once the modal's content (and the host <div>) is in the DOM. */}
-          <CardForm publishableKey={publishableKey} clientSecret={clientSecret} onPaid={paid} onCancel={cancel} />
+          <CardForm
+            publishableKey={publishableKey}
+            clientSecret={clientSecret}
+            buttonLabel={buttonLabel}
+            onPaid={paid}
+            onCancel={cancel}
+          />
         </View>
       </View>
     </Modal>
@@ -149,11 +171,13 @@ function CardSheet({
 function CardForm({
   publishableKey,
   clientSecret,
+  buttonLabel,
   onPaid,
   onCancel,
 }: {
   publishableKey: string;
   clientSecret: string;
+  buttonLabel: string | null;
   onPaid: () => void;
   onCancel: () => void;
 }) {
@@ -249,7 +273,11 @@ function CardForm({
       {error ? <Text style={s.error}>{error}</Text> : null}
 
       <Pressable style={[s.button, (!ready || busy) && s.buttonDisabled]} onPress={submit} disabled={!ready || busy}>
-        {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("pay.cta")}</Text>}
+        {busy ? (
+          <ActivityIndicator color="#161307" />
+        ) : (
+          <Text style={s.buttonText}>{buttonLabel ?? t("pay.cta")}</Text>
+        )}
       </Pressable>
       <Pressable style={s.ghostButton} onPress={onCancel} disabled={busy}>
         <Text style={s.ghostButtonText}>{t("common.cancel")}</Text>

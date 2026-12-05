@@ -5,6 +5,19 @@ import { createOveragePayment } from "./payments";
 import { bookingStyles as s } from "./booking-styles";
 import { hasStripePublishableKey, PaymentErrorBoundary, StripeKeyMissing } from "./stripe-key-guard";
 
+interface OverageButtonProps {
+  missionId: string;
+  hours: number;
+  /** What the button says. The caller puts the price in it when known. */
+  label: string;
+  /** The text of the confirm button on the card form, given the amount
+   * the server is about to hold ("Blochează 99,00 lei pe card"). */
+  payLabelFor?: (total: number) => string;
+  onError: (message: string) => void;
+  /** The bank accepted the hold. The screen then shows the new end. */
+  onPaid?: () => void;
+}
+
 /**
  * Self-contained, same reasoning as lib/payment-step.tsx: `useStripe()`
  * and `<StripeProvider>` only mount when this specific button renders
@@ -13,17 +26,7 @@ import { hasStripePublishableKey, PaymentErrorBoundary, StripeKeyMissing } from 
  * native module — that's what lets Expo Go load and use all of those
  * without an EAS dev-client build.
  */
-export function OverageButton({
-  missionId,
-  hours,
-  label,
-  onError,
-}: {
-  missionId: string;
-  hours: number;
-  label: string;
-  onError: (message: string) => void;
-}) {
+export function OverageButton({ missionId, hours, label, payLabelFor, onError, onPaid }: OverageButtonProps) {
   if (!hasStripePublishableKey()) {
     return <StripeKeyMissing />;
   }
@@ -31,23 +34,20 @@ export function OverageButton({
   return (
     <PaymentErrorBoundary>
       <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ""}>
-        <OverageButtonInner missionId={missionId} hours={hours} label={label} onError={onError} />
+        <OverageButtonInner
+          missionId={missionId}
+          hours={hours}
+          label={label}
+          payLabelFor={payLabelFor}
+          onError={onError}
+          onPaid={onPaid}
+        />
       </StripeProvider>
     </PaymentErrorBoundary>
   );
 }
 
-function OverageButtonInner({
-  missionId,
-  hours,
-  label,
-  onError,
-}: {
-  missionId: string;
-  hours: number;
-  label: string;
-  onError: (message: string) => void;
-}) {
+function OverageButtonInner({ missionId, hours, label, payLabelFor, onError, onPaid }: OverageButtonProps) {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [busy, setBusy] = useState(false);
 
@@ -56,10 +56,13 @@ function OverageButtonInner({
   async function requestOverage() {
     setBusy(true);
     try {
-      const { client_secret } = await createOveragePayment(missionId, hours);
+      const { client_secret, total } = await createOveragePayment(missionId, hours);
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: "PROTEGO",
         paymentIntentClientSecret: client_secret,
+        // No screen before the card form shows the amount of an
+        // extension, so its confirm button says it.
+        ...(payLabelFor ? { primaryButtonLabel: payLabelFor(Number(total)) } : {}),
       });
       if (initError) {
         onError(initError.message);
@@ -69,6 +72,8 @@ function OverageButtonInner({
       const { error: presentError } = await presentPaymentSheet();
       if (presentError) {
         onError(presentError.message);
+      } else {
+        onPaid?.();
       }
     } catch (overageError) {
       onError(overageError instanceof Error ? overageError.message : "eroare la prelungire");

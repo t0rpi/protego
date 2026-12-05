@@ -42,6 +42,23 @@ export async function createOveragePayment(
   return data;
 }
 
+/**
+ * What an extension costs, read before the client taps the button (the
+ * button and the card form used to show no price at all). Reads only:
+ * the server creates nothing. Null when the price cannot be had (the
+ * mission is no longer active, or the network failed); the button then
+ * shows no price and the card form still shows the amount.
+ */
+export async function previewOveragePrice(missionId: string, additionalHours: number): Promise<number | null> {
+  const { data, error } = await supabase.rpc("preview_mission_overage", {
+    p_mission_id: missionId,
+    p_additional_hours: additionalHours,
+  });
+  if (error || !data) return null;
+  const total = Number((data as { total?: unknown }).total);
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
 export async function createSegmentPayment(
   missionId: string,
   newDestinationAddress: string,

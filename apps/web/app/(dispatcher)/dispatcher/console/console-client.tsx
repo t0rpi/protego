@@ -1314,7 +1314,7 @@ function ReportsTab() {
                 : "border-[var(--border)] text-[var(--text-secondary)]"
             }`}
           >
-            ultimele {period} de zile
+            ultimele {period} {period < 20 ? "zile" : "de zile"}
           </button>
         ))}
       </div>

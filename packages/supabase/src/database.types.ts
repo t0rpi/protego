@@ -2082,6 +2082,10 @@ export type Database = {
           stripe_payment_intent_id: string
         }[]
       }
+      mission_extension_quote: {
+        Args: { p_additional_hours: number; p_mission_id: string }
+        Returns: Json
+      }
       mission_paid_extension_count: {
         Args: { p_mission_id: string }
         Returns: number
@@ -2103,6 +2107,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      preview_mission_overage: {
+        Args: { p_additional_hours: number; p_mission_id: string }
+        Returns: Json
       }
       record_mission_location: {
         Args: { p_lat: number; p_lng: number; p_mission_id: string }
