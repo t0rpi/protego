@@ -2074,6 +2074,27 @@ export type Database = {
         Args: { p_batch_id: string }
         Returns: undefined
       }
+      mission_capture_plan: {
+        Args: { p_mission_id: string }
+        Returns: {
+          amount: number
+          kind: string
+          stripe_payment_intent_id: string
+        }[]
+      }
+      mission_paid_extension_count: {
+        Args: { p_mission_id: string }
+        Returns: number
+      }
+      mission_payment_holds: {
+        Args: { p_mission_id: string }
+        Returns: {
+          amount: number
+          held_since: string
+          kind: string
+          stripe_payment_intent_id: string
+        }[]
+      }
       notify_event: {
         Args: {
           p_event: Database["public"]["Enums"]["notification_event"]
