@@ -1908,6 +1908,20 @@ export type Database = {
           },
         ]
       }
+      booking_funnel: {
+        Row: {
+          city: string | null
+          day: string | null
+          in_review: number | null
+          is_night: boolean | null
+          not_paid: number | null
+          offer_total: number | null
+          offers: number | null
+          paid: number | null
+          service_key: string | null
+        }
+        Relationships: []
+      }
       mission_latest_location: {
         Row: {
           agent_id: string | null
