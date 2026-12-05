@@ -5,6 +5,8 @@ import {
   computeMapBounds,
   decodePolyline,
   formatMoney,
+  summarizeFunnel,
+  type FunnelRow,
   projectToUnit,
   rankAgentSuggestions,
   SOS_PROTOCOL_STEPS,
@@ -22,13 +24,14 @@ import {
   serviceLabel,
 } from "../../../../lib/labels";
 
-type Tab = "map" | "sos" | "risk" | "handover";
+type Tab = "map" | "sos" | "risk" | "handover" | "reports";
 
 const TAB_LABEL: Record<Tab, string> = {
   map: "Hartă & cozi",
   sos: "Consolă SOS",
   risk: "Risc ridicat",
   handover: "Predare tură",
+  reports: "Rapoarte",
 };
 
 // P3 QA fix (founder): "it's confusing — notifications arrive but it's
@@ -40,6 +43,7 @@ const TAB_SUBTITLE: Record<Tab, string> = {
   sos: "Preia alerta, sună imediat, bifează pașii protocolului, apoi închide cu jurnal completat.",
   risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
   handover: "Lasă un sumar scris pentru dispecerul care preia tura după tine.",
+  reports: "Câți oameni văd o ofertă și câți o plătesc, pe servicii și pe prețuri.",
 };
 
 const DEFAULT_TITLE = "PROTEGO — Dispecer";
@@ -341,6 +345,7 @@ export function ConsoleClient() {
       {tab === "sos" ? <SosTab notify={notify} /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "handover" ? <HandoverTab /> : null}
+      {tab === "reports" ? <ReportsTab /> : null}
     </main>
   );
 }
@@ -1250,6 +1255,126 @@ function HandoverTab() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+const REPORT_PERIODS = [7, 30, 90] as const;
+
+function formatShare(value: number | null): string {
+  return value === null ? "—" : `${Math.round(value * 100)}%`;
+}
+
+/**
+ * Offers shown and offers paid (founder, 2026-12-04: the pilot prices
+ * are a trial, and whether people pay them has to be measured). Reads
+ * the booking_funnel view — counts and prices only — and adds the days
+ * of the chosen period up per service, tariff and price.
+ */
+function ReportsTab() {
+  const supabase = createClient();
+  const [days, setDays] = useState<(typeof REPORT_PERIODS)[number]>(30);
+  const [rows, setRows] = useState<FunnelRow[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const from = new Date(Date.now() - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    supabase
+      .from("booking_funnel")
+      .select("service_key, is_night, offer_total, offers, paid, in_review, not_paid")
+      .gte("day", from)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        setLoadError(error ? error.message : null);
+        setRows(error ? [] : (data ?? []));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
+
+  const summary = summarizeFunnel(rows ?? []);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-[var(--text-secondary)]">Perioada:</span>
+        {REPORT_PERIODS.map((period) => (
+          <button
+            key={period}
+            onClick={() => {
+              setRows(null);
+              setDays(period);
+            }}
+            className={`rounded-md border px-3 py-1 text-sm ${
+              days === period
+                ? "border-[var(--gold)] text-[var(--gold)]"
+                : "border-[var(--border)] text-[var(--text-secondary)]"
+            }`}
+          >
+            ultimele {period} de zile
+          </button>
+        ))}
+      </div>
+
+      {loadError ? <p className="text-sm text-[var(--danger)]">{loadError}</p> : null}
+
+      {rows === null ? (
+        <p className="text-sm text-[var(--text-secondary)]">Se încarcă…</p>
+      ) : summary.lines.length === 0 ? (
+        <p className="text-sm text-[var(--text-secondary)]">Nicio ofertă afișată în această perioadă.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-[var(--text-secondary)]">
+            <tr>
+              <th className="py-2">Serviciu</th>
+              <th className="py-2">Tarif</th>
+              <th className="py-2 text-right">Preț ofertă</th>
+              <th className="py-2 text-right">Oferte afișate</th>
+              <th className="py-2 text-right">Plătite</th>
+              <th className="py-2 text-right">În verificare</th>
+              <th className="py-2 text-right">Neplătite</th>
+              <th className="py-2 text-right">Plătite din cele hotărâte</th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.lines.map((line) => (
+              <tr
+                key={`${line.serviceKey}-${line.isNight ? "n" : "d"}-${line.offerTotal}`}
+                className="border-t border-[var(--border)]"
+              >
+                <td className="py-2">{serviceLabel(line.serviceKey)}</td>
+                <td className="py-2">{line.isNight ? "noapte" : "zi"}</td>
+                <td className="py-2 text-right">{formatMoney(line.offerTotal)} lei</td>
+                <td className="py-2 text-right">{line.offers}</td>
+                <td className="py-2 text-right">{line.paid}</td>
+                <td className="py-2 text-right">{line.inReview}</td>
+                <td className="py-2 text-right">{line.notPaid}</td>
+                <td className="py-2 text-right font-semibold">{formatShare(line.paidShare)}</td>
+              </tr>
+            ))}
+            <tr className="border-t border-[var(--border)] font-semibold">
+              <td className="py-2" colSpan={3}>
+                Total
+              </td>
+              <td className="py-2 text-right">{summary.totals.offers}</td>
+              <td className="py-2 text-right">{summary.totals.paid}</td>
+              <td className="py-2 text-right">{summary.totals.inReview}</td>
+              <td className="py-2 text-right">{summary.totals.notPaid}</td>
+              <td className="py-2 text-right">{formatShare(summary.totals.paidShare)}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+
+      <p className="text-xs text-[var(--text-secondary)]">
+        O ofertă afișată = o rezervare ajunsă până la preț. „Plătită” = suma a fost blocată pe card. „În verificare” = misiune
+        cu risc ridicat care așteaptă decizia dispecerului. „Neplătită” = clientul a văzut prețul și nu a plătit. Procentul se
+        calculează doar din ofertele hotărâte (plătite + neplătite). Zilele sunt pe ora României. În mediul de test, tabelul
+        cuprinde și rezervările de probă.
+      </p>
     </div>
   );
 }
