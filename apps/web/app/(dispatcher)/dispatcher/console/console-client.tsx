@@ -362,6 +362,11 @@ interface ActiveMissionRow {
   /** Minutes past the end of the booked time, paid extensions included.
    * Null while the time is not over, and for missions not sold by time. */
   minutes_over: number | null;
+  /** When the booked time ends (paid extensions included) and how many
+   * minutes are left. Null before protection starts and for missions
+   * not sold by time. */
+  ends_at: string | null;
+  minutes_left: number | null;
 }
 
 /** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
@@ -588,16 +593,16 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     await load();
   }
 
-  /** How far past the booked time an active mission is, counting the
-   * extensions the client paid for. The same rule the client's and the
-   * agent's screens use (bookedTimeStatus). */
-  async function minutesOverBookedTime(m: {
+  /** Where an active mission stands against its booked time, counting
+   * the extensions the client paid for. The same rule the client's and
+   * the agent's screens use (bookedTimeStatus). */
+  async function bookedTimeFor(m: {
     id: string;
     status: string;
     started_at: string | null;
     duration_hours: number | null;
     services: unknown;
-  }): Promise<number | null> {
+  }): Promise<{ endsAt: Date; minutesLeft: number; minutesOver: number | null } | null> {
     const serviceKey = (m.services as { key: string } | null)?.key ?? null;
     const stepHours = serviceKey ? EXTENSION_STEP_HOURS[serviceKey] : undefined;
     if (m.status !== "active" || !stepHours || !m.started_at || !m.duration_hours) return null;
@@ -608,7 +613,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       paidExtensionHours: (paidExtensions ?? 0) * stepHours,
       now: new Date(),
     });
-    return time.phase === "over" ? time.minutesOver : null;
+    return {
+      endsAt: time.endsAt,
+      minutesLeft: time.minutesLeft,
+      minutesOver: time.phase === "over" ? time.minutesOver : null,
+    };
   }
 
   async function load() {
@@ -621,10 +630,18 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     for (const m of activeMissions ?? []) {
       const { data: offer } = await supabase
         .from("mission_offers")
-        .select("agent_id, profiles(full_name)")
+        .select("agent_id")
         .eq("mission_id", m.id)
         .eq("status", "accepted")
         .maybeSingle();
+      // The name is read through the agent's own row. An offer has no
+      // direct link to a profile, so asking for the name on the offer
+      // itself returned nothing and the column showed "—" for every
+      // mission (seen in the live test of 2026-12-05).
+      const { data: agentRow } = offer
+        ? await supabase.from("agents").select("id, profiles(full_name)").eq("id", offer.agent_id).maybeSingle()
+        : { data: null };
+      const time = await bookedTimeFor(m);
       const { data: loc } = await supabase
         .from("mission_latest_location")
         .select("lat, lng")
@@ -636,12 +653,15 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
         city: m.city,
         agent_name: offer
           ? agentDisplayName(
-              (offer as unknown as { profiles: { full_name: string | null } | null }).profiles?.full_name,
+              (agentRow as unknown as { profiles: { full_name: string | null } | null } | null)?.profiles?.full_name ??
+                null,
               offer.agent_id
             )
           : null,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
-        minutes_over: await minutesOverBookedTime(m),
+        minutes_over: time?.minutesOver ?? null,
+        ends_at: time ? time.endsAt.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }) : null,
+        minutes_left: time ? time.minutesLeft : null,
       });
     }
     setActive(rows);
@@ -819,7 +839,13 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                     <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
                       depășit cu {m.minutes_over} min
                     </span>
-                  ) : null}
+                  ) : m.ends_at !== null ? (
+                    <span>
+                      până la {m.ends_at} · {m.minutes_left === 1 ? "mai e un minut" : `mai sunt ${m.minutes_left} min`}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--text-secondary)]">protecția nu a început</span>
+                  )}
                 </td>
               </tr>
             ))}
