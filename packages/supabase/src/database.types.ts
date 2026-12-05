@@ -2039,6 +2039,10 @@ export type Database = {
         Args: { p_offer_id: string }
         Returns: undefined
       }
+      dispatcher_close_mission: {
+        Args: { p_mission_id: string; p_reason: string }
+        Returns: Json
+      }
       ensure_shield_share_link: {
         Args: { p_owner_id: string; p_source_event_id?: string }
         Returns: string
@@ -2086,6 +2090,10 @@ export type Database = {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json
       }
+      mission_has_valid_hold: {
+        Args: { p_mission_id: string }
+        Returns: boolean
+      }
       mission_paid_extension_count: {
         Args: { p_mission_id: string }
         Returns: number
@@ -2099,6 +2107,7 @@ export type Database = {
           stripe_payment_intent_id: string
         }[]
       }
+      missions_awaiting_charge: { Args: never; Returns: number }
       notify_event: {
         Args: {
           p_event: Database["public"]["Enums"]["notification_event"]

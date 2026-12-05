@@ -11,6 +11,7 @@ import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments
 import { computeRoute, geocodeAddress } from "../../../lib/places";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
+import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
 
@@ -324,7 +325,7 @@ export default function ClientMissionScreen() {
       .select("token")
       .single();
     if (!linkError && data) {
-      setShareUrl(`${process.env.EXPO_PUBLIC_WEB_URL ?? "https://app.protego.ro"}/mission-share/${data.token}`);
+      setShareUrl(`${PUBLIC_WEB_URL}/mission-share/${data.token}`);
     }
   }
 
@@ -469,6 +470,17 @@ export default function ClientMissionScreen() {
         ) : (
           <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
+
+        {/* Closed by a dispatcher (the mission could not go on): the
+            client is told plainly that nothing is charged. */}
+        {mission.status === "cancelled_dispatcher" ? (
+          <>
+            <Banner tone="info" title={t("tracking.cancelled")}>
+              {t("tracking.closedByDispatch")}
+            </Banner>
+            <Button label={t("tracking.backHome")} variant="ghost" onPress={() => router.replace("/")} />
+          </>
+        ) : null}
 
         {/* What is booked, against the clock: the same card the agent
             sees. After a paid extension it shows the new end, which is

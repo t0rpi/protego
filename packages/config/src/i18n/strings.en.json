@@ -428,7 +428,9 @@
     "confirmed": "Finding the right agent",
     "assigned": "Agent confirmed · getting ready to leave",
     "unfinished": "Unfinished booking",
-    "cancelled": "Mission cancelled"
+    "cancelled": "Mission cancelled",
+    "closedByDispatch": "Dispatch closed this mission. You pay nothing: the amount held on your card is released (how fast depends on your bank).",
+    "backHome": "Back to Home"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -573,6 +575,9 @@
     "doneTitle": "Well done, {{name}}.",
     "doneTitleNoName": "Well done.",
     "doneNote": "The mission report was filled in automatically from your statuses. Review and send.",
+    "closedTitle": "Dispatch closed this mission",
+    "closedBody": "There is nothing more to do on this mission. If protection had started, you are paid for the time worked.",
+    "backHome": "Back to Home",
     "incidents": "Incidents",
     "none": "none",
     "nightBonus": "Night bonus",

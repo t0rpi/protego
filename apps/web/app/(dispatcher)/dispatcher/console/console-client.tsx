@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  bookedTimeStatus,
   computeMapBounds,
   decodePolyline,
   formatMoney,
@@ -282,19 +283,17 @@ export function ConsoleClient() {
 
   // F1 fix (2026-08-07): a failed capture must be visible to whichever
   // dispatcher is on shift, not just discoverable by an admin who
-  // happens to open /admin/payments. Dispatchers already have SELECT on
-  // `payments` via RLS ("dispatcher and admin can read all payments",
-  // 20260731130003_payments.sql) — this is a lightweight count, not a
-  // full page, so it doesn't need the admin-only payments route.
+  // happens to open /admin/payments.
+  // 2026-12-05: it used to count every failed charge ever recorded, so
+  // one old failure kept the warning on for good. It now counts what
+  // needs doing: finished missions with money still to be charged
+  // (missions_awaiting_charge(), migration 20261205140001).
   const [failedPayments, setFailedPayments] = useState(0);
   useEffect(() => {
     const supabase = createClient();
     async function checkFailedPayments() {
-      const { count } = await supabase
-        .from("payments")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "failed");
-      setFailedPayments(count ?? 0);
+      const { data } = await supabase.rpc("missions_awaiting_charge");
+      setFailedPayments(typeof data === "number" ? data : 0);
     }
     checkFailedPayments();
     const interval = setInterval(checkFailedPayments, 30000);
@@ -317,7 +316,8 @@ export function ConsoleClient() {
           ) : null}
           {failedPayments > 0 ? (
             <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
-              {failedPayments} {failedPayments === 1 ? "plată eșuată" : "plăți eșuate"}
+              {failedPayments}{" "}
+              {failedPayments === 1 ? "misiune încheiată cu plata neîncasată" : "misiuni încheiate cu plata neîncasată"}
             </span>
           ) : null}
           <span className="font-mono text-base text-[var(--text-primary)]">
@@ -359,7 +359,16 @@ interface ActiveMissionRow {
   city: string;
   agent_name: string | null;
   position: { lat: number; lng: number } | null;
+  /** Minutes past the end of the booked time, paid extensions included.
+   * Null while the time is not over, and for missions not sold by time. */
+  minutes_over: number | null;
 }
+
+/** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
+const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
+
+/** Statuses a dispatcher can close a mission from (dispatcher_close_mission()). */
+const CLOSABLE_STATUSES = ["confirmed", "assigned", "enroute", "arrived", "active"];
 
 interface QueueRow {
   id: string;
@@ -368,6 +377,9 @@ interface QueueRow {
   elevated_priority: boolean;
   created_at: string;
   has_pending_offer: boolean;
+  /** False when the amount is no longer held on the client's card: no
+   * agent can be sent until the client pays again. */
+  has_valid_hold: boolean;
 }
 
 interface AgentOption extends AgentSuggestionInput {
@@ -411,6 +423,7 @@ interface QueueDetail {
   client_name: string | null;
   verification_level: number | null;
   quote_total: number | null;
+  status: string;
 }
 
 function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
@@ -424,6 +437,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   const [now, setNow] = useState(() => new Date());
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<QueueDetail | null>(null);
+  // Closing a mission, or ending it in the agent's place: both need a
+  // written reason, kept in the audit log.
+  const [closeReason, setCloseReason] = useState("");
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeMessage, setCloseMessage] = useState<string | null>(null);
   const knownQueueIds = useRef<Set<string> | null>(null);
 
   useEffect(() => {
@@ -434,10 +452,12 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   async function openDetail(missionId: string) {
     setDetailId(missionId);
     setDetail(null);
+    setCloseReason("");
+    setCloseMessage(null);
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
+        "status, pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
       )
       .eq("id", missionId)
       .single();
@@ -479,13 +499,107 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       client_name: profile?.full_name ?? null,
       verification_level: profile?.verification_level ?? null,
       quote_total: quote?.total_estimate ?? null,
+      status: m.status,
     });
+  }
+
+  /** The reason is required by the server too; checked here so the
+   * dispatcher is told before anything is sent. */
+  function reasonOrWarn(): string | null {
+    const reason = closeReason.trim();
+    if (reason.length < 5) {
+      setCloseMessage("Scrie motivul (cel puțin câteva cuvinte). Rămâne în jurnal.");
+      return null;
+    }
+    return reason;
+  }
+
+  /** The mission cannot go on. The client is charged nothing and the
+   * amounts held on the card are released; an agent whose protection
+   * had started is paid for the time worked. */
+  async function closeMission(missionId: string) {
+    const reason = reasonOrWarn();
+    if (!reason) return;
+    setCloseBusy(true);
+    setCloseMessage(null);
+    const { data, error } = await supabase.functions.invoke("dispatcher-close-mission", {
+      body: { mission_id: missionId, reason },
+    });
+    setCloseBusy(false);
+    if (error || !data?.ok) {
+      const failures = Array.isArray(data?.failures) ? ` (${data.failures.join("; ")})` : "";
+      setCloseMessage(
+        data?.closed
+          ? `Misiunea e închisă, dar o sumă blocată nu s-a putut elibera acum${failures}. Se eliberează singură în câteva zile; anunță administratorul.`
+          : `Nu s-a putut închide: ${data?.error ?? error?.message ?? "eroare necunoscută"}`
+      );
+      await load();
+      return;
+    }
+    const agentAmount = Number((data.closed as { agent_amount?: number | null } | null)?.agent_amount ?? 0);
+    setMessage(
+      agentAmount > 0
+        ? `Misiune închisă. Clientul nu plătește nimic; agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat.`
+        : "Misiune închisă. Clientul nu plătește nimic; suma blocată pe card a fost eliberată."
+    );
+    setDetailId(null);
+    await load();
+  }
+
+  /** The mission did take place and the agent cannot press the button:
+   * it ends the normal way, the client is charged the time used and the
+   * agent is paid as usual. */
+  async function completeForAgent(missionId: string) {
+    const reason = reasonOrWarn();
+    if (!reason) return;
+    setCloseBusy(true);
+    setCloseMessage(null);
+    const { error } = await supabase.rpc("complete_mission", { p_mission_id: missionId, p_summary: reason });
+    if (error) {
+      setCloseBusy(false);
+      setCloseMessage(`Nu s-a putut încheia: ${error.message}`);
+      return;
+    }
+    const { data: charge, error: chargeError } = await supabase.functions.invoke("capture-mission-payment", {
+      body: { mission_id: missionId },
+    });
+    setCloseBusy(false);
+    setMessage(
+      chargeError || !charge?.ok
+        ? "Misiune încheiată, dar plata nu s-a încasat acum. Apare sus ca misiune cu plata neîncasată."
+        : "Misiune încheiată în locul agentului. Timpul folosit a fost încasat."
+    );
+    setDetailId(null);
+    await load();
+  }
+
+  /** How far past the booked time an active mission is, counting the
+   * extensions the client paid for. The same rule the client's and the
+   * agent's screens use (bookedTimeStatus). */
+  async function minutesOverBookedTime(m: {
+    id: string;
+    status: string;
+    started_at: string | null;
+    duration_hours: number | null;
+    services: unknown;
+  }): Promise<number | null> {
+    const serviceKey = (m.services as { key: string } | null)?.key ?? null;
+    const stepHours = serviceKey ? EXTENSION_STEP_HOURS[serviceKey] : undefined;
+    if (m.status !== "active" || !stepHours || !m.started_at || !m.duration_hours) return null;
+    const { data: paidExtensions } = await supabase.rpc("mission_paid_extension_count", { p_mission_id: m.id });
+    const time = bookedTimeStatus({
+      startedAt: new Date(m.started_at),
+      bookedHours: Number(m.duration_hours),
+      paidExtensionHours: (paidExtensions ?? 0) * stepHours,
+      now: new Date(),
+    });
+    return time.phase === "over" ? time.minutesOver : null;
   }
 
   async function load() {
     const { data: activeMissions } = await supabase
       .from("missions")
-      .select("id, status, city")
+      .select("id, status, city, started_at, duration_hours, services(key)")
       .in("status", ["assigned", "enroute", "arrived", "active"]);
 
     const rows: ActiveMissionRow[] = [];
@@ -512,6 +626,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
             )
           : null,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
+        minutes_over: await minutesOverBookedTime(m),
       });
     }
     setActive(rows);
@@ -530,13 +645,21 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       .gt("expires_at", new Date().toISOString());
     const pendingIds = new Set((pendingOffers ?? []).map((o) => o.mission_id));
 
-    const newQueue: QueueRow[] = (missions ?? []).map((row) => ({
+    // Paid in advance: a mission whose amount is no longer held on the
+    // client's card cannot be offered to an agent (the server refuses).
+    const holdChecks = await Promise.all(
+      (missions ?? []).map((row) => supabase.rpc("mission_has_valid_hold", { p_mission_id: row.id }))
+    );
+
+    const newQueue: QueueRow[] = (missions ?? []).map((row, index) => ({
       id: row.id,
       service_key: (row as unknown as { services: { key: string } }).services.key,
       city: row.city,
       elevated_priority: row.elevated_priority,
       created_at: row.created_at,
       has_pending_offer: pendingIds.has(row.id),
+      // An answer that failed to arrive is not treated as "no money held".
+      has_valid_hold: holdChecks[index]?.data !== false,
     }));
     // Dispatcher-5: alert on a genuinely NEW queue arrival, never on the
     // first load of this tab (knownQueueIds starts null specifically so
@@ -572,7 +695,6 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     // Dispatcher-2/5: the console had no periodic refresh at all before —
     // "waiting since" timestamps need fresh data to stay meaningful, and
@@ -594,7 +716,13 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     setSendingId(missionId);
     const { error } = await supabase.rpc("create_mission_offer", { p_mission_id: missionId, p_agent_id: agentId });
     setSendingId(null);
-    setMessage(error ? `Eroare: ${error.message}` : "Ofertă trimisă.");
+    setMessage(
+      !error
+        ? "Ofertă trimisă."
+        : error.code === "PT002" || error.message.includes("no_valid_hold")
+          ? "Suma nu mai e blocată pe cardul clientului, deci misiunea nu poate fi trimisă unui agent. Sună clientul sau închide misiunea."
+          : `Eroare: ${error.message}`
+    );
     await load();
   }
 
@@ -624,18 +752,34 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
               <th className="py-2">Status</th>
               <th className="py-2">Oraș</th>
               <th className="py-2">Agent</th>
+              <th className="py-2">Timp rezervat</th>
             </tr>
           </thead>
           <tbody>
             {active.map((m) => (
-              <tr key={m.id} className="border-b border-[var(--border)]">
+              <tr
+                key={m.id}
+                className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
+                onClick={() => openDetail(m.id)}
+              >
                 <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
                 <td className="py-2">{m.agent_name ?? "—"}</td>
+                <td className="py-2">
+                  {m.minutes_over !== null ? (
+                    <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
+                      depășit cu {m.minutes_over} min
+                    </span>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+          Atinge un rând pentru detalii. De acolo poți închide o misiune care nu mai poate continua sau o poți încheia
+          în locul agentului.
+        </p>
       </section>
 
       <section>
@@ -659,7 +803,14 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
                 onClick={() => openDetail(row.id)}
               >
-                <td className="py-2">{serviceLabel(row.service_key)}</td>
+                <td className="py-2">
+                  {serviceLabel(row.service_key)}
+                  {!row.has_valid_hold ? (
+                    <span className="ml-2 rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
+                      fără bani blocați
+                    </span>
+                  ) : null}
+                </td>
                 <td className="py-2">{row.city}</td>
                 <td className="py-2 text-xs text-[var(--text-secondary)]">
                   {formatElapsed(row.created_at, now)}
@@ -687,7 +838,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   </select>
                 </td>
                 <td className="py-2" onClick={(e) => e.stopPropagation()}>
-                  {row.has_pending_offer ? (
+                  {!row.has_valid_hold ? (
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      nu se poate trimite: suma nu mai e blocată pe card
+                    </span>
+                  ) : row.has_pending_offer ? (
                     <span className="text-xs text-[var(--text-secondary)]">ofertă în curs</span>
                   ) : (
                     <button
@@ -728,6 +883,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
               <p className="text-sm text-[var(--text-secondary)]">Se încarcă…</p>
             ) : (
               <div className="flex flex-col gap-2 text-sm">
+                <p>
+                  <span className="text-[var(--text-secondary)]">Stare:</span> {missionStatusLabel(detail.status)}
+                </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Client:</span>{" "}
                   {detail.client_name ?? "—"} · nivel verificare {detail.verification_level ?? "?"}
@@ -790,6 +948,48 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   <p className="rounded border border-[var(--border)] p-2 text-xs text-[var(--text-secondary)]">
                     {detail.context_details}
                   </p>
+                ) : null}
+
+                {CLOSABLE_STATUSES.includes(detail.status) ? (
+                  <div className="mt-3 flex flex-col gap-2 border-t border-[var(--border)] pt-3">
+                    <p className="font-semibold">Misiunea nu mai poate continua?</p>
+                    <textarea
+                      className="min-h-[64px] rounded border border-[var(--border)] bg-transparent p-2 text-sm"
+                      placeholder="Motivul, pe scurt (de exemplu: clientul nu a apărut și nu răspunde la telefon)"
+                      value={closeReason}
+                      onChange={(e) => setCloseReason(e.target.value)}
+                      maxLength={500}
+                    />
+                    {closeMessage ? <p className="text-xs text-[var(--danger)]">{closeMessage}</p> : null}
+                    <button
+                      onClick={() => closeMission(detailId)}
+                      disabled={closeBusy}
+                      className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm font-semibold text-[var(--danger)] disabled:opacity-50"
+                    >
+                      {closeBusy ? "Se lucrează…" : "Închide misiunea (clientul nu plătește nimic)"}
+                    </button>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Suma blocată pe card se eliberează.
+                      {detail.status === "active"
+                        ? " Agentul e plătit pentru timpul lucrat până acum."
+                        : " Agentul nu e plătit: protecția nu a început."}
+                    </p>
+                    {detail.status === "active" ? (
+                      <>
+                        <button
+                          onClick={() => completeForAgent(detailId)}
+                          disabled={closeBusy}
+                          className="rounded-md bg-[var(--gold)] px-3 py-2 text-sm font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
+                        >
+                          {closeBusy ? "Se lucrează…" : "Încheie în locul agentului (se încasează timpul folosit)"}
+                        </button>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          Pentru o misiune care a avut loc, dar agentul nu poate apăsa „Închei misiunea”. Clientul
+                          plătește timpul folosit, agentul e plătit ca de obicei.
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             )}

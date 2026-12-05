@@ -428,7 +428,9 @@
     "confirmed": "Căutăm agentul potrivit",
     "assigned": "Agent confirmat · se pregătește de plecare",
     "unfinished": "Rezervare neterminată",
-    "cancelled": "Misiune anulată"
+    "cancelled": "Misiune anulată",
+    "closedByDispatch": "Dispeceratul a închis această misiune. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta).",
+    "backHome": "Înapoi la Acasă"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -573,6 +575,9 @@
     "doneTitle": "Bună treabă, {{name}}.",
     "doneTitleNoName": "Bună treabă.",
     "doneNote": "Raportul de misiune s-a completat automat din statusuri. Verifică și trimite.",
+    "closedTitle": "Misiunea a fost închisă de dispecerat",
+    "closedBody": "Nu mai ai nimic de făcut la această misiune. Dacă protecția începuse, ești plătit pentru timpul lucrat.",
+    "backHome": "Înapoi la Acasă",
     "incidents": "Incidente",
     "none": "niciunul",
     "nightBonus": "Bonus noapte",

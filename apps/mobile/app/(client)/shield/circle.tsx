@@ -6,6 +6,7 @@ import { tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { showNotice } from "../../../lib/notice";
+import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 
 interface Contact {
   id: string;
@@ -69,7 +70,7 @@ export default function TrustedCircleScreen() {
       showNotice(t("common.errorTitle"), error.message);
       return;
     }
-    const url = `https://protego.app/s/${data}`;
+    const url = `${PUBLIC_WEB_URL}/s/${data}`;
     await Share.share({ message: url });
     showNotice(t("circle.sent", { name: contacts[0]?.name ?? "" }));
   }
