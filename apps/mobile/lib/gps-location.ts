@@ -45,6 +45,58 @@ function loadLocationModule(): LocationModule | null {
  * address goes through (never auto-confirmed here).
  */
 export async function getCurrentPickupLocation(): Promise<PickupLocationResult> {
+  const position = await getCurrentDevicePosition();
+  if (position.status !== "ok") {
+    return { status: position.status };
+  }
+  try {
+    const geocoded = await reverseGeocode(position.lat, position.lng);
+    if (!geocoded) {
+      return { status: "unavailable" };
+    }
+    return { status: "ok", formattedAddress: geocoded.formatted_address, placeId: geocoded.place_id };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+export type DevicePositionResult =
+  | { status: "ok"; lat: number; lng: number }
+  | { status: "services_disabled" }
+  | { status: "permission_denied" }
+  | { status: "unavailable" };
+
+// A phone indoors, or one with location switched off at system level,
+// can leave the request hanging with no answer at all. After this long
+// the caller is told "unavailable" and can say so on screen, instead of
+// a field that silently never fills (seen on the test link, 2026-12-06).
+const POSITION_TIMEOUT_MS = 12000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+/**
+ * Where the device is now, or why that could not be read. Used for the
+ * pickup prefill above and for the agent's position during a mission
+ * (app/agent/mission). `fresh` asks the browser for a reading no older
+ * than 15 seconds: by default it may hand back a position it already
+ * had, which is fine for "where am I booking from" and wrong for a dot
+ * that is supposed to move on someone's map.
+ */
+export async function getCurrentDevicePosition(options?: { fresh?: boolean }): Promise<DevicePositionResult> {
   const Location = loadLocationModule();
   if (!Location) {
     return { status: "unavailable" };
@@ -61,13 +113,14 @@ export async function getCurrentPickupLocation(): Promise<PickupLocationResult> 
       return { status: "permission_denied" };
     }
 
-    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    const geocoded = await reverseGeocode(position.coords.latitude, position.coords.longitude);
-    if (!geocoded) {
-      return { status: "unavailable" };
-    }
-
-    return { status: "ok", formattedAddress: geocoded.formatted_address, placeId: geocoded.place_id };
+    const request = {
+      accuracy: Location.Accuracy.Balanced,
+      // Read only by the browser build (expo-location passes the options
+      // through to navigator.geolocation there).
+      ...(options?.fresh && Platform.OS === "web" ? { maximumAge: 15000 } : {}),
+    };
+    const position = await withTimeout(Location.getCurrentPositionAsync(request), POSITION_TIMEOUT_MS);
+    return { status: "ok", lat: position.coords.latitude, lng: position.coords.longitude };
   } catch {
     return { status: "unavailable" };
   }
