@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
 import { authStyles } from "../../lib/auth-styles";
 
@@ -19,10 +20,15 @@ import { authStyles } from "../../lib/auth-styles";
  * remote project has no SMS provider configured yet, so the real
  * register/login screens (phone OTP, per MASTERPROMPT §5A) can't be used
  * for hands-on device testing today. Not part of the product's real auth
- * flow — do not localize, do not link from onboarding, remove or gate
- * behind a build flag before any real App Store submission.
+ * flow — do not link from onboarding, remove or gate behind a build flag
+ * before any real App Store submission.
+ *
+ * It is also the way in on the public test link (lib/test-build.ts),
+ * where people outside the team see it, so its words are in the app's
+ * language and say what the screen is for.
  */
 export default function DevLoginScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,7 +45,8 @@ export default function DevLoginScreen() {
     setLoading(false);
 
     if (signInError) {
-      setError(signInError.message);
+      // The one refusal a tester meets: a mistyped address or password.
+      setError(/invalid login credentials/i.test(signInError.message) ? t("testLogin.wrong") : signInError.message);
       return;
     }
 
@@ -54,14 +61,11 @@ export default function DevLoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView contentContainerStyle={authStyles.container} keyboardShouldPersistTaps="handled">
-        <Text style={authStyles.title}>Dev login (test only)</Text>
-        <Text style={authStyles.intro}>
-          Email/password sign-in for seeded test accounts — see docs/testing/demo-accounts.md. Not
-          part of the real app flow.
-        </Text>
+        <Text style={authStyles.title}>{t("testLogin.title")}</Text>
+        <Text style={authStyles.intro}>{t("testLogin.intro")}</Text>
 
         <View>
-          <Text style={authStyles.label}>Email</Text>
+          <Text style={authStyles.label}>{t("testLogin.email")}</Text>
           <TextInput
             style={authStyles.input}
             value={email}
@@ -76,7 +80,7 @@ export default function DevLoginScreen() {
         </View>
 
         <View>
-          <Text style={authStyles.label}>Password</Text>
+          <Text style={authStyles.label}>{t("testLogin.password")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <TextInput
               style={[authStyles.input, { flex: 1 }]}
@@ -92,7 +96,7 @@ export default function DevLoginScreen() {
               onPress={() => setShowPassword((v) => !v)}
               style={{ position: "absolute", right: 12, padding: 8 }}
             >
-              <Text style={authStyles.linkText}>{showPassword ? "Ascunde" : "Arată"}</Text>
+              <Text style={authStyles.linkText}>{showPassword ? t("testLogin.hide") : t("testLogin.show")}</Text>
             </Pressable>
           </View>
         </View>
@@ -107,7 +111,7 @@ export default function DevLoginScreen() {
           {loading ? (
             <ActivityIndicator color="#161307" />
           ) : (
-            <Text style={authStyles.buttonText}>Sign in</Text>
+            <Text style={authStyles.buttonText}>{t("testLogin.submit")}</Text>
           )}
         </Pressable>
       </ScrollView>

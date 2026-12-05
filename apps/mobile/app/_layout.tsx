@@ -9,6 +9,7 @@ import { StripeKeyBootWarning } from "../lib/stripe-key-guard";
 import { setupNotificationNavigation } from "../lib/push";
 import { NoticeHost } from "../lib/notice";
 import { appFonts } from "../lib/fonts";
+import { TestBuildBanner } from "../lib/test-build-banner";
 
 /**
  * Root layout. M1 adds i18n init + auth session context, both consumed by
@@ -36,6 +37,8 @@ export default function RootLayout() {
     <AuthProvider>
       <View style={styles.page}>
         <View style={styles.frame}>
+          {/* Only in the build of the public test link (lib/test-build.ts). */}
+          {fontsLoaded || fontError ? <TestBuildBanner /> : null}
           {fontsLoaded || fontError ? <RootNavigator /> : <BootSpinner />}
           {/* Founder QA (2026-08-07): a missing Stripe key must fail loudly
               at boot, on every screen — not silently until someone happens
