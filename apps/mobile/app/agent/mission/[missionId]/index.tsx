@@ -2,8 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { TRACKING_PERSIST_INTERVAL_SECONDS, VEHICLE_CHECKLIST_PHOTO_KEYS, type VehiclePhotoKey } from "@protego/domain";
+import {
+  bookedTimeStatus,
+  TRACKING_PERSIST_INTERVAL_SECONDS,
+  VEHICLE_CHECKLIST_PHOTO_KEYS,
+  type VehiclePhotoKey,
+} from "@protego/domain";
+import { Banner } from "@protego/ui";
 import { describeAddons } from "../../../../lib/addons";
+import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
@@ -27,7 +34,16 @@ interface Brief {
   route_stop_requested: boolean | null;
   protected_person_name: string | null;
   protected_person_relation: string | null;
+  service_key: string;
+  duration_hours: number | null;
+  started_at: string | null;
+  paid_extensions: number;
 }
+
+/** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
+const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
+/** How often the brief is re-read while protection is active, so an extension the client buys shows up. */
+const ACTIVE_REFRESH_MS = 15000;
 
 interface Checklist {
   consent_signed_at: string | null;
@@ -82,6 +98,8 @@ export default function MissionScreen() {
   const [messageBody, setMessageBody] = useState("");
   const [sosEventId, setSosEventId] = useState<string | null>(null);
   const [sosHoldProgress, setSosHoldProgress] = useState(0);
+  // The clock as of the last load, for the time left of what the client booked.
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const sosHoldInterval = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -89,11 +107,12 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested"
+        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, service_key, duration_hours, started_at, paid_extensions"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
       .maybeSingle();
+    setNowMs(Date.now());
     setBrief(
       data
         ? {
@@ -113,6 +132,10 @@ export default function MissionScreen() {
             route_stop_requested: data.route_stop_requested,
             protected_person_name: data.protected_person_name,
             protected_person_relation: data.protected_person_relation,
+            service_key: data.service_key ?? "",
+            duration_hours: data.duration_hours,
+            started_at: data.started_at,
+            paid_extensions: data.paid_extensions ?? 0,
           }
         : null
     );
@@ -165,6 +188,21 @@ export default function MissionScreen() {
     useCallback(() => {
       load();
     }, [load])
+  );
+
+  // While protection is active on a mission sold by time, the brief is
+  // re-read every few seconds: that is how the agent learns that the
+  // client has extended, and how the time left stays current.
+  const soldByTime = brief ? brief.service_key in EXTENSION_STEP_HOURS : false;
+  const activeNow = brief?.mission_status === "active";
+  useFocusEffect(
+    useCallback(() => {
+      if (!activeNow || !soldByTime) return;
+      const interval = setInterval(() => {
+        void load();
+      }, ACTIVE_REFRESH_MS);
+      return () => clearInterval(interval);
+    }, [load, activeNow, soldByTime])
   );
 
   async function advanceStatus(next: "enroute" | "arrived") {
@@ -351,10 +389,64 @@ export default function MissionScreen() {
     );
   }
 
+  const extensionStepHours = EXTENSION_STEP_HOURS[brief.service_key];
+  const bookedHours =
+    Number(brief.duration_hours ?? 0) + (extensionStepHours ? brief.paid_extensions * extensionStepHours : 0);
+  const timeStatus =
+    brief.mission_status === "active" && extensionStepHours && brief.started_at && brief.duration_hours
+      ? bookedTimeStatus({
+          startedAt: new Date(brief.started_at),
+          bookedHours: Number(brief.duration_hours),
+          paidExtensionHours: brief.paid_extensions * extensionStepHours,
+          now: new Date(nowMs),
+        })
+      : null;
+  // In the unit the client booked in: minutes for an Escort, hours for Hourly.
+  const formatBooked = (hours: number) =>
+    brief.service_key === "escort"
+      ? t("quote.minuteCount", { count: Math.round(hours * 60) })
+      : t("quote.hourCount", { count: hours });
+
   return (
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
         <Text style={s.title}>{t("agentApp.briefTitle")}</Text>
+
+        {/* What the client booked, against the clock. The client is asked
+            in their own app whether to extend; the agent sees the same
+            moment here, and sees the new end if the client does extend. */}
+        {timeStatus && extensionStepHours ? (
+          <>
+            {timeStatus.phase === "over" ? (
+              <Banner tone="warn" title={t("agentApp.timeOverTitle")}>
+                {t("agentApp.timeOver")}
+              </Banner>
+            ) : timeStatus.phase === "ending" ? (
+              <Banner tone="info" title={t("agentApp.endingSoonTitle")}>
+                {t("agentApp.endingSoon")}
+              </Banner>
+            ) : null}
+            <View style={s.card}>
+              <Text style={s.label}>{t("agentApp.bookedTime")}</Text>
+              <Text style={s.cardTitle}>
+                {t("agentApp.bookedUntil", {
+                  duration: formatBooked(bookedHours),
+                  time: formatTime(timeStatus.endsAt),
+                })}
+              </Text>
+              {timeStatus.phase === "over" ? null : (
+                <Text style={s.cardDesc}>
+                  {t("agentApp.timeLeft", { minutes: t("quote.minuteCount", { count: timeStatus.minutesLeft }) })}
+                </Text>
+              )}
+              {brief.paid_extensions > 0 ? (
+                <Text style={s.cardDesc}>
+                  {t("agentApp.clientExtended", { duration: formatBooked(brief.paid_extensions * extensionStepHours) })}
+                </Text>
+              ) : null}
+            </View>
+          </>
+        ) : null}
 
         <View style={s.card}>
           {brief.client_full_name ? (
