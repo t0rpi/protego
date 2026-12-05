@@ -1,5 +1,6 @@
 // Capture (audit §4.2) — called by the agent's app right after
-// complete_mission() succeeds. Never trusts a client-supplied amount:
+// complete_mission() succeeds, or by the dispatcher console when a
+// dispatcher ends a mission in the agent's place. Never trusts a client-supplied amount:
 // asks the database what to charge on each card hold of the mission
 // (mission_capture_plan) and tells Stripe to capture exactly that.
 import { corsHeaders, getCallerUserId, getStripeClient, getSupabaseAdminClient, jsonResponse } from "../_shared/clients.ts";
@@ -36,8 +37,18 @@ Deno.serve(async (req) => {
       .eq("mission_id", mission_id)
       .eq("status", "accepted")
       .maybeSingle();
-    if (!agentOffer || agentOffer.agent_id !== userId) {
-      return jsonResponse({ error: "only the assigned agent can trigger capture" }, 403);
+    // The assigned agent, right after ending the mission. A dispatcher or
+    // an admin may trigger it too: they can end a mission in the agent's
+    // place (complete_mission(), migration 20261205140001) and can retry
+    // a charge that failed. What is charged does not depend on who asks:
+    // it is the plan read below.
+    let allowed = Boolean(agentOffer && agentOffer.agent_id === userId);
+    if (!allowed) {
+      const { data: caller } = await supabase.from("profiles").select("role").eq("id", userId).single();
+      allowed = Boolean(caller && ["dispatcher", "admin"].includes(caller.role));
+    }
+    if (!allowed) {
+      return jsonResponse({ error: "only the assigned agent or a dispatcher can trigger capture" }, 403);
     }
 
     // What to charge, and on which card hold, is decided in the database

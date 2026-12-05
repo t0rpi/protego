@@ -190,19 +190,19 @@ export default function MissionScreen() {
     }, [load])
   );
 
-  // While protection is active on a mission sold by time, the brief is
-  // re-read every few seconds: that is how the agent learns that the
-  // client has extended, and how the time left stays current.
-  const soldByTime = brief ? brief.service_key in EXTENSION_STEP_HOURS : false;
-  const activeNow = brief?.mission_status === "active";
+  // While the mission is running, the brief is re-read every few
+  // seconds: that is how the agent learns that the client has extended,
+  // how the time left stays current, and how the agent finds out that a
+  // dispatcher has closed the mission.
+  const liveNow = ["assigned", "enroute", "arrived", "active"].includes(brief?.mission_status ?? "");
   useFocusEffect(
     useCallback(() => {
-      if (!activeNow || !soldByTime) return;
+      if (!liveNow) return;
       const interval = setInterval(() => {
         void load();
       }, ACTIVE_REFRESH_MS);
       return () => clearInterval(interval);
-    }, [load, activeNow, soldByTime])
+    }, [load, liveNow])
   );
 
   async function advanceStatus(next: "enroute" | "arrived") {
@@ -597,6 +597,18 @@ export default function MissionScreen() {
         ) : null}
 
         {brief.mission_status === "done" ? <Text style={s.note}>{t("agentApp.doneNote")}</Text> : null}
+
+        {/* Closed by a dispatcher while the agent was on it. */}
+        {brief.mission_status === "cancelled_dispatcher" ? (
+          <>
+            <Banner tone="warn" title={t("agentApp.closedTitle")}>
+              {t("agentApp.closedBody")}
+            </Banner>
+            <Pressable style={s.ghostButton} onPress={() => router.replace("/agent")}>
+              <Text style={s.ghostButtonText}>{t("agentApp.backHome")}</Text>
+            </Pressable>
+          </>
+        ) : null}
 
         {["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
           <>
