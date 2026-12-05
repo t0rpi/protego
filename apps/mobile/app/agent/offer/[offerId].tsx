@@ -183,7 +183,13 @@ export default function OfferScreen() {
           {brief.duration_hours ? (
             <>
               <Text style={s.label}>{t("agentApp.duration")}</Text>
-              <Text style={s.cardDesc}>{brief.duration_hours}h</Text>
+              {/* In the unit the client booked in: minutes for an Escort
+                  (30-minute steps), hours for the rest. */}
+              <Text style={s.cardDesc}>
+                {brief.service_key === "escort"
+                  ? t("quote.minuteCount", { count: Math.round(brief.duration_hours * 60) })
+                  : t("quote.hourCount", { count: brief.duration_hours })}
+              </Text>
             </>
           ) : null}
 

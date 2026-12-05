@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  formatMoney,
   OUTSIDE_SERVICE_AREA_CODE,
   parsePricingZones,
   pricingZoneFor,
@@ -281,6 +282,11 @@ export default function BookingWizardScreen() {
   // step: quote/result
   const [quoteLines, setQuoteLines] = useState<QuoteLine[]>([]);
   const [quoteTotal, setQuoteTotal] = useState<number | null>(null);
+  // What is held on the card: the offer plus, for services sold by time,
+  // one interval in reserve (C18). The server decides both figures; the
+  // screens only say them before the client pays.
+  const [quoteHold, setQuoteHold] = useState<number | null>(null);
+  const [holdExtraHours, setHoldExtraHours] = useState(0);
   const [riskLevel, setRiskLevel] = useState<"normal" | "high" | null>(null);
   const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [reviewDeclined, setReviewDeclined] = useState(false);
@@ -517,7 +523,7 @@ export default function BookingWizardScreen() {
     supabase
       .from("pricing_config")
       .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes"
+        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes, hold_extra_hours"
       )
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
@@ -538,6 +544,7 @@ export default function BookingWizardScreen() {
         setZones(data.price_includes_vat ? parsePricingZones(data.zones) : null);
         setRouteStopFee(data.route_stop_fee);
         setRouteStopMaxMinutes(data.route_stop_max_minutes);
+        setHoldExtraHours(Number(data.hold_extra_hours ?? 0));
       });
     return () => {
       cancelled = true;
@@ -545,6 +552,7 @@ export default function BookingWizardScreen() {
   }, [serviceId]);
 
   const isRide = serviceKey === "protect_ride";
+  const reserveAmount = quoteHold !== null && quoteTotal !== null ? Math.max(quoteHold - quoteTotal, 0) : 0;
 
   // Founder + coordinator decision (2026-08-03): address confirmation is
   // mandatory, not just available — a real agent gets dispatched to
@@ -734,12 +742,13 @@ export default function BookingWizardScreen() {
     }
 
     const [{ data: quote }, { data: mission }] = await Promise.all([
-      supabase.from("quotes").select("breakdown, total_estimate, is_night").eq("id", quoteId).single(),
+      supabase.from("quotes").select("breakdown, total_estimate, hold_amount, is_night").eq("id", quoteId).single(),
       supabase.from("missions").select("risk_level").eq("id", missionId).single(),
     ]);
 
     setQuoteLines((quote?.breakdown as unknown as QuoteLine[]) ?? []);
     setQuoteTotal(quote?.total_estimate ?? null);
+    setQuoteHold(quote?.hold_amount ?? null);
     setQuoteIsNight(Boolean(quote?.is_night));
     setRiskLevel((mission?.risk_level as "normal" | "high") ?? null);
     setBusy(false);
@@ -1474,6 +1483,14 @@ export default function BookingWizardScreen() {
               </View>
             ) : null}
             {isRide ? null : <Text style={s.note}>{t("quote.extendPolicy")}</Text>}
+            {reserveAmount > 0 ? (
+              <Text style={s.note}>
+                {t("quote.reserveNote", {
+                  minutes: t("quote.minuteCount", { count: Math.round(holdExtraHours * 60) }),
+                  amount: formatMoney(reserveAmount),
+                })}
+              </Text>
+            ) : null}
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
@@ -1491,7 +1508,9 @@ export default function BookingWizardScreen() {
           <>
             <PaymentStep
               missionId={missionId}
-              amount={quoteTotal}
+              amount={quoteHold ?? quoteTotal}
+              reserveAmount={reserveAmount}
+              reserveMinutes={Math.round(holdExtraHours * 60)}
               onPhaseChange={setPaymentPhase}
               onSuccess={(code) => {
                 setVerificationCode(code);

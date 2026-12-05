@@ -1,5 +1,7 @@
 export { MISSION_STATUSES } from "./missions/status";
 export type { MissionStatus } from "./missions/status";
+export { bookedTimeStatus, EXTENSION_PROMPT_MINUTES } from "./missions/booked-time";
+export type { BookedTimeInput, BookedTimePhase, BookedTimeStatus } from "./missions/booked-time";
 
 export {
   canConfirmMission,

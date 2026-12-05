@@ -34,13 +34,17 @@ export type PaymentPhase = "idle" | "busy" | "pending";
 
 interface PaymentStepProps {
   missionId: string;
-  /** The quoted total, shown as "Se blochează acum"; the server decides the real amount. */
+  /** What is held on the card, shown as "Se blochează acum"; the server decides the real amount. */
   amount?: number | null;
+  /** The part of the hold that is a reserve for a mission that runs over (C18); 0 or absent = none. */
+  reserveAmount?: number | null;
+  /** How much time the reserve covers, in minutes. */
+  reserveMinutes?: number | null;
   onSuccess: (verificationCode: string | null) => void;
   onPhaseChange?: (phase: PaymentPhase) => void;
 }
 
-export function PaymentStep({ missionId, amount, onSuccess, onPhaseChange }: PaymentStepProps) {
+export function PaymentStep({ missionId, amount, reserveAmount, reserveMinutes, onSuccess, onPhaseChange }: PaymentStepProps) {
   if (!hasStripePublishableKey()) {
     return <StripeKeyMissing />;
   }
@@ -48,13 +52,20 @@ export function PaymentStep({ missionId, amount, onSuccess, onPhaseChange }: Pay
   return (
     <PaymentErrorBoundary>
       <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ""}>
-        <PaymentStepInner missionId={missionId} amount={amount} onSuccess={onSuccess} onPhaseChange={onPhaseChange} />
+        <PaymentStepInner
+          missionId={missionId}
+          amount={amount}
+          reserveAmount={reserveAmount}
+          reserveMinutes={reserveMinutes}
+          onSuccess={onSuccess}
+          onPhaseChange={onPhaseChange}
+        />
       </StripeProvider>
     </PaymentErrorBoundary>
   );
 }
 
-function PaymentStepInner({ missionId, amount, onSuccess, onPhaseChange }: PaymentStepProps) {
+function PaymentStepInner({ missionId, amount, reserveAmount, reserveMinutes, onSuccess, onPhaseChange }: PaymentStepProps) {
   const { t } = useTranslation();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [busy, setBusy] = useState(false);
@@ -126,6 +137,11 @@ function PaymentStepInner({ missionId, amount, onSuccess, onPhaseChange }: Payme
     setError(t("pay.processing"));
   }
 
+  // The hold can be larger than the offer: for services sold by time
+  // one interval is held in reserve. It is said here, in lei, before the
+  // client confirms anything.
+  const hasReserve = typeof reserveAmount === "number" && reserveAmount > 0;
+
   return (
     <>
       {/* Design `s-b9`: what happens to the money, stated plainly, before
@@ -135,8 +151,15 @@ function PaymentStepInner({ missionId, amount, onSuccess, onPhaseChange }: Payme
         {typeof amount === "number" ? (
           <RowLine label={t("pay.holdNow")} value={`${formatMoney(amount)} lei`} />
         ) : null}
+        {hasReserve ? (
+          <RowLine
+            label={t("pay.reserveLine", { minutes: t("quote.minuteCount", { count: reserveMinutes ?? 0 }) })}
+            value={`${formatMoney(reserveAmount ?? 0)} lei`}
+          />
+        ) : null}
         <RowLine label={t("pay.captureAt")} value={t("pay.atEnd")} last />
       </Card>
+      {hasReserve ? <Text style={s.note}>{t("pay.reserveNote")}</Text> : null}
       <Text style={s.note}>{t("pay.cardMeta")}</Text>
       <Text style={s.note}>{t("pay.stripe")}</Text>
 

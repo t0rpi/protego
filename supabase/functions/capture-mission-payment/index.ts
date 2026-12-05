@@ -66,17 +66,22 @@ Deno.serve(async (req) => {
     if (authPayment) {
       const { data: finalQuote } = await supabase
         .from("quotes")
-        .select("total_estimate")
+        .select("total_estimate, capture_amount")
         .eq("mission_id", mission_id)
         .eq("kind", "final")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      const captureAmount = Math.min(
-        Number(finalQuote?.total_estimate ?? authPayment.amount),
-        Number(authPayment.amount)
-      );
+      // complete_mission() decides what is charged on this authorisation
+      // and stores it on the final price (migration 20261204160001): the
+      // time used, at most what was held, with a paid extension left to
+      // its own authorisation below. This function only carries it out.
+      // A final price written before that migration has no
+      // capture_amount; it is charged as it always was. Either way,
+      // never more than the hold.
+      const wanted = finalQuote?.capture_amount ?? finalQuote?.total_estimate ?? authPayment.amount;
+      const captureAmount = Math.min(Number(wanted), Number(authPayment.amount));
 
       try {
         const captured = await stripe.paymentIntents.capture(authPayment.stripe_payment_intent_id, {
