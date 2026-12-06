@@ -14,6 +14,7 @@ import {
   type AgentSuggestionInput,
   type MapMarker,
 } from "@protego/domain";
+import { BrandMark } from "../../../../lib/brand/brand-mark";
 import { createClient } from "../../../../lib/supabase/client";
 import {
   agentDisplayName,
@@ -303,7 +304,10 @@ export function ConsoleClient() {
   return (
     <main className="min-h-screen p-6 text-[var(--text-primary)]">
       <div className="mb-3 flex items-center justify-between text-sm text-[var(--text-secondary)]">
-        <span>{dispatcherName ? `Dispecer: ${dispatcherName}` : null}</span>
+        <div className="flex items-center gap-4">
+          <BrandMark size="sm" />
+          <span>{dispatcherName ? `Dispecer: ${dispatcherName}` : null}</span>
+        </div>
         <div className="flex items-center gap-3">
           {unreadAlerts > 0 ? (
             <button
