@@ -22,7 +22,9 @@ export { Field } from "./components/Field";
 export { TabBar } from "./components/TabBar";
 export type { TabBarItem } from "./components/TabBar";
 export { Map } from "./components/Map";
-export type { MapMarker, MapMarkerKind } from "./components/Map";
+export type { MapMarker, MapMarkerKind, MapProps } from "./components/Map";
+// The real map (a browser, with a key): each app hands its key over at boot.
+export { configureMaps } from "./maps/config";
 export { Skeleton, CardSkeleton } from "./components/Skeleton";
 
 // Design pass C (2026-12-03): typography on the real fonts, and the

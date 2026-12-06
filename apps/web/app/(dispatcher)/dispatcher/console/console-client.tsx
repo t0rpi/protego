@@ -15,6 +15,7 @@ import {
   type MapMarker,
 } from "@protego/domain";
 import { BrandMark } from "../../../../lib/brand/brand-mark";
+import { RealMap } from "../../../../lib/maps/real-map";
 import { createClient } from "../../../../lib/supabase/client";
 import {
   agentDisplayName,
@@ -88,6 +89,31 @@ function beepOn(ctx: AudioContext, urgent: boolean) {
   if (urgent) schedule(400, 1046);
 }
 
+const EMPTY_MAP_MESSAGE =
+  "Pozițiile live ale agenților vor apărea aici pe măsură ce misiunile pornesc.\nMomentan nicio poziție de afișat.";
+
+/**
+ * The console's map: Google's map (streets, satellite on a button) when
+ * the app has a map key, the schematic drawing otherwise.
+ */
+function DispatcherMap(props: {
+  markers: MapMarker[];
+  encodedPolyline?: string | null;
+  height?: number;
+  emptyMessage?: string;
+}) {
+  const height = props.height ?? 260;
+  return (
+    <RealMap
+      markers={props.markers}
+      encodedPolyline={props.encodedPolyline}
+      height={height}
+      emptyNote={props.emptyMessage ?? EMPTY_MAP_MESSAGE}
+      fallback={<DispatcherMapSchematic {...props} height={height} />}
+    />
+  );
+}
+
 const MAP_MARKER_COLOR: Record<MapMarker["kind"], string> = {
   origin: "var(--gold)",
   destination: "var(--gold)",
@@ -107,12 +133,15 @@ const MAP_MARKER_COLOR: Record<MapMarker["kind"], string> = {
  * line, when present, is the one thing actually drawn as SVG since a
  * thin dashed line tolerates the non-uniform scaling a stretched
  * viewBox introduces far better than a circle would.
+ *
+ * Since 2026-12-06 this schematic drawing is the fallback: with a map
+ * key, DispatcherMap below shows Google's map instead.
  */
-function DispatcherMap({
+function DispatcherMapSchematic({
   markers,
   encodedPolyline,
   height = 260,
-  emptyMessage = "Pozițiile live ale agenților vor apărea aici pe măsură ce misiunile pornesc.\nMomentan nicio poziție de afișat.",
+  emptyMessage = EMPTY_MAP_MESSAGE,
 }: {
   markers: MapMarker[];
   encodedPolyline?: string | null;

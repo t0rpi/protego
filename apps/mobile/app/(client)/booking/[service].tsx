@@ -993,6 +993,7 @@ export default function BookingWizardScreen() {
                 {routePreview?.origin && routePreview.destination ? (
                   <Map
                     height={180}
+                    labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
                     markers={[
                       { id: "origin", kind: "origin", lat: routePreview.origin.lat, lng: routePreview.origin.lng },
                       {

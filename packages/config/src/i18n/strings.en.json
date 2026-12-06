@@ -455,6 +455,8 @@
     "roundTripWaiting": "Round trip: the agent waits for you and brings you back to the pickup address.",
     "roundTripReturning": "On the way back, since {{time}}.",
     "closedByDispatchFee": "Dispatch closed the mission because you gave up or were not at the meeting point. The cancellation fee was kept: {{amount}} lei. The rest of the amount held on your card is released (how fast depends on your bank).",
+    "mapSatellite": "Satellite",
+    "mapDrawn": "Map",
     "cancelAfterAccept": "An agent has accepted the mission, so it can no longer be cancelled with a button here. If you have to give up, write in the mission chat: dispatch sees it and closes the mission.",
     "cancelAfterAcceptFee": "The cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
     "cancelAfterAcceptFeeScheduled": "At least {{min}} min before the booked time you pay nothing; later than that the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
