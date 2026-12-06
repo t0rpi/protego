@@ -353,7 +353,7 @@ select tests.clear_authentication();
 -- Who may call what
 -- ---------------------------------------------------------------------
 select is(
-  has_function_privilege('anon', 'public.dispatcher_close_mission(uuid, text)', 'execute'),
+  has_function_privilege('anon', 'public.dispatcher_close_mission(uuid, text, text)', 'execute'),
   false,
   'closing a mission is not callable without an account'
 );

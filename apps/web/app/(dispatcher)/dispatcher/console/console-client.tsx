@@ -385,6 +385,80 @@ function formatOfferWindow(seconds: number): string {
 /** Statuses a dispatcher can close a mission from (dispatcher_close_mission()). */
 const CLOSABLE_STATUSES = ["confirmed", "assigned", "enroute", "arrived", "active"];
 
+/**
+ * Why a mission stops. Who pays follows the cause (founder decision,
+ * 2026-12-05): the dispatcher picks one from this short list instead of
+ * choosing between two buttons that are easy to mix up.
+ *   company — the cause is ours: the client pays nothing.
+ *   client  — before protection starts, the client gave up or did not
+ *             show up: the late-cancellation fee.
+ *   stopped — protection has started and stops here: the mission ends
+ *             the normal way, the client pays the time used.
+ */
+type CloseCause = "company" | "client" | "stopped";
+
+interface CloseCauseOption {
+  cause: CloseCause;
+  title: string;
+  description: string;
+}
+
+function closeCauseOptions(status: string): CloseCauseOption[] {
+  const company: CloseCauseOption = {
+    cause: "company",
+    title: "Cauza e la noi",
+    description:
+      "Agentul nu mai poate ajunge sau continua, mașina, o greșeală a noastră. Clientul nu plătește nimic.",
+  };
+  if (status === "active") {
+    return [
+      {
+        cause: "stopped",
+        title: "Protecția se oprește aici",
+        description:
+          "Clientul a cerut oprirea sau agentul nu poate apăsa „Închei misiunea”. Clientul plătește timpul folosit, agentul e plătit ca de obicei.",
+      },
+      company,
+    ];
+  }
+  return [
+    company,
+    {
+      cause: "client",
+      title: "Clientul a renunțat sau nu a apărut",
+      description:
+        "Se aplică taxa de anulare târzie, aceeași pe care clientul ar plăti-o anulând din aplicație. Dacă agentul plecase spre el, e plătit pentru drum din taxă.",
+    },
+  ];
+}
+
+/** What preview_dispatcher_close() answers. */
+interface ClosePreview {
+  cause: string;
+  from_status: string;
+  free_window: boolean;
+  client_amount: number;
+  agent_amount: number | null;
+}
+
+/** The amounts, in a sentence the dispatcher reads before confirming. */
+function closePreviewSentence(preview: ClosePreview): string {
+  const client =
+    preview.client_amount > 0
+      ? `Clientul plătește ${formatMoney(preview.client_amount)} lei, luați din suma blocată pe card; restul se eliberează.`
+      : preview.cause === "client" && preview.free_window
+        ? "Clientul nu plătește nimic: e încă în fereastra de anulare gratuită. Suma blocată se eliberează."
+        : "Clientul nu plătește nimic. Suma blocată pe card se eliberează.";
+  const agentAmount = Number(preview.agent_amount ?? 0);
+  const agent =
+    agentAmount > 0
+      ? preview.cause === "client"
+        ? ` Agentul primește ${formatMoney(agentAmount)} lei pentru drum.`
+        : ` Agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat; îi plătește firma.`
+      : " Agentul nu e plătit.";
+  return client + agent;
+}
+
 interface QueueRow {
   id: string;
   service_key: string;
@@ -460,6 +534,10 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   // Closing a mission, or ending it in the agent's place: both need a
   // written reason, kept in the audit log.
   const [closeReason, setCloseReason] = useState("");
+  const [closeCause, setCloseCause] = useState<CloseCause | null>(null);
+  // Kept with the mission it was worked out for; the cause is in the
+  // answer itself. Shown only while both still match what is on screen.
+  const [closePreview, setClosePreview] = useState<(ClosePreview & { missionId: string }) | null>(null);
   const [closeBusy, setCloseBusy] = useState(false);
   const [closeMessage, setCloseMessage] = useState<string | null>(null);
   const knownQueueIds = useRef<Set<string> | null>(null);
@@ -469,10 +547,34 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     return () => clearInterval(interval);
   }, []);
 
+  // The amounts for the cause picked, asked from the server each time:
+  // the console never works them out itself.
+  const detailStatus = detail?.status ?? null;
+  useEffect(() => {
+    if (!detailId || !detailStatus || !closeCause || closeCause === "stopped") return;
+    let cancelled = false;
+    supabase.rpc("preview_dispatcher_close", { p_mission_id: detailId, p_cause: closeCause }).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) {
+        setCloseMessage(`Nu am putut calcula sumele: ${error?.message ?? "eroare necunoscută"}`);
+        return;
+      }
+      setClosePreview({ ...(data as unknown as ClosePreview), missionId: detailId });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailId, detailStatus, closeCause]);
+  const shownClosePreview =
+    closePreview && closePreview.missionId === detailId && closePreview.cause === closeCause ? closePreview : null;
+
   async function openDetail(missionId: string) {
     setDetailId(missionId);
     setDetail(null);
     setCloseReason("");
+    setCloseCause(null);
+    setClosePreview(null);
     setCloseMessage(null);
     const { data: m } = await supabase
       .from("missions")
@@ -534,36 +636,62 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     return reason;
   }
 
-  /** The mission cannot go on. The client is charged nothing and the
-   * amounts held on the card are released; an agent whose protection
-   * had started is paid for the time worked. */
-  async function closeMission(missionId: string) {
+  /** The mission cannot go on. Who pays follows the cause: ours, the
+   * client is charged nothing; the client's (before protection starts),
+   * the late-cancellation fee is taken from the amount held on the card
+   * and the rest is released. The server works the amounts out. */
+  async function closeMission(missionId: string, cause: "company" | "client") {
     const reason = reasonOrWarn();
     if (!reason) return;
     setCloseBusy(true);
     setCloseMessage(null);
     const { data, error } = await supabase.functions.invoke("dispatcher-close-mission", {
-      body: { mission_id: missionId, reason },
+      body: { mission_id: missionId, reason, cause },
     });
     setCloseBusy(false);
+    const fee = Number(data?.fee ?? 0);
     if (error || !data?.ok) {
       const failures = Array.isArray(data?.failures) ? ` (${data.failures.join("; ")})` : "";
       setCloseMessage(
         data?.closed
-          ? `Misiunea e închisă, dar o sumă blocată nu s-a putut elibera acum${failures}. Se eliberează singură în câteva zile; anunță administratorul.`
+          ? fee > 0
+            ? `Misiunea e închisă, dar taxa de ${formatMoney(fee)} lei nu s-a putut încasa sau o sumă nu s-a putut elibera acum${failures}. Apare sus ca misiune cu plata neîncasată; anunță administratorul.`
+            : `Misiunea e închisă, dar o sumă blocată nu s-a putut elibera acum${failures}. Se eliberează singură în câteva zile; anunță administratorul.`
           : `Nu s-a putut închide: ${data?.error ?? error?.message ?? "eroare necunoscută"}`
       );
       await load();
       return;
     }
+    const charged = Number(data.charged ?? 0);
     const agentAmount = Number((data.closed as { agent_amount?: number | null } | null)?.agent_amount ?? 0);
-    setMessage(
+    const clientPart =
+      fee > 0
+        ? charged >= fee
+          ? `Clientul a plătit taxa de ${formatMoney(fee)} lei; restul sumei blocate a fost eliberat.`
+          : `Taxa de ${formatMoney(fee)} lei nu s-a putut încasa: nu mai erau bani blocați pe card. Anunță administratorul.`
+        : "Clientul nu plătește nimic; suma blocată pe card a fost eliberată.";
+    const agentPart =
       agentAmount > 0
-        ? `Misiune închisă. Clientul nu plătește nimic; agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat.`
-        : "Misiune închisă. Clientul nu plătește nimic; suma blocată pe card a fost eliberată."
-    );
+        ? cause === "client"
+          ? ` Agentul primește ${formatMoney(agentAmount)} lei pentru drum.`
+          : ` Agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat.`
+        : "";
+    setMessage(`Misiune închisă. ${clientPart}${agentPart}`);
     setDetailId(null);
     await load();
+  }
+
+  /** One confirmation for the cause picked in the panel. */
+  async function confirmClose(missionId: string) {
+    if (!closeCause) {
+      setCloseMessage("Alege cauza. De ea depinde cine plătește.");
+      return;
+    }
+    if (closeCause === "stopped") {
+      await completeForAgent(missionId);
+      return;
+    }
+    await closeMission(missionId, closeCause);
   }
 
   /** The mission did take place and the agent cannot press the button:
@@ -587,7 +715,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     setMessage(
       chargeError || !charge?.ok
         ? "Misiune încheiată, dar plata nu s-a încasat acum. Apare sus ca misiune cu plata neîncasată."
-        : "Misiune încheiată în locul agentului. Timpul folosit a fost încasat."
+        : "Misiune încheiată. Timpul folosit a fost încasat, agentul e plătit ca de obicei."
     );
     setDetailId(null);
     await load();
@@ -1042,6 +1170,37 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 {CLOSABLE_STATUSES.includes(detail.status) ? (
                   <div className="mt-3 flex flex-col gap-2 border-t border-[var(--border)] pt-3">
                     <p className="font-semibold">Misiunea nu mai poate continua?</p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Alege cauza. De ea depinde cine plătește.
+                    </p>
+                    {closeCauseOptions(detail.status).map((option) => (
+                      <label
+                        key={option.cause}
+                        className={`flex cursor-pointer gap-2 rounded border p-2 ${
+                          closeCause === option.cause ? "border-[var(--gold)]" : "border-[var(--border)]"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="close-cause"
+                          className="mt-1"
+                          checked={closeCause === option.cause}
+                          onChange={() => {
+                            setCloseCause(option.cause);
+                            setCloseMessage(null);
+                          }}
+                        />
+                        <span>
+                          <span className="block text-sm font-semibold">{option.title}</span>
+                          <span className="block text-xs text-[var(--text-secondary)]">{option.description}</span>
+                        </span>
+                      </label>
+                    ))}
+                    {closeCause && closeCause !== "stopped" ? (
+                      <p className="rounded border border-[var(--border-gold)] p-2 text-sm">
+                        {shownClosePreview ? closePreviewSentence(shownClosePreview) : "Se calculează sumele…"}
+                      </p>
+                    ) : null}
                     <textarea
                       className="min-h-[64px] rounded border border-[var(--border)] bg-transparent p-2 text-sm"
                       placeholder="Motivul, pe scurt (de exemplu: clientul nu a apărut și nu răspunde la telefon)"
@@ -1051,33 +1210,21 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                     />
                     {closeMessage ? <p className="text-xs text-[var(--danger)]">{closeMessage}</p> : null}
                     <button
-                      onClick={() => closeMission(detailId)}
+                      onClick={() => confirmClose(detailId)}
                       disabled={closeBusy}
-                      className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm font-semibold text-[var(--danger)] disabled:opacity-50"
+                      className={
+                        closeCause === "stopped"
+                          ? "rounded-md bg-[var(--gold)] px-3 py-2 text-sm font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
+                          : "rounded-md border border-[var(--danger)] px-3 py-2 text-sm font-semibold text-[var(--danger)] disabled:opacity-50"
+                      }
                     >
-                      {closeBusy ? "Se lucrează…" : "Închide misiunea (clientul nu plătește nimic)"}
+                      {closeBusy
+                        ? "Se lucrează…"
+                        : closeCause === "stopped"
+                          ? "Încheie misiunea (se încasează timpul folosit)"
+                          : "Închide misiunea"}
                     </button>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Suma blocată pe card se eliberează.
-                      {detail.status === "active"
-                        ? " Agentul e plătit pentru timpul lucrat până acum."
-                        : " Agentul nu e plătit: protecția nu a început."}
-                    </p>
-                    {detail.status === "active" ? (
-                      <>
-                        <button
-                          onClick={() => completeForAgent(detailId)}
-                          disabled={closeBusy}
-                          className="rounded-md bg-[var(--gold)] px-3 py-2 text-sm font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
-                        >
-                          {closeBusy ? "Se lucrează…" : "Încheie în locul agentului (se încasează timpul folosit)"}
-                        </button>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          Pentru o misiune care a avut loc, dar agentul nu poate apăsa „Închei misiunea”. Clientul
-                          plătește timpul folosit, agentul e plătit ca de obicei.
-                        </p>
-                      </>
-                    ) : null}
+                    <p className="text-xs text-[var(--text-secondary)]">Motivul și cauza rămân în jurnal.</p>
                   </div>
                 ) : null}
               </div>

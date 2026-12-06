@@ -25,6 +25,11 @@ interface MissionInfo {
   wait_at_destination_minutes: number | null;
   started_at: string | null;
   duration_hours: number | null;
+  scheduled_at: string | null;
+  service_id: string;
+  /** Set when a dispatcher closed the mission: whose doing it was, and what the client owes for it. */
+  close_cause: string | null;
+  close_fee: number | null;
   service_key: string | null;
 }
 
@@ -92,6 +97,11 @@ export default function ClientMissionScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ lines: ReceiptLine[]; total: number; isNight: boolean } | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
+  // The cancellation terms (closed decision 22) for this service and
+  // city, from pricing_config: said next to the cancel button.
+  const [cancelTerms, setCancelTerms] = useState<{ freeMinutes: number; feePct: number; feeMinimum: number } | null>(
+    null
+  );
   const [position, setPosition] = useState<{ lat: number; lng: number; recorded_at: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageBody, setMessageBody] = useState("");
@@ -131,7 +141,7 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, services(key)")
+      .select("status, pickup_address, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -212,6 +222,30 @@ export default function ClientMissionScreen() {
       }
     }
   }, [missionId, session]);
+
+  const missionServiceId = mission?.service_id ?? null;
+  const missionCity = mission?.city ?? null;
+  useEffect(() => {
+    if (!missionServiceId || !missionCity) return;
+    let cancelled = false;
+    supabase
+      .from("pricing_config")
+      .select("free_cancel_minutes, cancellation_fee_pct, cancellation_fee_minimum")
+      .eq("service_id", missionServiceId)
+      .eq("city", missionCity)
+      .single()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        setCancelTerms({
+          freeMinutes: Number(data.free_cancel_minutes),
+          feePct: Number(data.cancellation_fee_pct),
+          feeMinimum: Number(data.cancellation_fee_minimum),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missionServiceId, missionCity]);
 
   useEffect(() => {
     // Simple fetch-on-mount/dependency-change pattern; no data-fetching
@@ -476,12 +510,18 @@ export default function ClientMissionScreen() {
           <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
 
-        {/* Closed by a dispatcher (the mission could not go on): the
-            client is told plainly that nothing is charged. */}
+        {/* Closed by a dispatcher. The client is told plainly what it
+            cost: nothing when the cause was ours, the late-cancellation
+            fee when they gave up or were not there (missions.close_fee,
+            written by the server). */}
         {mission.status === "cancelled_dispatcher" ? (
           <>
             <Banner tone="info" title={t("tracking.closedByDispatchTitle")}>
-              {t("tracking.closedByDispatch")}
+              {mission.close_cause === "client"
+                ? Number(mission.close_fee ?? 0) > 0
+                  ? t("tracking.closedByDispatchFee", { amount: formatMoney(Number(mission.close_fee)) })
+                  : t("tracking.closedByDispatchClientFree")
+                : t("tracking.closedByDispatch")}
             </Banner>
             <Button label={t("tracking.backHome")} variant="ghost" onPress={() => router.replace("/")} />
           </>
@@ -671,7 +711,15 @@ export default function ClientMissionScreen() {
 
         {["draft", "quoted", "review", "confirmed"].includes(mission.status) ? (
           <>
-            <Text style={s.note}>{t("quote.cancelPolicy", { min: 60 })}</Text>
+            {cancelTerms ? (
+              <Text style={s.note}>
+                {t(mission.scheduled_at ? "quote.cancelTermsScheduled" : "quote.cancelTermsNow", {
+                  min: cancelTerms.freeMinutes,
+                  pct: Math.round(cancelTerms.feePct * 100),
+                  minimum: formatMoney(cancelTerms.feeMinimum),
+                })}
+              </Text>
+            ) : null}
             <Button label={t("common.cancel")} variant="ghost" loading={cancelBusy} onPress={cancelMission} />
           </>
         ) : null}
