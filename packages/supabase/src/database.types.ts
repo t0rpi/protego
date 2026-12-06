@@ -726,6 +726,8 @@ export type Database = {
           agent_preference: Database["public"]["Enums"]["mission_agent_preference"]
           city: string
           client_id: string
+          close_cause: string | null
+          close_fee: number | null
           completed_at: string | null
           context_details: string | null
           context_kind: Database["public"]["Enums"]["mission_context_kind"]
@@ -759,6 +761,8 @@ export type Database = {
           agent_preference?: Database["public"]["Enums"]["mission_agent_preference"]
           city: string
           client_id: string
+          close_cause?: string | null
+          close_fee?: number | null
           completed_at?: string | null
           context_details?: string | null
           context_kind?: Database["public"]["Enums"]["mission_context_kind"]
@@ -792,6 +796,8 @@ export type Database = {
           agent_preference?: Database["public"]["Enums"]["mission_agent_preference"]
           city?: string
           client_id?: string
+          close_cause?: string | null
+          close_fee?: number | null
           completed_at?: string | null
           context_details?: string | null
           context_kind?: Database["public"]["Enums"]["mission_context_kind"]
@@ -2057,8 +2063,12 @@ export type Database = {
         Args: { p_offer_id: string }
         Returns: undefined
       }
+      dispatcher_close_amounts: {
+        Args: { p_cause: string; p_mission_id: string }
+        Returns: Json
+      }
       dispatcher_close_mission: {
-        Args: { p_mission_id: string; p_reason: string }
+        Args: { p_cause?: string; p_mission_id: string; p_reason: string }
         Returns: Json
       }
       ensure_shield_share_link: {
@@ -2140,6 +2150,10 @@ export type Database = {
         Returns: number
       }
       offer_window_seconds: { Args: { p_city: string }; Returns: number }
+      preview_dispatcher_close: {
+        Args: { p_cause: string; p_mission_id: string }
+        Returns: Json
+      }
       preview_mission_overage: {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json
