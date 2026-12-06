@@ -1,4 +1,16 @@
+import type { Metadata } from "next";
 import { MissionShareClient } from "./mission-share-client";
+
+/**
+ * The address of this page contains the share token: keep it out of
+ * search engines and out of the Referer header of any link followed
+ * from it.
+ */
+export const metadata: Metadata = {
+  title: "PROTEGO · misiune partajată",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 
 /**
  * Public, unauthenticated mission-share page (design `circle.*`/
