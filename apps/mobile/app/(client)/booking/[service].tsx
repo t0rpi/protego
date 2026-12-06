@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import {
   formatMoney,
   OUTSIDE_SERVICE_AREA_CODE,
+  parseBookingPreset,
   parsePricingZones,
   pricingZoneFor,
   type AddressPrecision,
@@ -135,10 +136,19 @@ export default function BookingWizardScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
-  const { service } = useLocalSearchParams<{ service: string }>();
+  const { service, duration, context } = useLocalSearchParams<{
+    service: string;
+    duration?: string;
+    context?: string;
+  }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
     ? (service as ServiceKey)
     : "hourly";
+  // A booking opened from one of Home's situations ("Retrag bani"…)
+  // arrives with a duration and a context already picked. Both are only
+  // starting values: every step is still shown and can be changed, and
+  // the context step still asks about a known threat.
+  const preset = parseBookingPreset({ duration, context }, serviceKey === "escort" ? ESCORT_DURATIONS : []);
 
   const [step, setStep] = useState<Step>("where");
   const [missionId, setMissionId] = useState<string | null>(null);
@@ -179,7 +189,7 @@ export default function BookingWizardScreen() {
   // so the address text stays exactly what the map lookup confirmed.
   const [pickupDetails, setPickupDetails] = useState("");
   const [destinationDetails, setDestinationDetails] = useState("");
-  const [durationHours, setDurationHours] = useState(MIN_DURATION[serviceKey]);
+  const [durationHours, setDurationHours] = useState(preset.durationHours ?? MIN_DURATION[serviceKey]);
   // Auto-computed from pickup/destination place ids (route-distance Edge
   // Function) — M7 QA founder decision: a client can't know the real
   // route km, so this is never typed manually anymore. Stays empty if
@@ -286,7 +296,7 @@ export default function BookingWizardScreen() {
 
   // step: context
   const [hasKnownThreat, setHasKnownThreat] = useState(false);
-  const [contextKind, setContextKind] = useState<ContextKind>("usual");
+  const [contextKind, setContextKind] = useState<ContextKind>(preset.contextKind ?? "usual");
   const [contextDetails, setContextDetails] = useState("");
 
   // step: quote/result

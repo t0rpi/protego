@@ -83,3 +83,11 @@ export type { AddressPrecision } from "./address/precision";
 
 export { summarizeFunnel } from "./reports/funnel";
 export type { FunnelLine, FunnelRow, FunnelSummary } from "./reports/funnel";
+
+export { BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./missions/situations";
+export type {
+  BookingContextKind,
+  BookingPreset,
+  BookingSituation,
+  BookingSituationKey,
+} from "./missions/situations";

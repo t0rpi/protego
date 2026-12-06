@@ -49,6 +49,7 @@ export default function DevGalleryScreen() {
       onOpenMission={noop}
       onVerifyIdentity={noop}
       onBookService={noop}
+      onBookSituation={noop}
     />
   );
 }

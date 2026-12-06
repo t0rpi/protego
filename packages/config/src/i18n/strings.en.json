@@ -58,6 +58,14 @@
     "done": "Identity verified. Welcome!"
   },
   "home": {
+    "situations": "For a particular situation",
+    "situationMeta": "{{service}} · {{duration}}",
+    "situationAtmTitle": "Withdrawing cash",
+    "situationAtmDesc": "An agent goes with you to the cash machine or the bank.",
+    "situationStrangerTitle": "Meeting a stranger",
+    "situationStrangerDesc": "An agent is with you at the meeting.",
+    "situationClubTitle": "Leaving a club",
+    "situationClubDesc": "A protection agent picks you up at the door, with the PROTEGO car, all the way home.",
     "greetingEvening": "Good evening, {{name}}.",
     "greetingEveningNoName": "Good evening.",
     "greetingMorning": "Good morning, {{name}}.",

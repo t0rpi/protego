@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Redirect, useFocusEffect, useRouter } from "expo-router";
-import { isNightPricingWindow } from "@protego/domain";
+import { Redirect, useFocusEffect, useRouter, type Href } from "expo-router";
+import { bookingSituationPath, isNightPricingWindow } from "@protego/domain";
 import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
@@ -122,6 +122,7 @@ export default function ClientHomeScreen() {
       }}
       onVerifyIdentity={() => router.push("/verify-identity")}
       onBookService={(service) => router.push(`/booking/${service}`)}
+      onBookSituation={(situation) => router.push(bookingSituationPath(situation) as Href)}
     />
   );
 }
