@@ -532,6 +532,26 @@ export default function BookingWizardScreen() {
     }
     handlePickupFocus();
   }
+
+  // In a browser that refuses the page, a tap on the hint has nothing
+  // to trigger: the browser will not ask again, and a page cannot open
+  // its settings. Seen on a real phone (2026-12-06): the hint said
+  // "allow location in the browser's settings" and tapping it did
+  // nothing at all. So there the tap opens the steps instead, with a
+  // button that tries again once they are done.
+  const [locationHelpOpen, setLocationHelpOpen] = useState(false);
+  const locationRefusedByBrowser = Platform.OS === "web" && gpsStatus === "permission_denied";
+  function onLocationHintPress() {
+    if (locationRefusedByBrowser) {
+      setLocationHelpOpen((open) => !open);
+      return;
+    }
+    retryLocation();
+  }
+  function retryAfterHelp() {
+    setLocationHelpOpen(false);
+    if (!pickupAddress && !pickupPlaceId) setGpsStatus("idle");
+  }
   const locationHintKey =
     pickupAddress || pickupPlaceId
       ? null
@@ -973,9 +993,26 @@ export default function BookingWizardScreen() {
                 locationHintKey === "booking.locating" ? (
                   <Text style={s.note}>{t(locationHintKey)}</Text>
                 ) : locationHintKey ? (
-                  <Pressable onPress={retryLocation}>
-                    <Text style={[s.note, { textDecorationLine: "underline" }]}>{t(locationHintKey)}</Text>
-                  </Pressable>
+                  <>
+                    <Pressable
+                      onPress={onLocationHintPress}
+                      accessibilityRole="button"
+                      accessibilityState={locationRefusedByBrowser ? { expanded: locationHelpOpen } : undefined}
+                    >
+                      <Text style={[s.note, { textDecorationLine: "underline" }]}>{t(locationHintKey)}</Text>
+                    </Pressable>
+                    {locationRefusedByBrowser && locationHelpOpen ? (
+                      <View style={[s.card, { gap: 8 }]}>
+                        <Text style={s.cardTitle}>{t("booking.locationHelpTitle")}</Text>
+                        <Text style={s.cardDesc}>{t("booking.locationHelpStep1")}</Text>
+                        <Text style={s.cardDesc}>{t("booking.locationHelpStep2")}</Text>
+                        <Text style={s.note}>{t("booking.locationHelpAfter")}</Text>
+                        <Pressable style={s.ghostButton} onPress={retryAfterHelp} accessibilityRole="button">
+                          <Text style={s.ghostButtonText}>{t("booking.locationHelpRetry")}</Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </>
                 ) : null
               }
             />

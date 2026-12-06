@@ -215,7 +215,8 @@ async function openSettingsSafely(): Promise<void> {
  * already has permission, so it never makes the browser ask its
  * question again, and it is one request, not a poll: a browser that
  * offers to switch location on is asked once. The watch is opened again
- * when the page comes back into view and when the permission changes.
+ * when the page comes back into view and when the permission becomes
+ * "allowed"; when it goes back to "ask", the caller is told at once.
  *
  * Browser only. In the installed app the system has its own dialog
  * (promptEnableLocation above) and the return from Settings is caught
@@ -258,10 +259,24 @@ export function watchForDeviceLocation(onAvailable: () => void): () => void {
   const onBackInView = () => {
     if (document.visibilityState === "visible") openWatch();
   };
+  // The permission changed while the screen was waiting, so the person
+  // has just done something about it. Allowed: watch for the position.
+  // Back to "ask me" (they reset the page's permissions): hand over to
+  // the caller's normal reading, which makes the browser ask its
+  // question once. Still refused: nothing to do.
+  const onPermissionChange = () => {
+    if (stopped || !permission) return;
+    if (permission.state === "granted") {
+      openWatch();
+    } else if (permission.state === "prompt") {
+      stop();
+      onAvailable();
+    }
+  };
   const stop = () => {
     stopped = true;
     closeWatch();
-    permission?.removeEventListener("change", openWatch);
+    permission?.removeEventListener("change", onPermissionChange);
     document.removeEventListener("visibilitychange", onBackInView);
     window.removeEventListener("focus", onBackInView);
   };
@@ -271,7 +286,7 @@ export function watchForDeviceLocation(onAvailable: () => void): () => void {
     .then((status) => {
       if (stopped) return;
       permission = status;
-      status.addEventListener("change", openWatch);
+      status.addEventListener("change", onPermissionChange);
       openWatch();
     })
     .catch(() => {
