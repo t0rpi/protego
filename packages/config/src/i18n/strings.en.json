@@ -460,7 +460,9 @@
     "cancelAfterAccept": "An agent has accepted the mission, so it can no longer be cancelled with a button here. If you have to give up, write in the mission chat: dispatch sees it and closes the mission.",
     "cancelAfterAcceptFee": "The cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
     "cancelAfterAcceptFeeScheduled": "At least {{min}} min before the booked time you pay nothing; later than that the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
-    "closedByDispatchClientFree": "Dispatch closed the mission at your request. You pay nothing: the amount held on your card is released (how fast depends on your bank)."
+    "closedByDispatchClientFree": "Dispatch closed the mission at your request. You pay nothing: the amount held on your card is released (how fast depends on your bank).",
+    "mapZoomIn": "Zoom in",
+    "mapZoomOut": "Zoom out"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",

@@ -98,6 +98,28 @@ export function Map(props: MapProps) {
           <Text style={styles.toggleText}>{satellite ? labels.map : labels.satellite}</Text>
         </Pressable>
       ) : null}
+      {/* Our own zoom buttons, in the app's colours. With one finger
+          scrolling the page, a phone has no other obvious way to zoom. */}
+      {ready ? (
+        <View style={styles.zoom}>
+          <Pressable
+            style={styles.zoomButton}
+            onPress={() => controller.current?.zoomBy(1)}
+            accessibilityRole="button"
+            accessibilityLabel={labels?.zoomIn ?? "+"}
+          >
+            <Text style={styles.zoomText}>+</Text>
+          </Pressable>
+          <Pressable
+            style={styles.zoomButton}
+            onPress={() => controller.current?.zoomBy(-1)}
+            accessibilityRole="button"
+            accessibilityLabel={labels?.zoomOut ?? "−"}
+          >
+            <Text style={styles.zoomText}>−</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -124,6 +146,28 @@ const styles = StyleSheet.create({
   toggleText: {
     ...ui(700),
     fontSize: 12,
+    color: tokens.color.base.paper,
+  },
+  zoom: {
+    position: "absolute",
+    right: 10,
+    bottom: 26,
+    gap: 6,
+  },
+  zoomButton: {
+    width: 36,
+    height: 36,
+    borderRadius: tokens.radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(11,12,14,0.86)",
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.base.line,
+  },
+  zoomText: {
+    ...ui(700),
+    fontSize: 18,
+    lineHeight: 20,
     color: tokens.color.base.paper,
   },
 });

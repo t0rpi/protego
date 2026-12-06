@@ -460,7 +460,9 @@
     "cancelAfterAccept": "Un agent a acceptat misiunea, așa că de aici nu se mai anulează cu un buton. Dacă trebuie să renunți, scrie în conversația misiunii: dispeceratul o vede și închide misiunea.",
     "cancelAfterAcceptFee": "Se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
     "cancelAfterAcceptFeeScheduled": "Cu cel puțin {{min}} min înainte de ora rezervată nu plătești nimic; mai târziu se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
-    "closedByDispatchClientFree": "Dispeceratul a închis misiunea la cererea ta. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta)."
+    "closedByDispatchClientFree": "Dispeceratul a închis misiunea la cererea ta. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta).",
+    "mapZoomIn": "Mărește harta",
+    "mapZoomOut": "Micșorează harta"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",

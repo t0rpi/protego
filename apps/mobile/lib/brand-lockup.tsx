@@ -15,8 +15,10 @@ const wolfMark = require("../assets/brand/wolf-mark.png") as number;
  */
 export function BrandLockup() {
   const { t } = useTranslation();
+  // The wordmark is the heading; the wolf is decoration. The group used
+  // to be a heading too, which put a heading inside a heading on web.
   return (
-    <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={t("common.appName")}>
+    <View style={styles.brand}>
       <Image source={wolf} style={styles.wolf} accessibilityIgnoresInvertColors />
       <Wordmark size={30} />
       <Text style={styles.tagline}>{t("common.tagline")}</Text>
@@ -34,9 +36,8 @@ export function BrandLockup() {
  * Shield and on the agent's home.
  */
 export function BrandHeader() {
-  const { t } = useTranslation();
   return (
-    <View style={styles.header} accessible accessibilityRole="header" accessibilityLabel={t("common.appName")}>
+    <View style={styles.header}>
       <Image source={wolfMark} style={styles.headerWolf} accessibilityIgnoresInvertColors />
       <Wordmark size={19} />
     </View>

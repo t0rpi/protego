@@ -24,7 +24,7 @@ export interface MapProps {
    * satellite, where the real map is shown (a browser, with a key).
    * Without them there is no button. The schematic map ignores them.
    */
-  labels?: { satellite: string; map: string };
+  labels?: { satellite: string; map: string; zoomIn?: string; zoomOut?: string };
 }
 
 const MARKER_COLOR: Record<MapMarkerKind, string> = {

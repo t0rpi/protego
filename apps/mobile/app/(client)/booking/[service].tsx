@@ -41,6 +41,7 @@ import {
   ui,
 } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
+import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
@@ -993,7 +994,7 @@ export default function BookingWizardScreen() {
                 {routePreview?.origin && routePreview.destination ? (
                   <Map
                     height={180}
-                    labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
+                    labels={mapLabels(t)}
                     markers={[
                       { id: "origin", kind: "origin", lat: routePreview.origin.lat, lng: routePreview.origin.lng },
                       {

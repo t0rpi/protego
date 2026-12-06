@@ -14,6 +14,7 @@ import { Banner, Map } from "@protego/ui";
 import { describeAddons } from "../../../../lib/addons";
 import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
+import { mapLabels } from "../../../../lib/maps";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
 import { getCurrentDevicePosition, type DevicePositionResult } from "../../../../lib/gps-location";
@@ -589,7 +590,7 @@ export default function MissionScreen() {
         {showMap ? (
           <Map
             height={220}
-            labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
+            labels={mapLabels(t)}
             markers={[
               ...(routeInfo?.origin
                 ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]

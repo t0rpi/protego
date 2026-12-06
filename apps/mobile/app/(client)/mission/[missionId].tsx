@@ -6,6 +6,7 @@ import { bookedTimeStatus, formatMoney } from "@protego/domain";
 import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
+import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
 import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments";
 import { useMissionRoute } from "../../../lib/use-mission-route";
@@ -561,7 +562,7 @@ export default function ClientMissionScreen() {
           <>
             <Map
               height={240}
-              labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
+              labels={mapLabels(t)}
               markers={[
                 ...(routeInfo?.origin
                   ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]

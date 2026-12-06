@@ -98,6 +98,28 @@ export function RealMap({
           {satellite ? "Hartă" : "Satelit"}
         </button>
       ) : null}
+      {/* Our own zoom buttons: Google's are white boxes on a dark map. */}
+      {ready ? (
+        <div className="absolute bottom-7 right-2.5 flex flex-col gap-1.5">
+          {(
+            [
+              ["+", 1, "Mărește harta"],
+              ["−", -1, "Micșorează harta"],
+            ] as const
+          ).map(([sign, steps, label]) => (
+            <button
+              key={sign}
+              type="button"
+              aria-label={label}
+              title={label}
+              onClick={() => controller.current?.zoomBy(steps)}
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border)] bg-[rgba(11,12,14,0.86)] text-lg font-bold leading-none text-[var(--text-primary)]"
+            >
+              {sign}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {ready && markers.length === 0 && emptyNote ? (
         <p className="pointer-events-none absolute inset-x-0 bottom-7 mx-auto w-fit max-w-[90%] whitespace-pre-line rounded-md bg-[rgba(11,12,14,0.86)] px-3 py-1.5 text-center text-xs text-[var(--text-secondary)]">
           {emptyNote}
