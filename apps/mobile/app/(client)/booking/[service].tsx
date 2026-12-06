@@ -297,6 +297,11 @@ export default function BookingWizardScreen() {
   // screens only say them before the client pays.
   const [quoteHold, setQuoteHold] = useState<number | null>(null);
   const [holdExtraHours, setHoldExtraHours] = useState(0);
+  // The cancellation terms (closed decision 22), said on the offer
+  // before the client pays. Values from pricing_config.
+  const [cancelTerms, setCancelTerms] = useState<{ freeMinutes: number; feePct: number; feeMinimum: number } | null>(
+    null
+  );
   const [riskLevel, setRiskLevel] = useState<"normal" | "high" | null>(null);
   const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [reviewDeclined, setReviewDeclined] = useState(false);
@@ -561,7 +566,7 @@ export default function BookingWizardScreen() {
     supabase
       .from("pricing_config")
       .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes, hold_extra_hours"
+        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes, hold_extra_hours, free_cancel_minutes, cancellation_fee_pct, cancellation_fee_minimum"
       )
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
@@ -583,6 +588,11 @@ export default function BookingWizardScreen() {
         setRouteStopFee(data.route_stop_fee);
         setRouteStopMaxMinutes(data.route_stop_max_minutes);
         setHoldExtraHours(Number(data.hold_extra_hours ?? 0));
+        setCancelTerms({
+          freeMinutes: Number(data.free_cancel_minutes),
+          feePct: Number(data.cancellation_fee_pct),
+          feeMinimum: Number(data.cancellation_fee_minimum),
+        });
       });
     return () => {
       cancelled = true;
@@ -1522,6 +1532,16 @@ export default function BookingWizardScreen() {
                 {t("quote.reserveNote", {
                   minutes: t("quote.minuteCount", { count: Math.round(holdExtraHours * 60) }),
                   amount: formatMoney(reserveAmount),
+                })}
+              </Text>
+            ) : null}
+
+            {cancelTerms ? (
+              <Text style={s.note}>
+                {t(whenChoice === "now" ? "quote.cancelTermsNow" : "quote.cancelTermsScheduled", {
+                  min: cancelTerms.freeMinutes,
+                  pct: Math.round(cancelTerms.feePct * 100),
+                  minimum: formatMoney(cancelTerms.feeMinimum),
                 })}
               </Text>
             ) : null}

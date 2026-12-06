@@ -339,7 +339,8 @@
     "minuteCount_other": "{{count}} de minute",
     "distanceKmSuffix": "({{km}} km)",
     "total": "Total estimat",
-    "cancelPolicy": "Anulare gratuită cu până la {{min}} min înainte de misiune.",
+    "cancelTermsScheduled": "Poți anula gratuit cu până la {{min}} min înainte de ora rezervată. Mai târziu, sau dacă nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
+    "cancelTermsNow": "După plată, rezervarea e confirmată. Dacă anulezi sau nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
     "cancelFeeCharged": "Anulare în afara ferestrei gratuite — s-a reținut o taxă de {{amount}} lei.",
     "cancelReleased": "Misiune anulată — suma blocată a fost eliberată integral.",
     "extendPolicy": "Poți prelungi din aplicație în timpul misiunii. Prelungirea o plătești doar dacă o folosești.",
@@ -434,7 +435,9 @@
     "cancelled": "Misiune anulată",
     "closedByDispatch": "Dispeceratul a închis această misiune. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta).",
     "backHome": "Înapoi la Acasă",
-    "closedByDispatchTitle": "Închisă de dispecerat"
+    "closedByDispatchTitle": "Închisă de dispecerat",
+    "closedByDispatchFee": "Dispeceratul a închis misiunea pentru că ai renunțat sau nu ai fost la punctul de întâlnire. S-a reținut taxa de anulare: {{amount}} lei. Restul sumei blocate pe card se deblochează (în cât timp, depinde de banca ta).",
+    "closedByDispatchClientFree": "Dispeceratul a închis misiunea la cererea ta. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta)."
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
