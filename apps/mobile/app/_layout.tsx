@@ -10,6 +10,10 @@ import { setupNotificationNavigation } from "../lib/push";
 import { NoticeHost } from "../lib/notice";
 import { appFonts } from "../lib/fonts";
 import { TestBuildBanner } from "../lib/test-build-banner";
+import { installWebHead } from "../lib/web-head";
+
+// Web only: the home-screen icon and name (lib/web-head.ts).
+installWebHead();
 
 /**
  * Root layout. M1 adds i18n init + auth session context, both consumed by
