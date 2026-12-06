@@ -305,3 +305,135 @@ export function createProtegoMap(
     },
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* The picker: a map the person moves under a fixed pin to say where   */
+/* they are picked up (founder, 2026-12-06: "like Uber and Bolt").     */
+/* ------------------------------------------------------------------ */
+
+export interface PickerMapController {
+  /** Moves the map so that the pin points at this place. */
+  setCenter(point: LatLng, zoom?: number): void;
+  /** Where the pin points now. */
+  getCenter(): LatLng;
+  /** The person's own position, drawn apart from the pin, with how sure the phone is. */
+  setOwnPosition(position: { lat: number; lng: number; accuracyMeters?: number | null } | null): void;
+  setSatellite(on: boolean): void;
+  zoomBy(steps: number): void;
+  destroy(): void;
+}
+
+const OWN_POSITION = "#4C8DFF";
+
+/**
+ * A map for choosing a point. The pin itself is not on the map: the
+ * screen draws it fixed in the middle and the map slides under it, so
+ * "where the pin is" is simply the map's centre.
+ *
+ * One finger moves this map (it is the whole point of it), unlike the
+ * maps that only show a mission, which leave one finger to the page.
+ *
+ * Moving and zooming cost nothing; Google bills the creation of the
+ * map. The address under the pin is NOT looked up here: the screen asks
+ * for it once, when the person confirms the place.
+ */
+export function createPickerMap(
+  maps: MapsApi,
+  container: HTMLElement,
+  options: {
+    center?: LatLng | null;
+    zoom?: number;
+    /** The person started dragging: whatever was confirmed is now stale. */
+    onMoveStart?: () => void;
+    /** The map came to rest; the pin now points here. */
+    onMoveEnd?: (center: LatLng) => void;
+  } = {}
+): PickerMapController {
+  const map = new maps.Map(container, {
+    center: options.center ?? DEFAULT_CENTER,
+    zoom: options.zoom ?? (options.center ? 17 : 13),
+    minZoom: 5,
+    maxZoom: 20,
+    styles: DARK_STYLE,
+    backgroundColor: "#101216",
+    disableDefaultUI: true,
+    clickableIcons: false,
+    keyboardShortcuts: false,
+    gestureHandling: "greedy",
+  });
+
+  let ownDot: google.maps.Circle | null = null;
+  let ownAccuracy: google.maps.Circle | null = null;
+
+  const readCenter = (): LatLng => {
+    const center = map.getCenter();
+    return center ? { lat: center.lat(), lng: center.lng() } : (options.center ?? DEFAULT_CENTER);
+  };
+
+  const dragListener = map.addListener("dragstart", () => options.onMoveStart?.());
+  const idleListener = map.addListener("idle", () => options.onMoveEnd?.(readCenter()));
+
+  return {
+    setCenter(point: LatLng, zoom?: number): void {
+      map.setCenter(new maps.LatLng(point.lat, point.lng));
+      if (typeof zoom === "number") map.setZoom(zoom);
+    },
+
+    getCenter: readCenter,
+
+    setOwnPosition(position): void {
+      if (!position) {
+        ownDot?.setMap(null);
+        ownAccuracy?.setMap(null);
+        ownDot = null;
+        ownAccuracy = null;
+        return;
+      }
+      const centre = new maps.LatLng(position.lat, position.lng);
+      const accuracy = Math.min(Math.max(position.accuracyMeters ?? 0, 0), 500);
+      if (!ownAccuracy) {
+        ownAccuracy = new maps.Circle({
+          map,
+          clickable: false,
+          strokeColor: OWN_POSITION,
+          strokeOpacity: 0.5,
+          strokeWeight: 1,
+          fillColor: OWN_POSITION,
+          fillOpacity: 0.12,
+        });
+        ownDot = new maps.Circle({
+          map,
+          clickable: false,
+          strokeColor: "#FFFFFF",
+          strokeOpacity: 1,
+          strokeWeight: 2,
+          fillColor: OWN_POSITION,
+          fillOpacity: 1,
+          zIndex: 2,
+        });
+      }
+      ownAccuracy.setCenter(centre);
+      ownAccuracy.setRadius(accuracy);
+      ownDot?.setCenter(centre);
+      // A few metres across: a dot at street zoom, a speck further out.
+      ownDot?.setRadius(3);
+    },
+
+    setSatellite(on: boolean): void {
+      map.setMapTypeId(on ? "hybrid" : "roadmap");
+    },
+
+    zoomBy(steps: number): void {
+      map.setZoom((map.getZoom() ?? 13) + steps);
+    },
+
+    destroy(): void {
+      dragListener.remove();
+      idleListener.remove();
+      ownDot?.setMap(null);
+      ownAccuracy?.setMap(null);
+      maps.event.clearInstanceListeners(map);
+      container.replaceChildren();
+    },
+  };
+}

@@ -84,6 +84,9 @@ export { formatMoney } from "./format/money";
 export { addressPrecision, withStreetNumber } from "./address/precision";
 export type { AddressPrecision } from "./address/precision";
 
+export { composePlaceDetails, EMPTY_PLACE_DETAILS, PLACE_DETAILS_MAX_LENGTH } from "./address/details";
+export type { PlaceDetails, PlaceKind } from "./address/details";
+
 export { summarizeFunnel } from "./reports/funnel";
 export type { FunnelLine, FunnelRow, FunnelSummary } from "./reports/funnel";
 

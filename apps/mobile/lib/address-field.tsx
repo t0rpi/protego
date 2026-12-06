@@ -1,10 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { addressPrecision, withStreetNumber, type AddressPrecision } from "@protego/domain";
+import {
+  addressPrecision,
+  withStreetNumber,
+  type AddressPrecision,
+  type LatLng,
+  type PlaceDetails,
+} from "@protego/domain";
 import { Button, tokens, ui } from "@protego/ui";
 import { bookingStyles as s } from "./booking-styles";
 import { PlaceAutocompleteInput } from "./place-autocomplete-input";
+import { PlaceDetailsFields } from "./place-details-fields";
 import { geocodeAddress, type PlacePrediction } from "./places";
 
 /** How the house number of a street-level address was settled. */
@@ -17,6 +24,12 @@ export interface ConfirmedAddress {
   precision: AddressPrecision | null;
   /** Only for a street-level address, once the client answered "what number?". */
   numberStatus: NumberStatus | null;
+  /**
+   * Where the confirmed address is, when that is already known: the pin
+   * the client set on the map, or the point a lookup returned. Absent
+   * for an address picked from the suggestions, which come without one.
+   */
+  point?: LatLng | null;
 }
 
 /**
@@ -33,13 +46,16 @@ export function isAddressReady(address: ConfirmedAddress): boolean {
 interface AddressFieldProps {
   value: ConfirmedAddress;
   onChange: (next: ConfirmedAddress) => void;
-  details: string;
-  onDetailsChange: (text: string) => void;
+  /** What kind of place it is and how to find the client there (block, staircase, flat). */
+  place: PlaceDetails;
+  onPlaceChange: (next: PlaceDetails) => void;
   placeholder: string;
   dot: "gold" | "dim";
   onFocus?: () => void;
   /** Shown under the field while no address is confirmed yet. */
   hint?: ReactNode;
+  /** Shown under the address and its number question, above the place details (the pickup map). */
+  below?: ReactNode;
 }
 
 /**
@@ -52,18 +68,19 @@ interface AddressFieldProps {
  * ask "what number?" and look the numbered address up. When Google
  * does not know that number, the field says so: the distance is
  * measured to the street and the number travels in the text, for the
- * agent. The block, staircase, flat and intercom go in the details
- * line below; no map knows those, and they never enter the calculation.
+ * agent. The block, staircase, flat and intercom are asked below, by
+ * kind of place; no map knows those, and they never enter the calculation.
  */
 export function AddressField({
   value,
   onChange,
-  details,
-  onDetailsChange,
+  place,
+  onPlaceChange,
   placeholder,
   dot,
   onFocus,
   hint,
+  below,
 }: AddressFieldProps) {
   const { t } = useTranslation();
   const [number, setNumber] = useState("");
@@ -95,11 +112,23 @@ export function AddressField({
     try {
       const result = await geocodeAddress(numbered);
       if (result?.has_street_number) {
-        onChange({ address: result.formatted_address, placeId: result.place_id, precision: "exact", numberStatus: null });
+        onChange({
+          address: result.formatted_address,
+          placeId: result.place_id,
+          precision: "exact",
+          numberStatus: null,
+          point: { lat: result.lat, lng: result.lng },
+        });
       } else {
         // Google does not know this number. The street's own point stays
         // the confirmed one; the number is kept in the text for the agent.
-        onChange({ address: numbered, placeId: value.placeId, precision: "street", numberStatus: "notFound" });
+        onChange({
+          address: numbered,
+          placeId: value.placeId,
+          precision: "street",
+          numberStatus: "notFound",
+          point: value.point ?? null,
+        });
       }
     } catch {
       setLookupFailed(true);
@@ -169,17 +198,9 @@ export function AddressField({
         </Text>
       ) : null}
 
-      {isAddressReady(value) ? (
-        <TextInput
-          style={[s.input, styles.gap]}
-          placeholder={t("booking.addressDetailsPh")}
-          placeholderTextColor={tokens.color.semantic.textTertiary}
-          accessibilityLabel={t("booking.addressDetailsLabel")}
-          value={details}
-          onChangeText={onDetailsChange}
-          maxLength={200}
-        />
-      ) : null}
+      {below}
+
+      {isAddressReady(value) ? <PlaceDetailsFields value={place} onChange={onPlaceChange} /> : null}
     </View>
   );
 }

@@ -23,6 +23,8 @@ export { TabBar } from "./components/TabBar";
 export type { TabBarItem } from "./components/TabBar";
 export { Map } from "./components/Map";
 export type { MapMarker, MapMarkerKind, MapProps } from "./components/Map";
+export { PickupMap } from "./components/PickupMap";
+export type { PickupMapProps } from "./components/PickupMap";
 // The real map (a browser, with a key): each app hands its key over at boot.
 export { configureMaps } from "./maps/config";
 export { Skeleton, CardSkeleton } from "./components/Skeleton";
