@@ -15,12 +15,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  addressPrecision,
+  composePlaceDetails,
+  EMPTY_PLACE_DETAILS,
   formatMoney,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
   pricingZoneFor,
   type AddressPrecision,
+  type LatLng,
+  type PlaceDetails,
   type PricingZone,
 } from "@protego/domain";
 import type { Database } from "@protego/supabase";
@@ -32,6 +37,7 @@ import {
   Counter,
   Map,
   OptionCard,
+  PickupMap,
   QuoteBox,
   RowLine,
   StatusPill,
@@ -48,8 +54,13 @@ import { AbandonBooking } from "../../../lib/abandon-booking";
 import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
-import { computeRoute } from "../../../lib/places";
-import { getCurrentPickupLocation, promptEnableLocation, watchForDeviceLocation } from "../../../lib/gps-location";
+import { computeRoute, geocodeAddress, reverseGeocode } from "../../../lib/places";
+import {
+  getCurrentDevicePosition,
+  getCurrentPickupLocation,
+  promptEnableLocation,
+  watchForDeviceLocation,
+} from "../../../lib/gps-location";
 import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 
@@ -188,8 +199,42 @@ export default function BookingWizardScreen() {
   // What the confirmed address cannot hold: number, block, staircase,
   // flat, intercom. Stored apart from the address (missions.*_details)
   // so the address text stays exactly what the map lookup confirmed.
-  const [pickupDetails, setPickupDetails] = useState("");
-  const [destinationDetails, setDestinationDetails] = useState("");
+  // Asked by kind of place (house / block / other) and written as one
+  // line for the agent by composePlaceDetails().
+  const [pickupPlace, setPickupPlace] = useState<PlaceDetails>(EMPTY_PLACE_DETAILS);
+  const [destinationPlace, setDestinationPlace] = useState<PlaceDetails>(EMPTY_PLACE_DETAILS);
+  const pickupDetails = composePlaceDetails(pickupPlace);
+  const destinationDetails = composePlaceDetails(destinationPlace);
+  // Where the confirmed pickup address is on the map: the pin the client
+  // set, or the point a lookup returned. Kept on this screen only for
+  // now; sending it with the mission is the next step and needs a
+  // database change.
+  const [pickupPoint, setPickupPoint] = useState<LatLng | null>(null);
+
+  // The pickup map (founder, 2026-12-06: "the map first, and me on it
+  // if my location is on, like Uber and Bolt"). Browser only for now:
+  // the installed app gets its map with the native build. `null` means
+  // "not known yet"; it turns false when the real map cannot be shown,
+  // and the screen then works as it did before, from the address field.
+  const [pickerAvailable, setPickerAvailable] = useState<boolean | null>(null);
+  const usePicker = Platform.OS === "web" && pickerAvailable !== false;
+  const [pickerCenter, setPickerCenter] = useState<LatLng | null>(null);
+  // The pin was moved since the last confirmed address.
+  const [pickerMoved, setPickerMoved] = useState(false);
+  const [ownPosition, setOwnPosition] = useState<{ lat: number; lng: number; accuracyMeters: number | null } | null>(
+    null
+  );
+  const [pickerJump, setPickerJump] = useState<{ lat: number; lng: number; key: number } | null>(null);
+  const [confirmingPlace, setConfirmingPlace] = useState(false);
+  const [placeLookup, setPlaceLookup] = useState<"none" | "noAddress" | "error">("none");
+  // The person has moved the map themselves: it is not pulled back to
+  // their own position behind their back any more.
+  const pickerTouched = useRef(false);
+  const jumpCount = useRef(0);
+  function jumpPickerTo(point: LatLng) {
+    jumpCount.current += 1;
+    setPickerJump({ lat: point.lat, lng: point.lng, key: jumpCount.current });
+  }
   const [durationHours, setDurationHours] = useState(preset.durationHours ?? MIN_DURATION[serviceKey]);
   // Auto-computed from pickup/destination place ids (route-distance Edge
   // Function) — M7 QA founder decision: a client can't know the real
@@ -431,6 +476,21 @@ export default function BookingWizardScreen() {
   useEffect(() => {
     if (step !== "where" || gpsStatus !== "idle" || pickupAddress || pickupPlaceId) return;
     let cancelled = false;
+    if (usePicker) {
+      // With the map, the position only moves the map there. No address
+      // is looked up until the client confirms the place: moving a map
+      // costs nothing, a lookup does.
+      getCurrentDevicePosition().then((position) => {
+        if (cancelled) return;
+        setGpsStatus(position.status);
+        if (position.status !== "ok") return;
+        setOwnPosition({ lat: position.lat, lng: position.lng, accuracyMeters: position.accuracy ?? null });
+        if (!pickerTouched.current) jumpPickerTo({ lat: position.lat, lng: position.lng });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     getCurrentPickupLocation().then((result) => {
       if (cancelled) return;
       setGpsStatus(result.status);
@@ -442,7 +502,7 @@ export default function BookingWizardScreen() {
     return () => {
       cancelled = true;
     };
-  }, [step, gpsStatus, pickupAddress, pickupPlaceId]);
+  }, [step, gpsStatus, pickupAddress, pickupPlaceId, usePicker]);
 
   // Client-7 fix (2026-08-05): "GPS prefill only works once per session —
   // complete a booking, return to Home, enter another service, pickup no
@@ -662,6 +722,7 @@ export default function BookingWizardScreen() {
     placeId: pickupPlaceId,
     precision: pickupPrecision,
     numberStatus: pickupNumberStatus,
+    point: pickupPoint,
   };
   const destination: ConfirmedAddress = {
     address: destinationAddress,
@@ -674,7 +735,96 @@ export default function BookingWizardScreen() {
     setPickupPlaceId(next.placeId);
     setPickupPrecision(next.precision);
     setPickupNumberStatus(next.numberStatus);
+    setPickupPoint(next.point ?? null);
   }
+
+  // "Confirm the pickup place": the one moment the address under the pin
+  // is looked up. One lookup per confirmed place, by the founder's rule
+  // (2026-12-06: "it must not burn credits").
+  async function confirmPlaceOnMap() {
+    if (!pickerCenter || confirmingPlace) return;
+    const point = pickerCenter;
+    setConfirmingPlace(true);
+    setPlaceLookup("none");
+    try {
+      const result = await reverseGeocode(point.lat, point.lng);
+      const precision = result ? addressPrecision(result.types ?? [], result.has_street_number === true) : "area";
+      if (!result || precision === "area") {
+        // Nothing an agent can be sent to (a field, a whole district).
+        setPlaceLookup("noAddress");
+        return;
+      }
+      setPickup({
+        address: result.formatted_address,
+        placeId: result.place_id,
+        precision,
+        numberStatus: null,
+        point,
+      });
+      setPickerMoved(false);
+    } catch {
+      setPlaceLookup("error");
+    } finally {
+      setConfirmingPlace(false);
+    }
+  }
+
+  function onMyLocationPress() {
+    if (ownPosition) {
+      pickerTouched.current = false;
+      jumpPickerTo(ownPosition);
+      return;
+    }
+    // No position yet: say how to get one, or simply try again.
+    if (Platform.OS === "web" && gpsStatus === "permission_denied") {
+      setLocationHelpOpen(true);
+      return;
+    }
+    pickerTouched.current = false;
+    setGpsStatus("idle");
+  }
+
+  function onPickerAvailability(available: boolean) {
+    setPickerAvailable(available);
+    // No real map in this build: go back to filling the address from
+    // the position, as before the map existed.
+    if (!available && !pickupAddressRef.current && !pickupPlaceIdRef.current) setGpsStatus("idle");
+  }
+
+  // An address confirmed by typing comes without a point (suggestions
+  // carry none). One lookup finds it, so the map can show the place and
+  // the client can move the pin onto the right entrance.
+  useEffect(() => {
+    if (!usePicker || !pickupPlaceId || pickupPoint) return;
+    let cancelled = false;
+    geocodeAddress(pickupAddress)
+      .then((result) => {
+        if (cancelled || !result) return;
+        setPickupPoint({ lat: result.lat, lng: result.lng });
+      })
+      .catch(() => {
+        // The address stays confirmed; the map just does not move.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [usePicker, pickupPlaceId, pickupPoint, pickupAddress]);
+
+  // The map follows the confirmed point when it came from somewhere
+  // other than the pin (a typed address, a numbered address).
+  useEffect(() => {
+    if (!usePicker || !pickupPoint) return;
+    const here = pickerCenter;
+    const sameSpot =
+      here !== null && Math.abs(here.lat - pickupPoint.lat) < 0.00005 && Math.abs(here.lng - pickupPoint.lng) < 0.00005;
+    if (sameSpot) return;
+    pickerTouched.current = true;
+    jumpCount.current += 1;
+    setPickerJump({ lat: pickupPoint.lat, lng: pickupPoint.lng, key: jumpCount.current });
+    setPickerMoved(false);
+    // pickerCenter is read, not watched: only a new confirmed point moves the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usePicker, pickupPoint]);
   function setDestination(next: ConfirmedAddress) {
     setDestinationAddress(next.address);
     setDestinationPlaceId(next.placeId);
@@ -986,9 +1136,62 @@ export default function BookingWizardScreen() {
               placeholder={t("booking.pickupPh")}
               value={pickup}
               onChange={setPickup}
-              details={pickupDetails}
-              onDetailsChange={setPickupDetails}
+              place={pickupPlace}
+              onPlaceChange={setPickupPlace}
               onFocus={handlePickupFocus}
+              below={
+                usePicker ? (
+                  <View style={{ marginTop: tokens.spacing[2], gap: tokens.spacing[2] }}>
+                    <PickupMap
+                      height={280}
+                      moveTo={pickerJump}
+                      ownPosition={ownPosition}
+                      onMoveStart={() => {
+                        pickerTouched.current = true;
+                        setPickerMoved(true);
+                        setPlaceLookup("none");
+                      }}
+                      onCenterChange={setPickerCenter}
+                      onMyLocationPress={onMyLocationPress}
+                      onAvailabilityChange={onPickerAvailability}
+                      labels={{ ...mapLabels(t), myLocation: t("booking.mapMyLocation"), pin: t("booking.mapPin") }}
+                    />
+                    {pickerAvailable ? (
+                      <>
+                        <Text style={s.note}>
+                          {t(
+                            pickupPlaceId && !pickerMoved
+                              ? "booking.mapConfirmedHint"
+                              : ownPosition || pickerMoved
+                                ? "booking.mapPinHint"
+                                : "booking.mapNoLocation"
+                          )}
+                        </Text>
+                        {placeLookup !== "none" ? (
+                          <Text style={s.error}>
+                            {t(placeLookup === "noAddress" ? "booking.mapNoAddress" : "booking.mapLookupError")}
+                          </Text>
+                        ) : null}
+                        {!pickupPlaceId || pickerMoved ? (
+                          <Button
+                            variant={pickupPlaceId ? "ghost" : "primary"}
+                            label={t(
+                              confirmingPlace
+                                ? "booking.mapConfirming"
+                                : pickupPlaceId
+                                  ? "booking.mapConfirmNew"
+                                  : "booking.mapConfirm"
+                            )}
+                            loading={confirmingPlace}
+                            disabled={!pickerCenter || confirmingPlace}
+                            onPress={confirmPlaceOnMap}
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
+                  </View>
+                ) : null
+              }
               hint={
                 locationHintKey === "booking.locating" ? (
                   <Text style={s.note}>{t(locationHintKey)}</Text>
@@ -1023,8 +1226,8 @@ export default function BookingWizardScreen() {
                   placeholder={t("booking.destPh")}
                   value={destination}
                   onChange={setDestination}
-                  details={destinationDetails}
-                  onDetailsChange={setDestinationDetails}
+                  place={destinationPlace}
+                  onPlaceChange={setDestinationPlace}
                 />
                 {distanceLoading ? (
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>

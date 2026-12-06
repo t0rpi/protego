@@ -61,7 +61,7 @@ export async function getCurrentPickupLocation(): Promise<PickupLocationResult> 
 }
 
 export type DevicePositionResult =
-  | { status: "ok"; lat: number; lng: number }
+  | { status: "ok"; lat: number; lng: number; /** How sure the device is, in metres, when it says. */ accuracy?: number | null }
   | { status: "services_disabled" }
   | { status: "permission_denied" }
   | { status: "unavailable" };
@@ -120,7 +120,12 @@ export async function getCurrentDevicePosition(options?: { fresh?: boolean }): P
       ...(options?.fresh && Platform.OS === "web" ? { maximumAge: 15000 } : {}),
     };
     const position = await withTimeout(Location.getCurrentPositionAsync(request), POSITION_TIMEOUT_MS);
-    return { status: "ok", lat: position.coords.latitude, lng: position.coords.longitude };
+    return {
+      status: "ok",
+      lat: position.coords.latitude,
+      lng: position.coords.longitude,
+      accuracy: position.coords.accuracy ?? null,
+    };
   } catch {
     return { status: "unavailable" };
   }
