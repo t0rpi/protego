@@ -46,7 +46,7 @@ export function ShareCard({
   title,
   children,
 }: {
-  tone?: "plain" | "gold" | "warn" | "danger";
+  tone?: "plain" | "gold" | "ok" | "warn" | "danger";
   title: string;
   children?: ReactNode;
 }) {
@@ -57,7 +57,9 @@ export function ShareCard({
         ? "border-[var(--warn)]"
         : tone === "gold"
           ? "border-[var(--border-gold)]"
-          : "border-[var(--border)]";
+          : tone === "ok"
+            ? "border-[var(--ok)]"
+            : "border-[var(--border)]";
   const titleColor =
     tone === "danger"
       ? "text-[var(--danger)]"
@@ -65,7 +67,9 @@ export function ShareCard({
         ? "text-[var(--warn)]"
         : tone === "gold"
           ? "text-[var(--gold)]"
-          : "text-[var(--text-primary)]";
+          : tone === "ok"
+            ? "text-[var(--ok)]"
+            : "text-[var(--text-primary)]";
   return (
     <section className={`rounded-lg border ${border} bg-[var(--surface-card)] p-4`}>
       <h2 className={`text-base font-bold ${titleColor}`}>{title}</h2>

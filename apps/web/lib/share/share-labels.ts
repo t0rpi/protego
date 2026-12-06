@@ -27,6 +27,15 @@ export const MISSION_SHARE_TEXT = {
   positionEmpty: "Poziția live nu e disponibilă acum. Apare după ce agentul pleacă spre punctul de întâlnire.",
   invalid: "Linkul nu e valid sau a fost retras.",
   expired: "Misiunea s-a încheiat. Partajarea live nu mai e activă.",
+  cancelled: "Misiunea a fost anulată. Partajarea nu mai e activă.",
+  // After the mission is done the server says how it ended and when,
+  // with no position. "Arrived safely" is the server's word: it is said
+  // only when no SOS and no incident report exist on the mission.
+  arrivedTitle: "A ajuns cu bine",
+  arrivedBody: (time: string) => `Misiunea de protecție s-a încheiat la ${time}.`,
+  endedTitle: "Misiunea s-a încheiat",
+  endedBody: (time: string) => `S-a încheiat la ${time}. Ia legătura cu această persoană ca să afli cum e.`,
+  afterEndNote: "După încheierea misiunii poziția nu se mai arată.",
 } as const;
 
 /** What a trusted contact reads for each mission status the link can show. */
