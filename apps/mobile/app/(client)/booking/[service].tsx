@@ -280,6 +280,9 @@ export default function BookingWizardScreen() {
   // One short stop on the way (pharmacy, cash machine). Offered only
   // where pricing_config has a price for it.
   const [routeStopRequested, setRouteStopRequested] = useState(false);
+  // Round trip: the way back with the same agent, priced as the zone's
+  // following leg (pricing_config.zones[].next_leg_price).
+  const [roundTripRequested, setRoundTripRequested] = useState(false);
   const [routeStopFee, setRouteStopFee] = useState<number | null>(null);
   const [routeStopMaxMinutes, setRouteStopMaxMinutes] = useState<number | null>(null);
   const [quoteIsNight, setQuoteIsNight] = useState(false);
@@ -751,6 +754,7 @@ export default function BookingWizardScreen() {
         wait_at_destination_minutes: isRide && waitAtDestination ? waitMinutes : null,
         accompany_inside_minutes: isRide && accompanyInsideRequested ? accompanyMinutes : null,
         route_stop_requested: isRide && routeStopFee !== null && routeStopRequested,
+        round_trip_requested: isRide && routeZone !== null && roundTripRequested,
       })
       .eq("id", missionId);
 
@@ -1269,6 +1273,28 @@ export default function BookingWizardScreen() {
               <Text style={s.cardTitle}>{t("booking.doorToDoorTitle")}</Text>
               <Text style={s.cardDesc}>{t("booking.doorToDoorDesc")}</Text>
             </View>
+
+            {routeZone ? (
+              <Pressable
+                style={[s.card, roundTripRequested && s.cardSelected]}
+                onPress={() => setRoundTripRequested((v) => !v)}
+              >
+                <Text style={s.cardTitle}>
+                  <Ionicons
+                    name={roundTripRequested ? "checkbox" : "square-outline"}
+                    size={16}
+                    color={tokens.color.base.goldHi}
+                  />{" "}
+                  {t("booking.roundTripTitle")}
+                </Text>
+                <Text style={s.cardDesc}>{t("booking.roundTripDesc")}</Text>
+                <Text style={s.cardDesc}>
+                  {t("booking.roundTripRateNote", {
+                    fee: formatMoney(routeZone.nextLegPrice ?? routeZone.priceDay),
+                  })}
+                </Text>
+              </Pressable>
+            ) : null}
 
             <Pressable
               style={[s.card, waitAtDestination && s.cardSelected]}

@@ -98,6 +98,8 @@ export interface QuoteInput {
   accompanyMinutes?: number;
   /** Protect Ride only — one short stop on the way, asked for at booking. */
   routeStop?: boolean;
+  /** Protect Ride only — the way back with the same agent, asked for at booking. */
+  roundTrip?: boolean;
 }
 
 export interface QuoteLine {
@@ -119,9 +121,10 @@ export interface QuoteLine {
     | "protection_mission"
     | "next_leg"
     | "route_stop"
+    | "return_leg"
     | "vat_included";
   amount: number;
-  /** protection_mission, next_leg: the key of the zone that set the price. */
+  /** protection_mission, next_leg, return_leg: the key of the zone that set the price. */
   zone?: string;
   /** agent, overage on a block-priced service: how many blocks were billed, and their length. */
   blocks?: number;

@@ -24,6 +24,7 @@ export const QUOTE_LINE_KEYS: Record<string, string> = {
   protection_mission: "quote.lineProtectionMission",
   next_leg: "quote.lineNextLeg",
   route_stop: "quote.lineRouteStop",
+  return_leg: "quote.lineReturnLeg",
   vat_included: "quote.lineVatIncluded",
 };
 

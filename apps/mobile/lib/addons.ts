@@ -11,10 +11,13 @@ export interface BookedAddons {
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
   route_stop_requested: boolean | null;
+  /** Absent on briefs read before migration 20261206110001. */
+  round_trip_requested?: boolean | null;
 }
 
 export function describeAddons(addons: BookedAddons, t: Translate): string[] {
   const lines: string[] = [];
+  if (addons.round_trip_requested) lines.push(t("agentApp.addonRoundTrip"));
   if (addons.route_stop_requested) lines.push(t("agentApp.addonStop"));
   if (addons.wait_at_destination_minutes && addons.wait_at_destination_minutes > 0) {
     lines.push(t("agentApp.addonWait", { minutes: addons.wait_at_destination_minutes }));

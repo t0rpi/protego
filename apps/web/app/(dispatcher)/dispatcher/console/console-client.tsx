@@ -483,8 +483,10 @@ function paidAddons(detail: {
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
   route_stop_requested: boolean;
+  round_trip_requested: boolean;
 }): string[] {
   const lines: string[] = [];
+  if (detail.round_trip_requested) lines.push("dus-întors (întoarcere la adresa de preluare)");
   if (detail.route_stop_requested) lines.push("oprire pe traseu");
   if (detail.wait_at_destination_minutes) lines.push(`așteptare la destinație ${detail.wait_at_destination_minutes} min`);
   if (detail.accompany_inside_minutes) lines.push(`însoțire în interior ${detail.accompany_inside_minutes} min`);
@@ -501,6 +503,7 @@ interface QueueDetail {
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
   route_stop_requested: boolean;
+  round_trip_requested: boolean;
   protected_person_name: string | null;
   distance_km: number | null;
   scheduled_at: string | null;
@@ -579,7 +582,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "status, pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
+        "status, pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
       )
       .eq("id", missionId)
       .single();
@@ -608,6 +611,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       wait_at_destination_minutes: m.wait_at_destination_minutes,
       accompany_inside_minutes: m.accompany_inside_minutes,
       route_stop_requested: m.route_stop_requested,
+      round_trip_requested: m.round_trip_requested,
       protected_person_name: person?.full_name ?? null,
       distance_km: m.distance_km,
       scheduled_at: m.scheduled_at,

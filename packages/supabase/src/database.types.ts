@@ -746,6 +746,8 @@ export type Database = {
           pickup_details: string | null
           protected_person_id: string | null
           risk_level: string
+          return_started_at: string | null
+          round_trip_requested: boolean
           route_stop_requested: boolean
           scheduled_at: string | null
           service_id: string
@@ -781,6 +783,8 @@ export type Database = {
           pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
+          return_started_at?: string | null
+          round_trip_requested?: boolean
           route_stop_requested?: boolean
           scheduled_at?: string | null
           service_id: string
@@ -816,6 +820,8 @@ export type Database = {
           pickup_details?: string | null
           protected_person_id?: string | null
           risk_level?: string
+          return_started_at?: string | null
+          round_trip_requested?: boolean
           route_stop_requested?: boolean
           scheduled_at?: string | null
           service_id?: string
@@ -1890,6 +1896,8 @@ export type Database = {
             | Database["public"]["Enums"]["protected_person_relation"]
             | null
           responded_at: string | null
+          return_started_at: string | null
+          round_trip_requested: boolean | null
           route_stop_requested: boolean | null
           scheduled_at: string | null
           service_key: string | null
@@ -2021,6 +2029,7 @@ export type Database = {
           p_km: number
           p_mobility: string
           p_night?: boolean
+          p_round_trip?: boolean
           p_route_stop?: boolean
           p_service_key: string
           p_urgent?: boolean
@@ -2216,6 +2225,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      start_mission_return: { Args: { p_mission_id: string }; Returns: string }
       start_mission_protection: {
         Args: { p_entered_code: string; p_mission_id: string }
         Returns: undefined

@@ -20,6 +20,7 @@ interface Brief {
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
   route_stop_requested: boolean | null;
+  round_trip_requested: boolean | null;
 }
 
 /**
@@ -52,7 +53,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested"
+        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
       )
       .eq("offer_id", offerId)
       .single()
@@ -70,6 +71,7 @@ export default function OfferScreen() {
           wait_at_destination_minutes: data.wait_at_destination_minutes,
           accompany_inside_minutes: data.accompany_inside_minutes,
           route_stop_requested: data.route_stop_requested,
+          round_trip_requested: data.round_trip_requested,
         });
       });
   }, [offerId]);
