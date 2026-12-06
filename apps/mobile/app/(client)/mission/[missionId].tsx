@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { bookedTimeStatus, formatMoney } from "@protego/domain";
@@ -359,15 +359,26 @@ export default function ClientMissionScreen() {
     });
   }
 
+  /** One link per visit to this screen: a second tap shares the same one. */
   async function createShareLink() {
     if (!missionId || !session) return;
-    const { data, error: linkError } = await supabase
-      .from("mission_share_links")
-      .insert({ mission_id: missionId, created_by: session.user.id })
-      .select("token")
-      .single();
-    if (!linkError && data) {
-      setShareUrl(`${PUBLIC_WEB_URL}/mission-share/${data.token}`);
+    let url = shareUrl;
+    if (!url) {
+      const { data, error: linkError } = await supabase
+        .from("mission_share_links")
+        .insert({ mission_id: missionId, created_by: session.user.id })
+        .select("token")
+        .single();
+      if (linkError || !data) return;
+      url = `${PUBLIC_WEB_URL}/mission-share/${data.token}`;
+      setShareUrl(url);
+    }
+    try {
+      // The phone's own share sheet (messages, WhatsApp, e-mail).
+      await Share.share({ message: t("tracking.shareMessage", { url }) });
+    } catch {
+      // No share sheet here (some browsers), or the client closed it:
+      // the link stays on screen, selectable.
     }
   }
 
@@ -639,7 +650,15 @@ export default function ClientMissionScreen() {
                 <Text style={s.chipText}>{t("tracking.share")}</Text>
               </Pressable>
             </View>
-            {shareUrl ? <Text style={s.note}>{shareUrl}</Text> : null}
+            {shareUrl ? (
+              <>
+                <Text style={s.note}>{t("tracking.shareLinkReady")}</Text>
+                <Text style={s.note} selectable>
+                  {shareUrl}
+                </Text>
+              </>
+            ) : null}
+            <Text style={s.note}>{t("tracking.shareHint")}</Text>
             <Text style={s.note}>{t("tracking.maskedCall")}</Text>
 
             <Text style={s.label}>{t("chat.monitored")}</Text>

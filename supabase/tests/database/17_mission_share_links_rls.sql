@@ -97,7 +97,7 @@ select is(
 );
 reset role;
 
--- 8-10: a second link expires once the mission is actually done
+-- 8-10: once the mission is done a second link says so, with no position (the rest: 45_share_arrived_safely.sql)
 select tests.authenticate_as(:'alice_id'::uuid);
 insert into public.mission_share_links (mission_id, created_by) values (:'mission_id'::uuid, :'alice_id'::uuid)
 returning token as link2_token \gset
@@ -114,8 +114,8 @@ set local role anon;
 select set_config('request.jwt.claims', '', true);
 select is(
   (select public.get_shared_mission_status(:'link2_token') ->> 'status'),
-  'expired',
-  'a link to a done mission reports expired, not the raw terminal status'
+  'arrived',
+  'a link to a mission just done says it arrived, not the raw terminal status'
 );
 
 select is(
