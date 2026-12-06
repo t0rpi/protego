@@ -1,14 +1,12 @@
+import { redirect } from "next/navigation";
+
 /**
- * Client-web placeholder ("/"). M0 scope: empty page only — the booking
- * flow, Shield surfaces etc. land starting M2/M6, and the mobile app
- * (apps/mobile) is the primary client surface (design/HANDOFF.md).
+ * "/" on the dispatcher site. There is no client website here (the
+ * client's screens are the app, apps/mobile, also served on the web), so
+ * the bare address goes to the console; signed out, the console sends on
+ * to the sign-in page. Until 2026-12-06 this was the M0 placeholder
+ * line, which is what anyone typing the address would have seen.
  */
-export default function ClientHomePage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center">
-      <p className="text-sm text-[var(--text-secondary)]">
-        PROTEGO — client-web (M0 placeholder)
-      </p>
-    </main>
-  );
+export default function RootPage() {
+  redirect("/dispatcher/console");
 }

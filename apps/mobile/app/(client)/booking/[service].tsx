@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -490,6 +500,34 @@ export default function BookingWizardScreen() {
     promptEnableLocation(gpsStatus).then(() => setGpsStatus("idle"));
   }
 
+  // The line under the pickup field always says where the location
+  // stands: being looked for, or why it did not come, with a tap to try
+  // again. Before, a position that never arrived (location switched off
+  // on the phone, a browser that gave no answer) left the field empty
+  // with no word about it (founder, on the test link, 2026-12-06).
+  function retryLocation() {
+    if (pickupAddress || pickupPlaceId) return;
+    if (gpsStatus === "unavailable") {
+      setGpsStatus("idle");
+      return;
+    }
+    handlePickupFocus();
+  }
+  const locationHintKey =
+    pickupAddress || pickupPlaceId
+      ? null
+      : gpsStatus === "idle"
+        ? "booking.locating"
+        : gpsStatus === "services_disabled"
+          ? "booking.locationDisabledHint"
+          : gpsStatus === "permission_denied"
+            ? Platform.OS === "web"
+              ? "booking.locationPermissionHintWeb"
+              : "booking.locationPermissionHint"
+            : gpsStatus === "unavailable"
+              ? "booking.locationUnavailableHint"
+              : null;
+
   useEffect(() => {
     if (!session) return;
     supabase
@@ -890,15 +928,11 @@ export default function BookingWizardScreen() {
               onDetailsChange={setPickupDetails}
               onFocus={handlePickupFocus}
               hint={
-                gpsStatus === "services_disabled" || gpsStatus === "permission_denied" ? (
-                  <Pressable onPress={handlePickupFocus}>
-                    <Text style={[s.note, { textDecorationLine: "underline" }]}>
-                      {t(
-                        gpsStatus === "services_disabled"
-                          ? "booking.locationDisabledHint"
-                          : "booking.locationPermissionHint"
-                      )}
-                    </Text>
+                locationHintKey === "booking.locating" ? (
+                  <Text style={s.note}>{t(locationHintKey)}</Text>
+                ) : locationHintKey ? (
+                  <Pressable onPress={retryLocation}>
+                    <Text style={[s.note, { textDecorationLine: "underline" }]}>{t(locationHintKey)}</Text>
                   </Pressable>
                 ) : null
               }

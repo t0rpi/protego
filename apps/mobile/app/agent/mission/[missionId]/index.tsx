@@ -14,6 +14,7 @@ import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
+import { getCurrentDevicePosition, type DevicePositionResult } from "../../../../lib/gps-location";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
 import { CONTEXT_KIND_KEY, PERSON_RELATION_KEY } from "../../../../lib/enum-labels";
 
@@ -59,8 +60,6 @@ interface ChatMessage {
 }
 
 /** Base coordinate for the simulated GPS trail — see the broadcastLocation effect below. */
-const MOCK_BASE_LAT = 47.0465;
-const MOCK_BASE_LNG = 21.9189;
 
 const PHOTO_LABEL_KEY: Record<VehiclePhotoKey, string> = {
   front: "agentApp.photoFront",
@@ -96,6 +95,8 @@ export default function MissionScreen() {
   const [incidentCount, setIncidentCount] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageBody, setMessageBody] = useState("");
+  // null until the first reading of this mission has come back.
+  const [locationState, setLocationState] = useState<DevicePositionResult["status"] | null>(null);
   const [sosEventId, setSosEventId] = useState<string | null>(null);
   const [sosHoldProgress, setSosHoldProgress] = useState(0);
   // The clock as of the last load, for the time left of what the client booked.
@@ -218,26 +219,35 @@ export default function MissionScreen() {
     load();
   }
 
-  // Simulated GPS trail: no expo-location dependency wired this
-  // milestone (disclosed simplification, same treatment as the mock
-  // photo capture above) — a slow random walk around a fixed Oradea
-  // coordinate stands in for real device location, exercising the exact
-  // same record_mission_location() path a real GPS reading would.
+  // The agent's own position, read from the device while the mission is
+  // under way and sent through record_mission_location(), the path the
+  // client's map and the dispatcher's console read. Until 2026-12-06
+  // this was a made-up walk around a fixed point in Oradea, shown to the
+  // client as if it were the agent: simulated data with nothing on
+  // screen saying so. Now it is the real position or nothing, and when
+  // it is nothing the agent is told (see the banner below).
+  const tracking = Boolean(brief && ["enroute", "arrived", "active"].includes(brief.mission_status));
   useEffect(() => {
-    if (!missionId || !brief || !["enroute", "arrived", "active"].includes(brief.mission_status)) return;
-    const interval = setInterval(
-      () => {
-        const jitter = () => (Math.random() - 0.5) * 0.01;
-        supabase.rpc("record_mission_location", {
-          p_mission_id: missionId,
-          p_lat: MOCK_BASE_LAT + jitter(),
-          p_lng: MOCK_BASE_LNG + jitter(),
-        });
-      },
-      TRACKING_PERSIST_INTERVAL_SECONDS * 1000
-    );
-    return () => clearInterval(interval);
-  }, [missionId, brief]);
+    if (!missionId || !tracking) return;
+    let cancelled = false;
+    async function report() {
+      const position = await getCurrentDevicePosition({ fresh: true });
+      if (cancelled) return;
+      setLocationState(position.status);
+      if (position.status !== "ok") return;
+      await supabase.rpc("record_mission_location", {
+        p_mission_id: missionId as string,
+        p_lat: position.lat,
+        p_lng: position.lng,
+      });
+    }
+    void report();
+    const interval = setInterval(() => void report(), TRACKING_PERSIST_INTERVAL_SECONDS * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [missionId, tracking]);
 
   async function sendMessage() {
     if (!missionId || !session || !messageBody.trim()) return;
@@ -594,6 +604,13 @@ export default function MissionScreen() {
 
         {["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
           <Text style={s.note}>{t("agentApp.statusHint")}</Text>
+        ) : null}
+
+        {/* The client's map shows nothing for this agent: say so, and how to fix it. */}
+        {tracking && locationState !== null && locationState !== "ok" ? (
+          <Banner tone="warn" title={t("agentApp.locationOffTitle")}>
+            {t("agentApp.locationOffBody")}
+          </Banner>
         ) : null}
 
         {/* Ended while this screen was open: a dispatcher ended it in the

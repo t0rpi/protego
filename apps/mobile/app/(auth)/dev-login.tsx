@@ -70,7 +70,7 @@ export default function DevLoginScreen() {
             style={authStyles.input}
             value={email}
             onChangeText={setEmail}
-            placeholder="agent.demo@protego-test.ro"
+            placeholder="nume@exemplu.ro"
             placeholderTextColor="#6B7178"
             keyboardType="email-address"
             autoCapitalize="none"
