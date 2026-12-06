@@ -13,7 +13,8 @@
     "errorTitle": "Ceva n-a mers",
     "later": "Fac asta mai târziu",
     "lei": "{{amount}} lei",
-    "perHour": "{{amount}} lei/h"
+    "perHour": "{{amount}} lei/h",
+    "newVersion": "Există o versiune nouă. Atinge aici ca să o încarci."
   },
   "legal": {
     "licensed": "Operat de o firmă de pază licențiată · Lege 333/2003",
@@ -185,8 +186,8 @@
     "mapMyLocation": "Locul meu",
     "mapPin": "Acul de preluare",
     "mapPinHint": "Mută harta până când acul stă pe intrarea la care te găsește agentul, apoi confirmă.",
-    "mapNoLocation": "Nu știm unde ești. Mută harta până la locul de preluare sau scrie adresa mai sus.",
-    "mapConfirmedHint": "Loc confirmat. Dacă muți harta, poți confirma alt loc.",
+    "mapNoLocation": "Apropie harta cu „+” și pune acul pe locul de preluare, sau scrie adresa mai sus.",
+    "mapConfirmedHint": "Loc confirmat: {{address}}. Dacă muți harta, poți confirma alt loc.",
     "mapConfirm": "Confirmă locul de preluare",
     "mapConfirmNew": "Confirmă noul loc",
     "mapConfirming": "Căutăm adresa…",

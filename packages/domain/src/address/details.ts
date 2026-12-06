@@ -66,3 +66,40 @@ export function composePlaceDetails(details: PlaceDetails): string {
 
   return line.slice(0, PLACE_DETAILS_MAX_LENGTH);
 }
+
+/** A confirmed address as far as this rule needs it: its text and, when known, its point. */
+export interface DetailedPlace {
+  address: string;
+  point?: { lat: number; lng: number } | null;
+}
+
+/**
+ * How far a confirmed point may move and still be "the same building":
+ * putting the pin on the right entrance must not wipe the staircase the
+ * client has just typed.
+ */
+export const SAME_PLACE_RADIUS_METERS = 60;
+
+/**
+ * Whether the block, staircase and flat typed for one confirmed address
+ * still belong to the next one.
+ *
+ * They do when the address reads the same, or when both points are
+ * known and close together. Otherwise they are dropped: a flat number
+ * carried over to another address would send the agent to a stranger's
+ * door.
+ */
+export function keepsPlaceDetails(previous: DetailedPlace, next: DetailedPlace): boolean {
+  if (previous.address.trim() === next.address.trim()) return true;
+  if (!previous.point || !next.point) return false;
+  return metersBetween(previous.point, next.point) <= SAME_PLACE_RADIUS_METERS;
+}
+
+function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}

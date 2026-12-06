@@ -13,7 +13,8 @@
     "errorTitle": "Something went wrong",
     "later": "I'll do this later",
     "lei": "{{amount}} lei",
-    "perHour": "{{amount}} lei/h"
+    "perHour": "{{amount}} lei/h",
+    "newVersion": "A new version is available. Tap here to load it."
   },
   "legal": {
     "licensed": "Operated by a licensed security company · Law 333/2003",
@@ -185,8 +186,8 @@
     "mapMyLocation": "My location",
     "mapPin": "Pickup pin",
     "mapPinHint": "Move the map until the pin is on the entrance where the agent will find you, then confirm.",
-    "mapNoLocation": "We do not know where you are. Move the map to the pickup place or type the address above.",
-    "mapConfirmedHint": "Place confirmed. If you move the map, you can confirm another place.",
+    "mapNoLocation": "Zoom in with \"+\" and put the pin on the pickup place, or type the address above.",
+    "mapConfirmedHint": "Place confirmed: {{address}}. If you move the map, you can confirm another place.",
     "mapConfirm": "Confirm the pickup place",
     "mapConfirmNew": "Confirm the new place",
     "mapConfirming": "Looking up the address…",
