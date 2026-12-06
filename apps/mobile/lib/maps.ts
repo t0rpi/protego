@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { configureMaps } from "@protego/ui";
 
 /**
@@ -14,4 +15,14 @@ import { configureMaps } from "@protego/ui";
  */
 export function installMaps(): void {
   configureMaps({ browserKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY });
+}
+
+/** The words on the map's own buttons, in the user's language. */
+export function mapLabels(t: TFunction) {
+  return {
+    satellite: t("tracking.mapSatellite"),
+    map: t("tracking.mapDrawn"),
+    zoomIn: t("tracking.mapZoomIn"),
+    zoomOut: t("tracking.mapZoomOut"),
+  };
 }

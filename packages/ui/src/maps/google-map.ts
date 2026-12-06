@@ -111,6 +111,8 @@ export interface ProtegoMapData {
 export interface ProtegoMapController {
   update(data: ProtegoMapData): void;
   setSatellite(on: boolean): void;
+  /** One step closer (+1) or further (-1): our own buttons, not Google's. */
+  zoomBy(steps: number): void;
   destroy(): void;
 }
 
@@ -159,8 +161,9 @@ export function createProtegoMap(
     maxZoom: 19,
     styles: DARK_STYLE,
     backgroundColor: "#101216",
+    // No Google controls at all: its zoom buttons are white boxes that
+    // cannot be given the app's colours. The screen draws its own.
     disableDefaultUI: true,
-    zoomControl: true,
     clickableIcons: false,
     keyboardShortcuts: false,
     // Inside a scrolling screen: one finger scrolls the page, two move
@@ -286,6 +289,10 @@ export function createProtegoMap(
 
     setSatellite(on: boolean): void {
       map.setMapTypeId(on ? "hybrid" : "roadmap");
+    },
+
+    zoomBy(steps: number): void {
+      map.setZoom((map.getZoom() ?? 13) + steps);
     },
 
     destroy(): void {

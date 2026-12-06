@@ -353,7 +353,9 @@ export function ConsoleClient() {
               {failedPayments === 1 ? "misiune încheiată cu plata neîncasată" : "misiuni încheiate cu plata neîncasată"}
             </span>
           ) : null}
-          <span className="font-mono text-base text-[var(--text-primary)]">
+          {/* A clock: the second the server drew is never the second the
+              browser starts at, and that is fine. */}
+          <span suppressHydrationWarning className="font-mono text-base text-[var(--text-primary)]">
             {now.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
           </span>
         </div>
