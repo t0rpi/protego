@@ -268,8 +268,9 @@ select is(
 );
 
 -- ---------------------------------------------------------------------
--- Missions W and X: a booking for "now"; the dispatcher's fee is the
--- one the client would pay by cancelling late from the app
+-- Missions W, X and Y: a booking for "now". Before an agent accepts,
+-- the client cancels for free (20261206130001); after, the dispatcher
+-- closing it for the client charges the late-cancellation fee
 -- ---------------------------------------------------------------------
 select tests.authenticate_as(:'alice_id'::uuid);
 insert into public.missions (client_id, service_id, city, mobility, agent_count, duration_hours)
@@ -332,11 +333,18 @@ select tests.authenticate_as(:'dana_id'::uuid);
 select public.dispatcher_close_mission(:'mission_y'::uuid, 'the client phoned: plans changed', 'client') as closed_y \gset
 select tests.clear_authentication();
 
-select ok(:'client_own_fee'::numeric >= 30, 'a booking for now cancelled late by the client costs the fee');
+select is(
+  :'client_own_fee'::numeric, 0::numeric,
+  'a booking for now cancelled by the client before any agent accepted costs nothing'
+);
 select is(
   (select close_fee from public.missions where id = :'mission_y'::uuid),
-  round(:'client_own_fee'::numeric, 2),
-  'the dispatcher closing it for the client charges exactly that fee'
+  (select round(greatest(q.total_estimate * pc.cancellation_fee_pct, pc.cancellation_fee_minimum), 2)
+   from public.quotes q
+   join public.missions m on m.id = q.mission_id
+   join public.pricing_config pc on pc.service_id = m.service_id and pc.city = m.city
+   where q.mission_id = :'mission_y'::uuid and q.kind = 'initial'),
+  'once an agent has accepted, the dispatcher closing it for the client charges the late-cancellation fee'
 );
 select is(
   (select count(*) from public.agent_earnings where mission_id = :'mission_y'::uuid), 0::bigint,

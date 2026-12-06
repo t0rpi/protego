@@ -427,7 +427,7 @@ function closeCauseOptions(status: string): CloseCauseOption[] {
       cause: "client",
       title: "Clientul a renunțat sau nu a apărut",
       description:
-        "Se aplică taxa de anulare târzie, aceeași pe care clientul ar plăti-o anulând din aplicație. Dacă agentul plecase spre el, e plătit pentru drum din taxă.",
+        "Până acceptă un agent, clientul nu plătește nimic. După aceea se aplică taxa de anulare târzie. Dacă agentul plecase spre el, e plătit pentru drum din taxă.",
     },
   ];
 }
@@ -437,6 +437,8 @@ interface ClosePreview {
   cause: string;
   from_status: string;
   free_window: boolean;
+  /** No agent had accepted: giving the mission up costs the client nothing. */
+  before_acceptance?: boolean;
   client_amount: number;
   agent_amount: number | null;
 }
@@ -446,9 +448,11 @@ function closePreviewSentence(preview: ClosePreview): string {
   const client =
     preview.client_amount > 0
       ? `Clientul plătește ${formatMoney(preview.client_amount)} lei, luați din suma blocată pe card; restul se eliberează.`
-      : preview.cause === "client" && preview.free_window
-        ? "Clientul nu plătește nimic: e încă în fereastra de anulare gratuită. Suma blocată se eliberează."
-        : "Clientul nu plătește nimic. Suma blocată pe card se eliberează.";
+      : preview.cause === "client" && preview.before_acceptance
+        ? "Clientul nu plătește nimic: niciun agent nu acceptase încă misiunea. Suma blocată se eliberează."
+        : preview.cause === "client" && preview.free_window
+          ? "Clientul nu plătește nimic: e încă în fereastra de anulare gratuită. Suma blocată se eliberează."
+          : "Clientul nu plătește nimic. Suma blocată pe card se eliberează.";
   const agentAmount = Number(preview.agent_amount ?? 0);
   const agent =
     agentAmount > 0

@@ -37,6 +37,7 @@ Orice serviciu, în orice oraș, poate fi activat/dezactivat independent din adm
 ## 3. Anulare
 
 - **Politică confirmată (MASTERPROMPT v2.1 §2, decizia #9):** anulare gratuită până la 60 de minute înainte de ora misiunii, ca valoare implicită **configurabilă** din admin. Sub acest prag se pot aplica penalizări, de asemenea configurabile — nu hardcodate. Vezi `open-decisions.md` (#4 — rezolvat).
+- **Decizie de fondator, 2026-12-06 (schimbă decizia închisă 22; de trecut în MASTERPROMPT v2.4):** până când un agent acceptă misiunea, anularea e gratuită, oricând ar fi fost rezervată (inclusiv la o rezervare „acum”). Taxa de anulare se aplică doar după ce un agent a acceptat: gratuit cu cel puțin `free_cancel_minutes` înainte de ora programată, altfel `cancellation_fee_pct` din ofertă, cel puțin `cancellation_fee_minimum`. Din aplicație clientul anulează doar până la acceptare; după aceea misiunea o închide dispeceratul, cu aceeași regulă. Migrarea `20261206130001`.
 - Anulare de către agent/dispecerat (indisponibilitate, incident) → reasignare automată în coada dispeceratului, fără cost pentru client.
 - Orice anulare se jurnalizează în `audit_log`.
 

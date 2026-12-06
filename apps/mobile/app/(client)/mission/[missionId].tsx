@@ -745,19 +745,34 @@ export default function ClientMissionScreen() {
           </>
         ) : null}
 
+        {/* The app cancels a mission only until an agent accepts it, and
+            until then it costs nothing (cancel_mission_by_client()). */}
         {["draft", "quoted", "review", "confirmed"].includes(mission.status) ? (
           <>
-            {cancelTerms ? (
-              <Text style={s.note}>
-                {t(mission.scheduled_at ? "quote.cancelTermsScheduled" : "quote.cancelTermsNow", {
-                  min: cancelTerms.freeMinutes,
-                  pct: Math.round(cancelTerms.feePct * 100),
-                  minimum: formatMoney(cancelTerms.feeMinimum),
-                })}
-              </Text>
-            ) : null}
+            <Text style={s.note}>{t("quote.cancelFreeNow")}</Text>
             <Button label={t("common.cancel")} variant="ghost" loading={cancelBusy} onPress={cancelMission} />
           </>
+        ) : null}
+
+        {/* After that a dispatcher closes it, and the fee rule applies:
+            the client is told how, and what it costs. The free interval
+            counts only while the agent has not left. */}
+        {["assigned", "enroute", "arrived"].includes(mission.status) ? (
+          <Text style={s.note}>
+            {t("tracking.cancelAfterAccept")}
+            {cancelTerms
+              ? ` ${t(
+                  mission.status === "assigned" && mission.scheduled_at
+                    ? "tracking.cancelAfterAcceptFeeScheduled"
+                    : "tracking.cancelAfterAcceptFee",
+                  {
+                    min: cancelTerms.freeMinutes,
+                    pct: Math.round(cancelTerms.feePct * 100),
+                    minimum: formatMoney(cancelTerms.feeMinimum),
+                  }
+                )}`
+              : ""}
+          </Text>
         ) : null}
 
         {mission.status === "done" ? (
