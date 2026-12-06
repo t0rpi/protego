@@ -17,6 +17,17 @@
   --font-ui: var(--font-ui);
 }
 
+/* Cinzel is for the PROTEGO wordmark only (design HANDOFF §2). The file
+   is the SemiBold from the Cinzel project, unchanged apart from the web
+   format; its licence (SIL OFL 1.1) is next to it, in public/fonts. */
+@font-face {
+  font-family: "Cinzel";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/cinzel-600.woff2") format("woff2");
+}
+
 body {
   background: var(--surface-app);
   color: var(--text-primary);

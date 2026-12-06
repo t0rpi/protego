@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BrandMark } from "../brand/brand-mark";
 import { SHARE_TEXT } from "./share-labels";
 
 export interface SharedPosition {
@@ -13,7 +14,7 @@ const STALE_AFTER_MINUTES = 2;
 export function ShareShell({ children, failed = false }: { children: ReactNode; failed?: boolean }) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 px-5 py-10">
-      <p className="text-base font-bold tracking-[0.25em] text-[var(--gold)]">PROTEGO</p>
+      <BrandMark />
       {children}
       {failed ? <p className="text-xs text-[var(--warn)]">{SHARE_TEXT.loadFailed}</p> : null}
       <p className="mt-4 border-t border-[var(--border)] pt-4 text-xs text-[var(--text-secondary)]">

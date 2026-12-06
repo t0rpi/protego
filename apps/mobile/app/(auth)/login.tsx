@@ -3,6 +3,7 @@ import { Text, TextInput, Pressable, View, ActivityIndicator } from "react-nativ
 import { Link, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
+import { BrandLockup } from "../../lib/brand-lockup";
 import { authStyles } from "../../lib/auth-styles";
 
 /**
@@ -40,8 +41,7 @@ export default function LoginScreen() {
 
   return (
     <View style={authStyles.container}>
-      <Text style={authStyles.title}>{t("common.appName")}</Text>
-      <Text style={authStyles.intro}>{t("common.tagline")}</Text>
+      <BrandLockup />
 
       <View>
         <Text style={authStyles.label}>{t("auth.phone")}</Text>

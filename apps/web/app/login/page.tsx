@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { BrandMark } from "../../lib/brand/brand-mark";
 import { createClient } from "../../lib/supabase/client";
 
 /**
@@ -40,15 +41,14 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center">
       <form onSubmit={handleSubmit} className="flex w-full max-w-sm flex-col gap-4 p-6">
-        <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-          PROTEGO — Dispecerat / Admin
-        </h1>
+        <BrandMark />
+        <h1 className="text-2xl font-bold text-[var(--text-primary)]">Dispecerat / Admin</h1>
 
         <input
           type="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          placeholder="email@protego.ro"
+          placeholder="nume@protegoapp.ro"
           autoComplete="email"
           required
           className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-4 py-3 text-[var(--text-primary)]"

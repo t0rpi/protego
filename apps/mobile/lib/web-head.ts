@@ -26,7 +26,10 @@ export function installWebHead(): void {
   };
 
   add("link", { rel: "manifest", href: "/manifest.json" });
+  // The browser tab: the wolf alone, drawn for small sizes (the design's
+  // favicon.svg). The PNG stays for browsers that do not take an SVG icon.
   add("link", { rel: "icon", type: "image/png", href: "/icon-192.png" });
+  add("link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" });
   add("link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" });
   add("meta", { name: "theme-color", content: "#0B0C0E" });
   add("meta", { name: "mobile-web-app-capable", content: "yes" });
