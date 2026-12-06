@@ -455,6 +455,8 @@
     "roundTripWaiting": "Dus-întors: agentul te așteaptă și te aduce înapoi la adresa de preluare.",
     "roundTripReturning": "Pe drumul de întoarcere, din {{time}}.",
     "closedByDispatchFee": "Dispeceratul a închis misiunea pentru că ai renunțat sau nu ai fost la punctul de întâlnire. S-a reținut taxa de anulare: {{amount}} lei. Restul sumei blocate pe card se deblochează (în cât timp, depinde de banca ta).",
+    "mapSatellite": "Satelit",
+    "mapDrawn": "Hartă",
     "cancelAfterAccept": "Un agent a acceptat misiunea, așa că de aici nu se mai anulează cu un buton. Dacă trebuie să renunți, scrie în conversația misiunii: dispeceratul o vede și închide misiunea.",
     "cancelAfterAcceptFee": "Se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
     "cancelAfterAcceptFeeScheduled": "Cu cel puțin {{min}} min înainte de ora rezervată nu plătești nimic; mai târziu se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",

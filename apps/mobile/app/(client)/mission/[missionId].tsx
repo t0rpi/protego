@@ -605,7 +605,8 @@ export default function ClientMissionScreen() {
         {routeInfo?.origin || position ? (
           <>
             <Map
-              height={200}
+              height={240}
+              labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
               markers={[
                 ...(routeInfo?.origin
                   ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
