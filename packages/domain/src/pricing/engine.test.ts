@@ -537,6 +537,16 @@ describe("computeQuote — Protect Ride by zone, VAT included", () => {
     ).toBe(79);
   });
 
+  it("adds the zone's following-leg price for the way back, the same day and night", () => {
+    const quote = ride(3, { roundTrip: true });
+    expect(quote.total).toBe(128);
+    expect(quote.lines.find((l) => l.label === "return_leg")).toMatchObject({ amount: 49, zone: "city" });
+    expect(ride(3, { roundTrip: true, isNight: true }).total).toBe(148);
+    expect(ride(20, { roundTrip: true }).total).toBe(208);
+    expect(ride(3, { roundTrip: true, waitMinutes: 30, routeStop: true }).total).toBe(193);
+    expect(ride(3, { roundTrip: false }).total).toBe(79);
+  });
+
   it("takes the agent's share from the whole mission, add-ons included", () => {
     expect(ride(3, { waitMinutes: 15, accompanyMinutes: 15 }).laborComponent).toBe(106.61);
   });

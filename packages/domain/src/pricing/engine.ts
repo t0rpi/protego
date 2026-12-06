@@ -214,7 +214,15 @@ function computeVatInclusiveQuote(input: QuoteInput, config: PricingConfig): Quo
       lines.push({ label: "route_stop", amount: stopCost });
     }
 
-    total = round2(price + waitCost + accompanyCost + stopCost);
+    // The way back with the same agent, chosen at booking: what a
+    // following leg costs in this zone, instead of a second mission.
+    let returnCost = 0;
+    if (input.roundTrip) {
+      returnCost = zone.nextLegPrice ?? zone.priceDay;
+      lines.push({ label: "return_leg", amount: returnCost, zone: zone.key });
+    }
+
+    total = round2(price + waitCost + accompanyCost + stopCost + returnCost);
     // The agent's share is taken from the whole mission, add-ons included.
     laborGross = total;
   } else {

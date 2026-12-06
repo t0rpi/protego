@@ -30,6 +30,9 @@ interface MissionInfo {
   /** Set when a dispatcher closed the mission: whose doing it was, and what the client owes for it. */
   close_cause: string | null;
   close_fee: number | null;
+  /** Round trip: the way back was booked; when the agent set off back, if they have. */
+  round_trip_requested: boolean;
+  return_started_at: string | null;
   service_key: string | null;
 }
 
@@ -82,7 +85,7 @@ const PRE_DEPARTURE_TITLE_KEY: Record<string, string> = {
  * agent's live position from mission_latest_location.
  */
 export default function ClientMissionScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const { session } = useAuth();
   const { missionId } = useLocalSearchParams<{ missionId: string }>();
@@ -141,7 +144,7 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, services(key)")
+      .select("status, pickup_address, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -509,6 +512,20 @@ export default function ClientMissionScreen() {
         ) : (
           <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
+
+        {/* Round trip, while protection is active: where the mission stands. */}
+        {mission.status === "active" && mission.round_trip_requested ? (
+          <Text style={s.note}>
+            {mission.return_started_at
+              ? t("tracking.roundTripReturning", {
+                  time: new Date(mission.return_started_at).toLocaleTimeString(i18n.language, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                })
+              : t("tracking.roundTripWaiting")}
+          </Text>
+        ) : null}
 
         {/* Closed by a dispatcher. The client is told plainly what it
             cost: nothing when the cause was ours, the late-cancellation

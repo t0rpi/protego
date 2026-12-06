@@ -33,6 +33,9 @@ interface Brief {
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
   route_stop_requested: boolean | null;
+  /** Round trip: the way back was booked; when the agent set off back, if they have. */
+  round_trip_requested: boolean | null;
+  return_started_at: string | null;
   protected_person_name: string | null;
   protected_person_relation: string | null;
   service_key: string;
@@ -80,7 +83,7 @@ const PHOTO_LABEL_KEY: Record<VehiclePhotoKey, string> = {
  * milestone (disclosed simplification, same category as M2's payment stub).
  */
 export default function MissionScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const { missionId } = useLocalSearchParams<{ missionId: string }>();
   const { session } = useAuth();
@@ -108,7 +111,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, service_key, duration_hours, started_at, paid_extensions"
+        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -131,6 +134,8 @@ export default function MissionScreen() {
             wait_at_destination_minutes: data.wait_at_destination_minutes,
             accompany_inside_minutes: data.accompany_inside_minutes,
             route_stop_requested: data.route_stop_requested,
+            round_trip_requested: data.round_trip_requested,
+            return_started_at: data.return_started_at,
             protected_person_name: data.protected_person_name,
             protected_person_relation: data.protected_person_relation,
             service_key: data.service_key ?? "",
@@ -312,6 +317,20 @@ export default function MissionScreen() {
       return;
     }
     load();
+  }
+
+  /** Round trip: the agent marks the moment they set off back. */
+  async function startReturn() {
+    if (!missionId) return;
+    setBusy(true);
+    setError(null);
+    const { error: returnError } = await supabase.rpc("start_mission_return", { p_mission_id: missionId });
+    setBusy(false);
+    if (returnError) {
+      setError(returnError.message);
+      return;
+    }
+    await load();
   }
 
   async function sendCompletionReport() {
@@ -591,10 +610,37 @@ export default function MissionScreen() {
           </>
         ) : null}
 
+        {/* Round trip: one tap when they set off back, so the client and
+            the dispatcher see where the mission stands. Ending the
+            mission stays available either way. */}
+        {brief.mission_status === "active" && brief.round_trip_requested && !brief.return_started_at ? (
+          <>
+            <Text style={s.note}>{t("agentApp.returnPendingNote")}</Text>
+            <Pressable style={s.button} onPress={startReturn} disabled={busy}>
+              <Text style={s.buttonText}>{t("agentApp.startReturn")}</Text>
+            </Pressable>
+          </>
+        ) : null}
+        {brief.mission_status === "active" && brief.round_trip_requested && brief.return_started_at ? (
+          <Banner tone="info" title={t("agentApp.returnStartedTitle")}>
+            {t("agentApp.returnStartedBody", {
+              time: new Date(brief.return_started_at).toLocaleTimeString(i18n.language, {
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            })}
+          </Banner>
+        ) : null}
+
         {brief.mission_status === "active" ? (
           <>
-            <Pressable style={s.button} onPress={() => setReviewing(true)}>
-              <Text style={s.buttonText}>{t("agentApp.statusEnd")}</Text>
+            <Pressable
+              style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButton : s.button}
+              onPress={() => setReviewing(true)}
+            >
+              <Text style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButtonText : s.buttonText}>
+                {t("agentApp.statusEnd")}
+              </Text>
             </Pressable>
             <Pressable style={s.ghostButton} onPress={() => router.push(`/agent/mission/${missionId}/incident`)}>
               <Text style={s.ghostButtonText}>{t("agentApp.incidentTitle")}</Text>
