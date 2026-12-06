@@ -3,8 +3,9 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
-import { CardSkeleton, Wordmark } from "@protego/ui";
+import { CardSkeleton } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
+import { BrandHeader } from "../../../lib/brand-lockup";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AGENT_MISSION_STATUS_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
@@ -214,10 +215,9 @@ export default function AgentHomeScreen() {
             hardcoded claim in the header that could directly contradict
             the toggle card right below it, which does read the real
             state. Availability now has exactly one displayed source of
-            truth (the toggle card); the header is just the app name,
-            as the wordmark (design `a-home`: `.pg-wordmark`, 19 px), the
+            truth (the toggle card); the header is just the logo, the
             same as on the client's Home. */}
-        <Wordmark size={19} />
+        <BrandHeader />
 
         {agent ? (
           <>

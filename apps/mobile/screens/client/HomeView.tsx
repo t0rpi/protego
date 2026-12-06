@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Trans, useTranslation } from "react-i18next";
 import { BOOKING_SITUATIONS, type BookingSituation, type BookingSituationKey } from "@protego/domain";
-import { SectionLabel, ServiceCard, TrustBar, TrustBarStrong, Wordmark, tokens, ui } from "@protego/ui";
+import { SectionLabel, ServiceCard, TrustBar, TrustBarStrong, tokens, ui } from "@protego/ui";
+import { BrandHeader } from "../../lib/brand-lockup";
 
 export type ServiceKey = "protect_ride" | "escort" | "hourly";
 
@@ -110,7 +111,7 @@ export function HomeView({
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll} refreshControl={refreshControl}>
         <View style={[styles.head, { paddingTop: insets.top + 22 }]}>
-          <Wordmark size={19} />
+          <BrandHeader />
           <Pressable
             style={styles.avatar}
             onPress={onOpenProfile}
