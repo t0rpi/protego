@@ -637,7 +637,11 @@
     "accountStatusBlocked": "Account blocked",
     "accountStatusUnknown": "Unknown status",
     "partySize": "People protected",
-    "protectedPerson": "Protected person"
+    "protectedPerson": "Protected person",
+    "navToClient": "Navigate to the client",
+    "navToDestination": "Navigate to the destination",
+    "navBack": "Navigate back to the pickup address",
+    "navNote": "This opens the maps app on your phone. You still change the status here, in PROTEGO."
   },
   "dispatcher": {
     "navMap": "Map & queues",

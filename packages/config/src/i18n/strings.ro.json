@@ -637,7 +637,11 @@
     "accountStatusBlocked": "Cont blocat",
     "accountStatusUnknown": "Stare necunoscută",
     "partySize": "Persoane protejate",
-    "protectedPerson": "Persoana protejată"
+    "protectedPerson": "Persoana protejată",
+    "navToClient": "Navighează la client",
+    "navToDestination": "Navighează la destinație",
+    "navBack": "Navighează înapoi, la adresa de preluare",
+    "navNote": "Se deschide aplicația de hărți de pe telefon. Statusul îl schimbi tot aici, în PROTEGO."
   },
   "dispatcher": {
     "navMap": "Hartă & cozi",
