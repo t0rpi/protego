@@ -76,6 +76,9 @@ export {
 export { decodePolyline, computeMapBounds, projectToUnit } from "./tracking/map";
 export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tracking/map";
 
+export { agentNavigationLeg, navigationLinks } from "./tracking/navigation";
+export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tracking/navigation";
+
 export { formatMoney } from "./format/money";
 
 export { addressPrecision, withStreetNumber } from "./address/precision";

@@ -8,7 +8,7 @@ import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-l
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments";
-import { computeRoute, geocodeAddress } from "../../../lib/places";
+import { useMissionRoute } from "../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
 import { PUBLIC_WEB_URL } from "../../../lib/public-web";
@@ -124,12 +124,6 @@ export default function ClientMissionScreen() {
   const [error, setError] = useState<string | null>(null);
   const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStart = useRef<number>(0);
-  const [routeInfo, setRouteInfo] = useState<{
-    origin: { lat: number; lng: number } | null;
-    destination: { lat: number; lng: number } | null;
-    polyline: string | null;
-  } | null>(null);
-  const routeFetchKeyRef = useRef<string | null>(null);
 
   // `quiet` is the background refresh: it never clears the screen. A
   // refresh that fails keeps what is shown and the next one tries again.
@@ -296,48 +290,9 @@ export default function ClientMissionScreen() {
     };
   }, [missionId, liveStatus, liveServiceKey, paidExtensions]);
 
-  // Pass B: geocode/route-compute once per distinct address pair, not
-  // on every load()/focus cycle — missions only store text addresses,
-  // never coordinates, so this is the one place that turns them into
-  // pins for the Map slot. Cached via a ref key so a poll/refocus that
-  // re-fetches the same mission row doesn't re-call Google every time.
-  useEffect(() => {
-    const pickup = mission?.pickup_address;
-    const destination = mission?.destination_address;
-    if (!pickup) {
-      routeFetchKeyRef.current = null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clearing stale route info when the address disappears (e.g. mission not yet loaded) is intentional
-      setRouteInfo(null);
-      return;
-    }
-    const key = `${pickup}|${destination ?? ""}`;
-    if (routeFetchKeyRef.current === key) return;
-    routeFetchKeyRef.current = key;
-
-    let cancelled = false;
-    if (destination) {
-      computeRoute({ originAddress: pickup, destinationAddress: destination })
-        .then((route) => {
-          if (!cancelled) setRouteInfo(route);
-        })
-        .catch(() => {
-          if (!cancelled) setRouteInfo(null);
-        });
-    } else {
-      geocodeAddress(pickup)
-        .then((result) => {
-          if (!cancelled) {
-            setRouteInfo(result ? { origin: { lat: result.lat, lng: result.lng }, destination: null, polyline: null } : null);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setRouteInfo(null);
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [mission?.pickup_address, mission?.destination_address]);
+  // The pins and the route for the map, asked for once per pair of
+  // addresses (lib/use-mission-route.ts).
+  const routeInfo = useMissionRoute(mission?.pickup_address, mission?.destination_address);
 
   async function sendMessage() {
     if (!missionId || !session || !messageBody.trim()) return;

@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  agentNavigationLeg,
   bookedTimeStatus,
+  navigationLinks,
   TRACKING_PERSIST_INTERVAL_SECONDS,
   VEHICLE_CHECKLIST_PHOTO_KEYS,
   type VehiclePhotoKey,
 } from "@protego/domain";
-import { Banner } from "@protego/ui";
+import { Banner, Map } from "@protego/ui";
 import { describeAddons } from "../../../../lib/addons";
 import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
 import { getCurrentDevicePosition, type DevicePositionResult } from "../../../../lib/gps-location";
+import { useMissionRoute } from "../../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
 import { CONTEXT_KIND_KEY, PERSON_RELATION_KEY } from "../../../../lib/enum-labels";
 
@@ -62,7 +65,12 @@ interface ChatMessage {
   created_at: string;
 }
 
-/** Base coordinate for the simulated GPS trail — see the broadcastLocation effect below. */
+/** Which wording the navigation line gets, by the part of the mission the agent is travelling on. */
+const NAVIGATION_LABEL_KEY = {
+  pickup: "agentApp.navToClient",
+  destination: "agentApp.navToDestination",
+  return: "agentApp.navBack",
+} as const;
 
 const PHOTO_LABEL_KEY: Record<VehiclePhotoKey, string> = {
   front: "agentApp.photoFront",
@@ -100,6 +108,9 @@ export default function MissionScreen() {
   const [messageBody, setMessageBody] = useState("");
   // null until the first reading of this mission has come back.
   const [locationState, setLocationState] = useState<DevicePositionResult["status"] | null>(null);
+  // The agent's own last reading, for their own map. It is the same
+  // reading that is sent to the client; nothing is read just for the map.
+  const [ownPosition, setOwnPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [sosEventId, setSosEventId] = useState<string | null>(null);
   const [sosHoldProgress, setSosHoldProgress] = useState(0);
   // The clock as of the last load, for the time left of what the client booked.
@@ -201,6 +212,15 @@ export default function MissionScreen() {
   // how the time left stays current, and how the agent finds out that a
   // dispatcher has closed the mission.
   const liveNow = ["assigned", "enroute", "arrived", "active"].includes(brief?.mission_status ?? "");
+
+  // Where the client is and where they are going, as points for the
+  // agent's map; asked for once per pair of addresses. The brief only
+  // carries the addresses once the offer is accepted, so nothing is
+  // looked up for a mission that is not this agent's.
+  const routeInfo = useMissionRoute(
+    liveNow ? brief?.pickup_address : null,
+    liveNow ? brief?.destination_address : null
+  );
   useFocusEffect(
     useCallback(() => {
       if (!liveNow) return;
@@ -240,6 +260,7 @@ export default function MissionScreen() {
       if (cancelled) return;
       setLocationState(position.status);
       if (position.status !== "ok") return;
+      setOwnPosition({ lat: position.lat, lng: position.lng });
       await supabase.rpc("record_mission_location", {
         p_mission_id: missionId as string,
         p_lat: position.lat,
@@ -430,6 +451,21 @@ export default function MissionScreen() {
           now: new Date(nowMs),
         })
       : null;
+  // Where one tap on "Navighează" leads right now, if anywhere.
+  const navigationLeg = agentNavigationLeg({
+    status: brief.mission_status,
+    hasDestination: Boolean(brief.destination_address),
+    returnStarted: Boolean(brief.round_trip_requested && brief.return_started_at),
+  });
+  const navigation =
+    navigationLeg === null
+      ? null
+      : navigationLinks(
+          navigationLeg === "destination"
+            ? { point: routeInfo?.destination, address: brief.destination_address }
+            : { point: routeInfo?.origin, address: brief.pickup_address }
+        );
+  const showMap = liveNow && Boolean(routeInfo?.origin || ownPosition);
   // In the unit the client booked in: minutes for an Escort, hours for Hourly.
   const formatBooked = (hours: number) =>
     brief.service_key === "escort"
@@ -545,6 +581,62 @@ export default function MissionScreen() {
             </>
           ) : null}
         </View>
+
+        {/* The agent's own map: where the client is, where they are
+            going, and the agent's own dot once the mission is under way.
+            It is an aid: when the addresses cannot be placed, the brief
+            above still has them in words. */}
+        {showMap ? (
+          <Map
+            height={220}
+            labels={{ satellite: t("tracking.mapSatellite"), map: t("tracking.mapDrawn") }}
+            markers={[
+              ...(routeInfo?.origin
+                ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
+                : []),
+              ...(routeInfo?.destination
+                ? [
+                    {
+                      id: "destination",
+                      kind: "destination" as const,
+                      lat: routeInfo.destination.lat,
+                      lng: routeInfo.destination.lng,
+                    },
+                  ]
+                : []),
+              ...(ownPosition ? [{ id: "agent", kind: "agent" as const, lat: ownPosition.lat, lng: ownPosition.lng }] : []),
+            ]}
+            encodedPolyline={routeInfo?.polyline ?? null}
+          />
+        ) : null}
+
+        {/* Turn-by-turn directions are the maps app's job, not ours: one
+            tap hands over the place and nothing else (see
+            @protego/domain navigationLinks). The status stays here. */}
+        {navigationLeg && navigation ? (
+          <>
+            <Text style={s.label}>{t(NAVIGATION_LABEL_KEY[navigationLeg])}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Pressable
+                style={[s.ghostButton, { flex: 1 }]}
+                accessibilityRole="link"
+                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLeg])} · Google Maps`}
+                onPress={() => void Linking.openURL(navigation.googleMaps)}
+              >
+                <Text style={s.ghostButtonText}>Google Maps</Text>
+              </Pressable>
+              <Pressable
+                style={[s.ghostButton, { flex: 1 }]}
+                accessibilityRole="link"
+                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLeg])} · Waze`}
+                onPress={() => void Linking.openURL(navigation.waze)}
+              >
+                <Text style={s.ghostButtonText}>Waze</Text>
+              </Pressable>
+            </View>
+            <Text style={s.note}>{t("agentApp.navNote")}</Text>
+          </>
+        ) : null}
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 
