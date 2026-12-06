@@ -73,11 +73,14 @@ select is(
   'cancelling a confirmed mission still 2h out (inside the 60-minute free window) is free'
 );
 
--- 3: a confirmed mission scheduled only 10 minutes out (breaches the
--- 60-minute free window) charges the v2.3 §22 fee: 30% of its
--- estimate. Being <=30 minutes out also makes create_quote_for_mission()
--- treat it as urgent (coef 1.20). On a weekday afternoon that is
--- 130*2*1.20=312 labor, +20 platform, *1.21 VAT = 401.72, fee 120.516.
+-- 3: a confirmed mission scheduled only 10 minutes out breaches the
+-- 60-minute free window, which used to cost the v2.3 §22 fee (30% of
+-- its estimate) from the moment it was paid for. Since 20261206130001
+-- the fee starts only once an agent has accepted, and this mission has
+-- no agent yet, so cancelling it is free. What it costs after
+-- acceptance is tested in 46_free_cancel_before_acceptance.sql.
+-- Being <=30 minutes out still makes create_quote_for_mission() treat
+-- it as urgent (coef 1.20).
 insert into public.missions (client_id, service_id, city, mobility, agent_count, duration_hours, scheduled_at)
 select :'alice_id'::uuid, id, 'Oradea', 'on_foot', 1, 2, now() + interval '10 minutes' from public.services where key = 'hourly'
 returning id as mission_late \gset
@@ -101,12 +104,14 @@ select is(
 
 select is(
   (select public.cancel_mission_by_client(:'mission_late'::uuid)),
-  (select total_estimate * 0.30 from public.quotes where mission_id = :'mission_late'::uuid and kind = 'initial'),
-  'cancelling just 10 minutes before a scheduled, confirmed mission charges 30% of its (urgent-coefficient) estimate'
+  0.00,
+  'cancelling just 10 minutes before a scheduled, confirmed mission that no agent has accepted yet is free'
 );
 
--- 4: an immediate (scheduled_at is null) confirmed mission is never
--- "within" the free window once confirmed (disclosed interpretation)
+-- 4: an immediate (scheduled_at is null) confirmed mission has no
+-- scheduled time to measure a free window against. It used to owe the
+-- fee as soon as it was paid for; since 20261206130001 it is free until
+-- an agent accepts (founder decision, 2026-12-06).
 insert into public.missions (client_id, service_id, city, mobility, agent_count, duration_hours)
 select :'alice_id'::uuid, id, 'Oradea', 'on_foot', 1, 2 from public.services where key = 'hourly'
 returning id as mission_immediate \gset
@@ -124,7 +129,7 @@ update public.missions set status = 'confirmed' where id = :'mission_immediate':
 -- mission() used to treat "no scheduled_at" as always urgent, which is
 -- exactly the bug that decision fixed. This mission now gets a
 -- non-urgent total (on a weekday afternoon: 130*2+20, *1.21 VAT =
--- 338.80, fee 101.64, not the old 120.516).
+-- 338.80).
 select is(
   (select total_estimate from public.quotes where mission_id = :'mission_immediate'::uuid and kind = 'initial'),
   (select (public.compute_quote(
@@ -136,8 +141,8 @@ select is(
 
 select is(
   (select public.cancel_mission_by_client(:'mission_immediate'::uuid)),
-  (select total_estimate * 0.30 from public.quotes where mission_id = :'mission_immediate'::uuid and kind = 'initial'),
-  'an immediate (no scheduled_at) confirmed booking is never "within" the free window, so the fee still applies -- 30% of the non-urgent total'
+  0.00,
+  'an immediate (no scheduled_at) confirmed booking that no agent has accepted yet is cancelled for free'
 );
 
 -- 5: only the mission's own client can cancel it

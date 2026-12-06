@@ -351,8 +351,9 @@
     "minuteCount_other": "{{count}} de minute",
     "distanceKmSuffix": "({{km}} km)",
     "total": "Total estimat",
-    "cancelTermsScheduled": "Poți anula gratuit cu până la {{min}} min înainte de ora rezervată. Mai târziu, sau dacă nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
-    "cancelTermsNow": "După plată, rezervarea e confirmată. Dacă anulezi sau nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
+    "cancelTermsScheduled": "Poți anula gratuit până când un agent acceptă misiunea, iar după aceea cu până la {{min}} min înainte de ora rezervată. Mai târziu, sau dacă nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
+    "cancelTermsNow": "Poți anula gratuit până când un agent acceptă misiunea. După aceea, dacă renunți sau nu ești la punctul de întâlnire, se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei. Dacă nu putem veni noi, nu plătești nimic.",
+    "cancelFreeNow": "Niciun agent nu a acceptat încă misiunea: dacă anulezi acum, nu plătești nimic.",
     "cancelFeeCharged": "Anulare în afara ferestrei gratuite — s-a reținut o taxă de {{amount}} lei.",
     "cancelReleased": "Misiune anulată — suma blocată a fost eliberată integral.",
     "extendPolicy": "Poți prelungi din aplicație în timpul misiunii. Prelungirea o plătești doar dacă o folosești.",
@@ -454,6 +455,9 @@
     "roundTripWaiting": "Dus-întors: agentul te așteaptă și te aduce înapoi la adresa de preluare.",
     "roundTripReturning": "Pe drumul de întoarcere, din {{time}}.",
     "closedByDispatchFee": "Dispeceratul a închis misiunea pentru că ai renunțat sau nu ai fost la punctul de întâlnire. S-a reținut taxa de anulare: {{amount}} lei. Restul sumei blocate pe card se deblochează (în cât timp, depinde de banca ta).",
+    "cancelAfterAccept": "Un agent a acceptat misiunea, așa că de aici nu se mai anulează cu un buton. Dacă trebuie să renunți, scrie în conversația misiunii: dispeceratul o vede și închide misiunea.",
+    "cancelAfterAcceptFee": "Se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
+    "cancelAfterAcceptFeeScheduled": "Cu cel puțin {{min}} min înainte de ora rezervată nu plătești nimic; mai târziu se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
     "closedByDispatchClientFree": "Dispeceratul a închis misiunea la cererea ta. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta)."
   },
   "chat": {

@@ -351,8 +351,9 @@
     "minuteCount_other": "{{count}} minutes",
     "distanceKmSuffix": "({{km}} km)",
     "total": "Estimated total",
-    "cancelTermsScheduled": "You can cancel free of charge up to {{min}} min before the booked time. Later than that, or if you are not at the meeting point, the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei. If we cannot come, you pay nothing.",
-    "cancelTermsNow": "Once you pay, the booking is confirmed. If you cancel or are not at the meeting point, the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei. If we cannot come, you pay nothing.",
+    "cancelTermsScheduled": "You can cancel free of charge until an agent accepts the mission, and after that up to {{min}} min before the booked time. Later than that, or if you are not at the meeting point, the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei. If we cannot come, you pay nothing.",
+    "cancelTermsNow": "You can cancel free of charge until an agent accepts the mission. After that, if you give up or are not at the meeting point, the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei. If we cannot come, you pay nothing.",
+    "cancelFreeNow": "No agent has accepted the mission yet: if you cancel now, you pay nothing.",
     "cancelFeeCharged": "Cancelled outside the free window — a {{amount}} lei fee was charged.",
     "cancelReleased": "Mission cancelled — the held amount was released in full.",
     "extendPolicy": "You can extend in the app during the mission. You pay for an extension only if you use it.",
@@ -454,6 +455,9 @@
     "roundTripWaiting": "Round trip: the agent waits for you and brings you back to the pickup address.",
     "roundTripReturning": "On the way back, since {{time}}.",
     "closedByDispatchFee": "Dispatch closed the mission because you gave up or were not at the meeting point. The cancellation fee was kept: {{amount}} lei. The rest of the amount held on your card is released (how fast depends on your bank).",
+    "cancelAfterAccept": "An agent has accepted the mission, so it can no longer be cancelled with a button here. If you have to give up, write in the mission chat: dispatch sees it and closes the mission.",
+    "cancelAfterAcceptFee": "The cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
+    "cancelAfterAcceptFeeScheduled": "At least {{min}} min before the booked time you pay nothing; later than that the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
     "closedByDispatchClientFree": "Dispatch closed the mission at your request. You pay nothing: the amount held on your card is released (how fast depends on your bank)."
   },
   "chat": {
