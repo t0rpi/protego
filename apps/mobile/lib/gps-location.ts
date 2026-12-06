@@ -197,3 +197,88 @@ async function openSettingsSafely(): Promise<void> {
     // Nothing more we can do — the client can still type the address.
   }
 }
+
+/**
+ * Tells the caller when the browser can read the device's position
+ * after all: the person switched the phone's location on, or allowed
+ * this page in the browser's settings, after a first attempt came back
+ * empty. The caller then runs its normal reading.
+ *
+ * Why this exists: a web page cannot switch location on and is not told
+ * when someone else does. Switching it on from the phone's quick
+ * settings does not even leave the page, so the "came back to the app"
+ * retry never fires, and the pickup field stayed empty until the person
+ * tapped the hint under it (founder, on a phone, 2026-12-06).
+ *
+ * How: one open watch on the browser's own location feed, which answers
+ * by itself when a position arrives. It is only opened when this page
+ * already has permission, so it never makes the browser ask its
+ * question again, and it is one request, not a poll: a browser that
+ * offers to switch location on is asked once. The watch is opened again
+ * when the page comes back into view and when the permission changes.
+ *
+ * Browser only. In the installed app the system has its own dialog
+ * (promptEnableLocation above) and the return from Settings is caught
+ * by the screen. Returns the function that stops watching.
+ */
+export function watchForDeviceLocation(onAvailable: () => void): () => void {
+  if (Platform.OS !== "web" || typeof navigator === "undefined" || typeof document === "undefined") {
+    return () => {};
+  }
+  const geolocation = navigator.geolocation;
+  if (!geolocation || !navigator.permissions?.query) {
+    return () => {};
+  }
+
+  let stopped = false;
+  let watchId: number | null = null;
+  let permission: PermissionStatus | null = null;
+
+  const closeWatch = () => {
+    if (watchId !== null) {
+      geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+  };
+  const openWatch = () => {
+    if (stopped || permission?.state !== "granted") return;
+    closeWatch();
+    watchId = geolocation.watchPosition(
+      () => {
+        if (stopped) return;
+        stop();
+        onAvailable();
+      },
+      () => {
+        // Still nothing. The watch stays open and answers when there is.
+      },
+      { maximumAge: 60000 }
+    );
+  };
+  const onBackInView = () => {
+    if (document.visibilityState === "visible") openWatch();
+  };
+  const stop = () => {
+    stopped = true;
+    closeWatch();
+    permission?.removeEventListener("change", openWatch);
+    document.removeEventListener("visibilitychange", onBackInView);
+    window.removeEventListener("focus", onBackInView);
+  };
+
+  navigator.permissions
+    .query({ name: "geolocation" })
+    .then((status) => {
+      if (stopped) return;
+      permission = status;
+      status.addEventListener("change", openWatch);
+      openWatch();
+    })
+    .catch(() => {
+      // A browser that cannot say: the hint under the field still retries on tap.
+    });
+  document.addEventListener("visibilitychange", onBackInView);
+  window.addEventListener("focus", onBackInView);
+
+  return stop;
+}

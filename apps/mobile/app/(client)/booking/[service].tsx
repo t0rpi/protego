@@ -49,7 +49,7 @@ import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
 import { computeRoute } from "../../../lib/places";
-import { getCurrentPickupLocation, promptEnableLocation } from "../../../lib/gps-location";
+import { getCurrentPickupLocation, promptEnableLocation, watchForDeviceLocation } from "../../../lib/gps-location";
 import { PERSON_RELATION_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 
@@ -544,8 +544,25 @@ export default function BookingWizardScreen() {
               ? "booking.locationPermissionHintWeb"
               : "booking.locationPermissionHint"
             : gpsStatus === "unavailable"
-              ? "booking.locationUnavailableHint"
+              ? Platform.OS === "web"
+                ? "booking.locationUnavailableHintWeb"
+                : "booking.locationUnavailableHint"
               : null;
+
+  // The location did not come and the field is still empty: in a
+  // browser, keep an ear out for it, so that switching location on from
+  // the phone's quick settings fills the address without another tap
+  // (see watchForDeviceLocation). Typing an address stops the watch: a
+  // position never replaces what the client wrote.
+  const locationMissing =
+    step === "where" &&
+    !pickupAddress &&
+    !pickupPlaceId &&
+    (gpsStatus === "services_disabled" || gpsStatus === "permission_denied" || gpsStatus === "unavailable");
+  useEffect(() => {
+    if (!locationMissing) return;
+    return watchForDeviceLocation(() => setGpsStatus("idle"));
+  }, [locationMissing]);
 
   useEffect(() => {
     if (!session) return;
