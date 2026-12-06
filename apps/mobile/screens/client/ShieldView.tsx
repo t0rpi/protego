@@ -2,7 +2,8 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { Badge, Banner, Disclaimer112, SOSButton, SectionLabel, ServiceCard, Wordmark, tokens, ui } from "@protego/ui";
+import { Badge, Banner, Disclaimer112, SOSButton, SectionLabel, ServiceCard, tokens, ui } from "@protego/ui";
+import { BrandHeader } from "../../lib/brand-lockup";
 
 export type ShieldTool = "walk-with-me" | "circle" | "fake-call";
 
@@ -44,7 +45,7 @@ export function ShieldView({ enabled, holding, countdown, triggering, onHoldStar
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={[styles.head, { paddingTop: insets.top + 22 }]}>
-          <Wordmark size={19} />
+          <BrandHeader />
           <Badge tone="gold" label={t("shield.badge")} />
         </View>
 
