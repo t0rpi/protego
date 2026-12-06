@@ -3,6 +3,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View, type RefreshContr
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Trans, useTranslation } from "react-i18next";
+import { BOOKING_SITUATIONS, type BookingSituation, type BookingSituationKey } from "@protego/domain";
 import { SectionLabel, ServiceCard, TrustBar, TrustBarStrong, Wordmark, tokens, ui } from "@protego/ui";
 
 export type ServiceKey = "protect_ride" | "escort" | "hourly";
@@ -35,7 +36,15 @@ interface HomeViewProps {
   onOpenMission: () => void;
   onVerifyIdentity: () => void;
   onBookService: (service: ServiceKey) => void;
+  /** Opens the booking of an existing service with duration and context already picked. */
+  onBookSituation: (situation: BookingSituation) => void;
 }
+
+const SITUATION_ICON: Record<BookingSituationKey, IoniconName> = {
+  atm: "cash-outline",
+  stranger: "people-outline",
+  club: "musical-notes-outline",
+};
 
 function greetingKey(hour: number, hasName: boolean): string {
   const part = hour >= 5 && hour < 11 ? "Morning" : hour >= 11 && hour < 18 ? "Day" : "Evening";
@@ -65,6 +74,7 @@ export function HomeView({
   onOpenMission,
   onVerifyIdentity,
   onBookService,
+  onBookSituation,
 }: HomeViewProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -76,6 +86,25 @@ export function HomeView({
     { key: "escort", title: t("home.escortTitle"), desc: t("home.escortDesc") },
     { key: "hourly", title: t("home.hourlyTitle"), desc: t("home.hourlyDesc") },
   ];
+
+  // Not services of their own: each opens the booking of one of the
+  // services above with duration and context already picked.
+  const situations = BOOKING_SITUATIONS.map((situation) => {
+    const serviceTitle = situation.service === "escort" ? t("home.escortTitle") : t("home.rideTitle");
+    const name = situation.key === "atm" ? "Atm" : situation.key === "stranger" ? "Stranger" : "Club";
+    return {
+      situation,
+      title: t(`home.situation${name}Title`),
+      desc: t(`home.situation${name}Desc`),
+      meta:
+        situation.durationHours !== null
+          ? t("home.situationMeta", {
+              service: serviceTitle,
+              duration: t("quote.minuteCount", { count: Math.round(situation.durationHours * 60) }),
+            })
+          : serviceTitle,
+    };
+  });
 
   return (
     <View style={styles.container}>
@@ -143,6 +172,21 @@ export function HomeView({
               icon={<Ionicons name={SERVICE_ICON[service.key]} size={26} color={tokens.color.base.goldHi} />}
               trailing={chevron}
               onPress={() => onBookService(service.key)}
+            />
+          ))}
+        </View>
+
+        <SectionLabel style={styles.seg}>{t("home.situations")}</SectionLabel>
+        <View style={[styles.pad, styles.stack]}>
+          {situations.map(({ situation, title, desc, meta }) => (
+            <ServiceCard
+              key={situation.key}
+              size="md"
+              title={title}
+              description={`${desc} ${meta}.`}
+              icon={<Ionicons name={SITUATION_ICON[situation.key]} size={22} color={tokens.color.base.goldHi} />}
+              trailing={chevron}
+              onPress={() => onBookSituation(situation)}
             />
           ))}
         </View>

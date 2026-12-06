@@ -58,6 +58,14 @@
     "done": "Identitate verificată. Bine ai venit!"
   },
   "home": {
+    "situations": "Pentru o situație anume",
+    "situationMeta": "{{service}} · {{duration}}",
+    "situationAtmTitle": "Retrag bani",
+    "situationAtmDesc": "Un agent te însoțește la bancomat sau la bancă.",
+    "situationStrangerTitle": "Mă întâlnesc cu un necunoscut",
+    "situationStrangerDesc": "Un agent e cu tine la întâlnire.",
+    "situationClubTitle": "Ies din club",
+    "situationClubDesc": "Un agent de protecție te preia de la ușă, cu mașina PROTEGO, până acasă.",
     "greetingEvening": "Bună seara, {{name}}.",
     "greetingEveningNoName": "Bună seara.",
     "greetingMorning": "Bună dimineața, {{name}}.",
