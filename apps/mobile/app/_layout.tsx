@@ -10,6 +10,7 @@ import { setupNotificationNavigation } from "../lib/push";
 import { NoticeHost } from "../lib/notice";
 import { appFonts } from "../lib/fonts";
 import { TestBuildBanner } from "../lib/test-build-banner";
+import { NewVersionBanner } from "../lib/new-version-banner";
 import { installWebHead } from "../lib/web-head";
 import { installMaps } from "../lib/maps";
 
@@ -45,6 +46,8 @@ export default function RootLayout() {
         <View style={styles.frame}>
           {/* Only in the build of the public test link (lib/test-build.ts). */}
           {fontsLoaded || fontError ? <TestBuildBanner /> : null}
+          {/* Web only: a tab left open says when a newer version exists. */}
+          {fontsLoaded || fontError ? <NewVersionBanner /> : null}
           {fontsLoaded || fontError ? <RootNavigator /> : <BootSpinner />}
           {/* Founder QA (2026-08-07): a missing Stripe key must fail loudly
               at boot, on every screen — not silently until someone happens

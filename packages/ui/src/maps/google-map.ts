@@ -312,8 +312,8 @@ export function createProtegoMap(
 /* ------------------------------------------------------------------ */
 
 export interface PickerMapController {
-  /** Moves the map so that the pin points at this place. */
-  setCenter(point: LatLng, zoom?: number): void;
+  /** Moves the map so that the pin points at this place, zooming in to `closeUpZoom` when it is further out. */
+  setCenter(point: LatLng, closeUpZoom?: number): void;
   /** Where the pin points now. */
   getCenter(): LatLng;
   /** The person's own position, drawn apart from the pin, with how sure the phone is. */
@@ -360,6 +360,10 @@ export function createPickerMap(
     clickableIcons: false,
     keyboardShortcuts: false,
     gestureHandling: "greedy",
+    // On a laptop the wheel belongs to the page: over a map this tall,
+    // a wheel that zooms traps whoever is scrolling down the form. The
+    // + and - buttons zoom.
+    scrollwheel: false,
   });
 
   let ownDot: google.maps.Circle | null = null;
@@ -374,9 +378,11 @@ export function createPickerMap(
   const idleListener = map.addListener("idle", () => options.onMoveEnd?.(readCenter()));
 
   return {
-    setCenter(point: LatLng, zoom?: number): void {
+    setCenter(point: LatLng, closeUpZoom?: number): void {
       map.setCenter(new maps.LatLng(point.lat, point.lng));
-      if (typeof zoom === "number") map.setZoom(zoom);
+      // Only ever closer: someone already zoomed in on a doorway is not
+      // pulled back out by a jump.
+      if (typeof closeUpZoom === "number" && (map.getZoom() ?? 0) < closeUpZoom) map.setZoom(closeUpZoom);
     },
 
     getCenter: readCenter,

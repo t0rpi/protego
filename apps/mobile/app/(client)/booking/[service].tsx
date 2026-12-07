@@ -19,11 +19,13 @@ import {
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
+  keepsPlaceDetails,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
   pricingZoneFor,
   type AddressPrecision,
+  type DetailedPlace,
   type LatLng,
   type PlaceDetails,
   type PricingZone,
@@ -730,12 +732,24 @@ export default function BookingWizardScreen() {
     precision: destinationPrecision,
     numberStatus: destinationNumberStatus,
   };
+  // The block, staircase and flat belong to one confirmed address. When
+  // another one replaces it they are cleared, unless it is the same
+  // building (the pin nudged onto the right entrance).
+  const pickupDetailsFor = useRef<DetailedPlace | null>(null);
+  const destinationDetailsFor = useRef<DetailedPlace | null>(null);
   function setPickup(next: ConfirmedAddress) {
     setPickupAddress(next.address);
     setPickupPlaceId(next.placeId);
     setPickupPrecision(next.precision);
     setPickupNumberStatus(next.numberStatus);
     setPickupPoint(next.point ?? null);
+    if (isAddressReady(next)) {
+      const place: DetailedPlace = { address: next.address, point: next.point ?? null };
+      if (pickupDetailsFor.current && !keepsPlaceDetails(pickupDetailsFor.current, place)) {
+        setPickupPlace(EMPTY_PLACE_DETAILS);
+      }
+      pickupDetailsFor.current = place;
+    }
   }
 
   // "Confirm the pickup place": the one moment the address under the pin
@@ -762,10 +776,29 @@ export default function BookingWizardScreen() {
         point,
       });
       setPickerMoved(false);
+      // Confirmed from far out, a pin covers a whole block. The map
+      // comes in close on the confirmed point, so the client sees where
+      // it landed and can put it on the right entrance.
+      jumpPickerTo(point);
     } catch {
       setPlaceLookup("error");
     } finally {
       setConfirmingPlace(false);
+    }
+  }
+
+  // The map came to rest. Back on the confirmed point (by "My location"
+  // or by hand), the place counts as confirmed again: there is nothing
+  // new to confirm.
+  function onPickerCenterChange(center: LatLng) {
+    setPickerCenter(center);
+    if (
+      pickupPlaceId &&
+      pickupPoint &&
+      Math.abs(center.lat - pickupPoint.lat) < 0.00005 &&
+      Math.abs(center.lng - pickupPoint.lng) < 0.00005
+    ) {
+      setPickerMoved(false);
     }
   }
 
@@ -830,6 +863,13 @@ export default function BookingWizardScreen() {
     setDestinationPlaceId(next.placeId);
     setDestinationPrecision(next.precision);
     setDestinationNumberStatus(next.numberStatus);
+    if (isAddressReady(next)) {
+      const place: DetailedPlace = { address: next.address };
+      if (destinationDetailsFor.current && !keepsPlaceDetails(destinationDetailsFor.current, place)) {
+        setDestinationPlace(EMPTY_PLACE_DETAILS);
+      }
+      destinationDetailsFor.current = place;
+    }
   }
   const routeKm = Number.parseFloat(distanceKm);
   const routeMeasured = isRide && zones !== null && Number.isFinite(routeKm) && routeKm > 0;
@@ -1151,22 +1191,30 @@ export default function BookingWizardScreen() {
                         setPickerMoved(true);
                         setPlaceLookup("none");
                       }}
-                      onCenterChange={setPickerCenter}
+                      onCenterChange={onPickerCenterChange}
                       onMyLocationPress={onMyLocationPress}
                       onAvailabilityChange={onPickerAvailability}
                       labels={{ ...mapLabels(t), myLocation: t("booking.mapMyLocation"), pin: t("booking.mapPin") }}
                     />
                     {pickerAvailable ? (
                       <>
-                        <Text style={s.note}>
-                          {t(
-                            pickupPlaceId && !pickerMoved
-                              ? "booking.mapConfirmedHint"
-                              : ownPosition || pickerMoved
+                        {pickupPlaceId && !pickerMoved ? (
+                          // The address field may have scrolled off above
+                          // the map: what was confirmed is said here too.
+                          <Text style={s.note}>{t("booking.mapConfirmedHint", { address: pickupAddress })}</Text>
+                        ) : (
+                          <Text style={s.note}>
+                            {t(
+                              // While the position is still being asked for,
+                              // and once it is known, the pin is all there is
+                              // to explain. "We have no position" is said once,
+                              // above the map, with how to turn it on.
+                              ownPosition || pickerMoved || gpsStatus === "idle"
                                 ? "booking.mapPinHint"
                                 : "booking.mapNoLocation"
-                          )}
-                        </Text>
+                            )}
+                          </Text>
+                        )}
                         {placeLookup !== "none" ? (
                           <Text style={s.error}>
                             {t(placeLookup === "noAddress" ? "booking.mapNoAddress" : "booking.mapLookupError")}

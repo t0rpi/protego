@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composePlaceDetails, EMPTY_PLACE_DETAILS, PLACE_DETAILS_MAX_LENGTH } from "./details";
+import { composePlaceDetails, EMPTY_PLACE_DETAILS, keepsPlaceDetails, PLACE_DETAILS_MAX_LENGTH } from "./details";
 
 describe("composePlaceDetails", () => {
   it("stores nothing for a form nobody touched", () => {
@@ -51,5 +51,42 @@ describe("composePlaceDetails", () => {
   it("never exceeds what the mission can store", () => {
     const long = composePlaceDetails({ ...EMPTY_PLACE_DETAILS, kind: "block", stair: "B", note: "x".repeat(400) });
     expect(long.length).toBe(PLACE_DETAILS_MAX_LENGTH);
+  });
+});
+
+describe("keepsPlaceDetails", () => {
+  const door = { lat: 47.0722, lng: 21.9211 };
+
+  it("keeps them when the address reads the same", () => {
+    expect(keepsPlaceDetails({ address: "Strada Republicii 10, Oradea" }, { address: " Strada Republicii 10, Oradea " })).toBe(
+      true
+    );
+  });
+
+  it("keeps them when the pin moved a few metres, onto the right entrance", () => {
+    expect(
+      keepsPlaceDetails(
+        { address: "Strada Republicii 10, Oradea", point: door },
+        { address: "Strada Republicii 12, Oradea", point: { lat: door.lat + 0.0002, lng: door.lng } }
+      )
+    ).toBe(true);
+  });
+
+  it("drops them when the pin went to another building", () => {
+    expect(
+      keepsPlaceDetails(
+        { address: "Strada Republicii 10, Oradea", point: door },
+        { address: "Strada Primăriei 3, Oradea", point: { lat: door.lat + 0.002, lng: door.lng } }
+      )
+    ).toBe(false);
+  });
+
+  it("drops them for another address when a point is missing", () => {
+    expect(
+      keepsPlaceDetails({ address: "Strada Republicii 10, Oradea", point: door }, { address: "Strada Primăriei 3, Oradea" })
+    ).toBe(false);
+    expect(keepsPlaceDetails({ address: "Strada Republicii 10, Oradea" }, { address: "Strada Primăriei 3, Oradea" })).toBe(
+      false
+    );
   });
 });
