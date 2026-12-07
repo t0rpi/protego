@@ -66,3 +66,57 @@ export function withStreetNumber(streetAddress: string, number: string): string 
   if (comma === -1) return `${streetAddress.trim()} ${trimmedNumber}`;
   return `${streetAddress.slice(0, comma).trim()} ${trimmedNumber}${streetAddress.slice(comma)}`;
 }
+
+/** One of Google's answers for a point, as far as choosing among them needs. */
+export interface PinCandidate {
+  formatted_address: string;
+  place_id: string;
+  types?: readonly string[];
+  has_street_number?: boolean;
+}
+
+export interface PinAddress<T extends PinCandidate> {
+  place: T;
+  /**
+   * True when the address is not the pin's own spot but the nearest one
+   * Google can name: the pin stands where no address is known (a car
+   * park, a yard, a field next to a road). The address is then read as
+   * "near ...", and the pin's point is what the agent is sent to.
+   */
+  near: boolean;
+}
+
+/**
+ * The address to show for a point chosen on the map, from Google's
+ * answers for that point (most exact first).
+ *
+ * Where no address is known Google answers first with a location code
+ * ("2XP9+J3 Oradea"): exact, and unreadable to a client, an agent or a
+ * dispatcher. The first answer a person can read is used instead - a
+ * numbered address, a named place or a street - and marked `near` when
+ * it was not the first one.
+ *
+ * Null when none of the answers is something an agent can be sent to
+ * (only a code, a district, a city): the pin has to move closer to a
+ * street, or the address has to be typed.
+ *
+ * Stricter than addressPrecision() on purpose: that one accepts types
+ * it does not know, as every typed address was before it existed; an
+ * answer nobody typed has to be recognised to be used.
+ */
+export function pinAddress<T extends PinCandidate>(candidates: readonly T[]): PinAddress<T> | null {
+  const first = candidates[0];
+  if (!first) return null;
+  for (const candidate of candidates) {
+    if (isReadablePlace(candidate)) return { place: candidate, near: candidate !== first };
+  }
+  return null;
+}
+
+function isReadablePlace(candidate: PinCandidate): boolean {
+  const types = candidate.types ?? [];
+  if (types.includes("plus_code")) return false;
+  if (candidate.has_street_number === true) return true;
+  if (types.includes("route")) return true;
+  return types.some((type) => EXACT_TYPES.has(type));
+}

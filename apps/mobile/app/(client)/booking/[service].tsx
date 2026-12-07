@@ -15,11 +15,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
-  addressPrecision,
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
   keepsPlaceDetails,
+  pinAddress,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
@@ -56,7 +56,7 @@ import { AbandonBooking } from "../../../lib/abandon-booking";
 import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
-import { computeRoute, geocodeAddress, reverseGeocode } from "../../../lib/places";
+import { computeRoute, geocodeAddress, reverseGeocodeForPin } from "../../../lib/places";
 import {
   getCurrentDevicePosition,
   getCurrentPickupLocation,
@@ -212,6 +212,11 @@ export default function BookingWizardScreen() {
   // now; sending it with the mission is the next step and needs a
   // database change.
   const [pickupPoint, setPickupPoint] = useState<LatLng | null>(null);
+  // Set when the pickup was confirmed under the pin (not typed): which
+  // address that was, and whether it is the pin's own spot or only the
+  // nearest street Google could name. The pin's point then goes with
+  // the mission and is where the route starts.
+  const [pinInfo, setPinInfo] = useState<{ address: string; near: boolean } | null>(null);
 
   // The pickup map (founder, 2026-12-06: "the map first, and me on it
   // if my location is on, like Uber and Bolt"). Browser only for now:
@@ -423,6 +428,9 @@ export default function BookingWizardScreen() {
   }, [session, missionId, serviceKey]);
 
   const isRideForDistance = serviceKey === "protect_ride";
+  const pickupPinned = pinInfo !== null && pinInfo.address === pickupAddress && pickupPoint !== null;
+  const pinnedLat = pickupPinned ? pickupPoint.lat : null;
+  const pinnedLng = pickupPinned ? pickupPoint.lng : null;
   useEffect(() => {
     if (!isRideForDistance) return;
     const hasPlaceIds = Boolean(pickupPlaceId && destinationPlaceId);
@@ -449,6 +457,11 @@ export default function BookingWizardScreen() {
         destinationPlaceId: destinationPlaceId,
         originAddress: pickupAddress,
         destinationAddress: destinationAddress,
+        // A pickup confirmed under the pin is measured from the pin. A
+        // typed one is measured from its address, as before: its point
+        // is only that address looked up, and asking again would cost a
+        // second route for the same answer.
+        originPoint: pinnedLat !== null && pinnedLng !== null ? { lat: pinnedLat, lng: pinnedLng } : null,
       })
         .then((route) => {
           if (cancelled) return;
@@ -473,7 +486,7 @@ export default function BookingWizardScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isRideForDistance, pickupPlaceId, destinationPlaceId, pickupAddress, destinationAddress]);
+  }, [isRideForDistance, pickupPlaceId, destinationPlaceId, pickupAddress, destinationAddress, pinnedLat, pinnedLng]);
 
   useEffect(() => {
     if (step !== "where" || gpsStatus !== "idle" || pickupAddress || pickupPlaceId) return;
@@ -761,17 +774,23 @@ export default function BookingWizardScreen() {
     setConfirmingPlace(true);
     setPlaceLookup("none");
     try {
-      const result = await reverseGeocode(point.lat, point.lng);
-      const precision = result ? addressPrecision(result.types ?? [], result.has_street_number === true) : "area";
-      if (!result || precision === "area") {
+      // Google's answers for the point, most exact first; where it only
+      // has a location code the nearest street is used and said to be
+      // "near" (pinAddress, @protego/domain).
+      const chosen = pinAddress(await reverseGeocodeForPin(point.lat, point.lng));
+      if (!chosen) {
         // Nothing an agent can be sent to (a field, a whole district).
         setPlaceLookup("noAddress");
         return;
       }
+      setPinInfo({ address: chosen.place.formatted_address, near: chosen.near });
       setPickup({
-        address: result.formatted_address,
-        placeId: result.place_id,
-        precision,
+        address: chosen.place.formatted_address,
+        placeId: chosen.place.place_id,
+        // The pin is the exact place, whatever the address says: a street
+        // with no number needs no "what number?" when the point itself
+        // travels with the mission.
+        precision: "exact",
         numberStatus: null,
         point,
       });
@@ -955,6 +974,10 @@ export default function BookingWizardScreen() {
         pickup_address: pickupAddress || null,
         destination_address: isRide ? destinationAddress || null : null,
         pickup_details: pickupDetails.trim() || null,
+        // The point under the pin (or of the typed address the map showed
+        // the pin on). Six decimals, as stored. Null without the map.
+        pickup_lat: usePicker && pickupPoint ? Math.round(pickupPoint.lat * 1e6) / 1e6 : null,
+        pickup_lng: usePicker && pickupPoint ? Math.round(pickupPoint.lng * 1e6) / 1e6 : null,
         destination_details: isRide ? destinationDetails.trim() || null : null,
         party_size: partySize,
         scheduled_at: scheduledAt,
@@ -1201,7 +1224,11 @@ export default function BookingWizardScreen() {
                         {pickupPlaceId && !pickerMoved ? (
                           // The address field may have scrolled off above
                           // the map: what was confirmed is said here too.
-                          <Text style={s.note}>{t("booking.mapConfirmedHint", { address: pickupAddress })}</Text>
+                          <Text style={s.note}>
+                            {t(pickupPinned && pinInfo?.near ? "booking.mapConfirmedNearHint" : "booking.mapConfirmedHint", {
+                              address: pickupAddress,
+                            })}
+                          </Text>
                         ) : (
                           <Text style={s.note}>
                             {t(

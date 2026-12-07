@@ -8,6 +8,10 @@
 // to the disclosed default estimate regardless of what was typed
 // (founder QA finding, 2026-08-03). Same server-only key trust
 // boundary as places-autocomplete.
+//
+// The origin can also be given as a point (origin_lat, origin_lng): the
+// pickup the client confirmed on the map. It then takes precedence over
+// the origin's place_id and address.
 import { corsHeaders, getCallerUserId, getGoogleMapsApiKey, jsonResponse } from "../_shared/clients.ts";
 
 interface LatLng {
@@ -39,7 +43,8 @@ Deno.serve(async (req) => {
   try {
     await getCallerUserId(req);
 
-    const { origin_place_id, destination_place_id, origin_address, destination_address } = await req.json();
+    const { origin_place_id, destination_place_id, origin_address, destination_address, origin_lat, origin_lng } =
+      await req.json();
 
     const apiKey = getGoogleMapsApiKey();
 
@@ -54,8 +59,19 @@ Deno.serve(async (req) => {
       throw new Error("each endpoint needs either a place_id or an address");
     }
 
+    // The pickup confirmed on the map (the pin, 2026-12-07): the route
+    // starts at that point, not at wherever the address's own point is.
+    // On a long street, or in a car park, the two can be far apart.
+    const originPoint =
+      typeof origin_lat === "number" &&
+      typeof origin_lng === "number" &&
+      Math.abs(origin_lat) <= 90 &&
+      Math.abs(origin_lng) <= 180
+        ? { location: { latLng: { latitude: origin_lat, longitude: origin_lng } } }
+        : null;
+
     const [origin, destination] = await Promise.all([
-      resolveWaypoint(origin_place_id, origin_address),
+      originPoint ?? resolveWaypoint(origin_place_id, origin_address),
       resolveWaypoint(destination_place_id, destination_address),
     ]);
 

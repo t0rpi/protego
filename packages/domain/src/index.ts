@@ -81,8 +81,8 @@ export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tr
 
 export { formatMoney } from "./format/money";
 
-export { addressPrecision, withStreetNumber } from "./address/precision";
-export type { AddressPrecision } from "./address/precision";
+export { addressPrecision, pinAddress, withStreetNumber } from "./address/precision";
+export type { AddressPrecision, PinAddress, PinCandidate } from "./address/precision";
 
 export {
   composePlaceDetails,

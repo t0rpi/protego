@@ -744,6 +744,8 @@ export type Database = {
           party_size: number
           pickup_address: string | null
           pickup_details: string | null
+          pickup_lat: number | null
+          pickup_lng: number | null
           protected_person_id: string | null
           risk_level: string
           return_started_at: string | null
@@ -781,6 +783,8 @@ export type Database = {
           party_size?: number
           pickup_address?: string | null
           pickup_details?: string | null
+          pickup_lat?: number | null
+          pickup_lng?: number | null
           protected_person_id?: string | null
           risk_level?: string
           return_started_at?: string | null
@@ -818,6 +822,8 @@ export type Database = {
           party_size?: number
           pickup_address?: string | null
           pickup_details?: string | null
+          pickup_lat?: number | null
+          pickup_lng?: number | null
           protected_person_id?: string | null
           risk_level?: string
           return_started_at?: string | null
@@ -1891,6 +1897,8 @@ export type Database = {
           party_size: number | null
           pickup_address: string | null
           pickup_details: string | null
+          pickup_lat: number | null
+          pickup_lng: number | null
           protected_person_name: string | null
           protected_person_relation:
             | Database["public"]["Enums"]["protected_person_relation"]
