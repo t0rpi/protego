@@ -24,6 +24,7 @@ import {
   parseBookingPreset,
   parsePricingZones,
   pricingZoneFor,
+  waitOutcome,
   type AddressPrecision,
   type DetailedPlace,
   type LatLng,
@@ -396,6 +397,32 @@ export default function BookingWizardScreen() {
     }, 4000);
     return () => clearInterval(interval);
   }, [step, riskLevel, missionId, router]);
+
+  // After payment a normal-risk mission waits for an agent to accept.
+  // This screen used to stay on "looking for an agent" whatever happened
+  // next: the client learned that someone had accepted only by tapping
+  // "follow live" (founder, live test of 2026-12-10). It now reads the
+  // status every few seconds while it is in front and gives way to the
+  // mission screen, which says who is coming, or what happened if the
+  // mission was called off. Only while in front: once the client has
+  // tapped through, the mission screen keeps itself current.
+  useFocusEffect(
+    useCallback(() => {
+      if (step !== "result" || riskLevel === "high" || !missionId) return;
+      let stopped = false;
+      const interval = setInterval(async () => {
+        const { data } = await supabase.from("missions").select("status").eq("id", missionId).single();
+        if (stopped || waitOutcome(data?.status) === "waiting") return;
+        stopped = true;
+        clearInterval(interval);
+        router.replace(`/mission/${missionId}`);
+      }, 4000);
+      return () => {
+        stopped = true;
+        clearInterval(interval);
+      };
+    }, [step, riskLevel, missionId, router])
+  );
 
   useEffect(() => {
     if (!session || missionId) return;
@@ -1152,6 +1179,7 @@ export default function BookingWizardScreen() {
                 <Ionicons name="checkmark" size={34} color={tokens.color.base.goldHi} />
               </View>
               <Text style={[s.title, local.centerText]}>{t("pay.done")}</Text>
+              <Text style={[s.note, local.centerText]}>{t("pay.waitingNote")}</Text>
               {verificationCode ? (
                 <Card style={local.codeCard}>
                   <Text style={local.codeLabel}>{t("agentAssigned.code")}</Text>

@@ -2,6 +2,8 @@ export { MISSION_STATUSES } from "./missions/status";
 export type { MissionStatus } from "./missions/status";
 export { bookedTimeStatus, EXTENSION_PROMPT_MINUTES } from "./missions/booked-time";
 export type { BookedTimeInput, BookedTimePhase, BookedTimeStatus } from "./missions/booked-time";
+export { agentStillToMeet, assignedAgentFacts, showsAssignedAgent, waitOutcome } from "./missions/assigned-agent";
+export type { AssignedAgentFacts, AssignedAgentInput, WaitOutcome } from "./missions/assigned-agent";
 
 export {
   canConfirmMission,

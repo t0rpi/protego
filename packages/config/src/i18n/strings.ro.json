@@ -408,7 +408,8 @@
     "processing": "Se preautorizează…",
     "done": "Plata preautorizată. Căutăm agentul potrivit…",
     "canceled": "Plata nu a fost făcută și nu s-a blocat nicio sumă pe card. Poți încerca din nou.",
-    "loadError": "Formularul de plată nu s-a putut încărca. Încearcă din nou."
+    "loadError": "Formularul de plată nu s-a putut încărca. Încearcă din nou.",
+    "waitingNote": "Nu trebuie să faci nimic. Când un agent acceptă, ecranul se schimbă singur și vezi cine vine."
   },
   "review": {
     "pill": "Misiune în verificare",
@@ -492,7 +493,17 @@
     "cancelAfterAcceptFeeScheduled": "Cu cel puțin {{min}} min înainte de ora rezervată nu plătești nimic; mai târziu se reține taxa de anulare: {{pct}}% din preț, cel puțin {{minimum}} lei.",
     "closedByDispatchClientFree": "Dispeceratul a închis misiunea la cererea ta. Nu plătești nimic: suma blocată pe card se deblochează (în cât timp, depinde de banca ta).",
     "mapZoomIn": "Mărește harta",
-    "mapZoomOut": "Micșorează harta"
+    "mapZoomOut": "Micșorează harta",
+    "enrouteNoEta": "Agentul e pe drum",
+    "agentCardLabel": "Agentul tău",
+    "agentCardTeamLabel": "Agenții tăi",
+    "agentUnnamed": "Agent PROTEGO",
+    "agentRating": "Notă {{rating}}",
+    "agentMissions_one": "{{count}} misiune încheiată",
+    "agentMissions_few": "{{count}} misiuni încheiate",
+    "agentMissions_other": "{{count}} de misiuni încheiate",
+    "agentCheckHint": "La sosire, întreabă-l cum îl cheamă și cere-i codul misiunii. Dacă nu se potrivesc, nu pleca cu el.",
+    "agentCheckHintTeam": "La sosire, întreabă-i cum îi cheamă și cere-le codul misiunii. Dacă nu se potrivesc, nu pleca cu ei."
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
