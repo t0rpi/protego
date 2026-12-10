@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
 import { authStyles } from "../../lib/auth-styles";
 import { BrandLockup } from "../../lib/brand-lockup";
+import { currentAudience } from "../../lib/entrance";
 
 /**
  * Dev/QA-only entry point: email+password sign-in for seeded test accounts
@@ -55,6 +56,8 @@ export default function DevLoginScreen() {
   }
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !loading;
+  // At the agents' door (agent.<domain>) the screen says so.
+  const forAgents = currentAudience() === "agent";
 
   return (
     <KeyboardAvoidingView
@@ -62,9 +65,9 @@ export default function DevLoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView contentContainerStyle={authStyles.container} keyboardShouldPersistTaps="handled">
-        <BrandLockup />
-        <Text style={authStyles.title}>{t("testLogin.title")}</Text>
-        <Text style={authStyles.intro}>{t("testLogin.intro")}</Text>
+        <BrandLockup tag={forAgents ? t("entrance.agentTag") : undefined} />
+        <Text style={authStyles.title}>{t(forAgents ? "testLogin.titleAgent" : "testLogin.title")}</Text>
+        <Text style={authStyles.intro}>{t(forAgents ? "testLogin.introAgent" : "testLogin.intro")}</Text>
 
         <View>
           <Text style={authStyles.label}>{t("testLogin.email")}</Text>
