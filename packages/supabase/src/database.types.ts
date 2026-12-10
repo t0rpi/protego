@@ -2012,6 +2012,15 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: undefined
       }
+      client_mission_agents: {
+        Args: { p_mission_id: string }
+        Returns: {
+          accepted_at: string
+          agent_name: string
+          missions_done: number
+          rating: number
+        }[]
+      }
       complete_mission: {
         Args: { p_mission_id: string; p_summary?: string }
         Returns: Json

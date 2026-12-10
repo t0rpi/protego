@@ -408,7 +408,8 @@
     "processing": "Pre-authorizing…",
     "done": "Payment pre-authorized. Finding the right agent…",
     "canceled": "The payment wasn't made and nothing was held on your card. You can try again.",
-    "loadError": "The payment form could not be loaded. Please try again."
+    "loadError": "The payment form could not be loaded. Please try again.",
+    "waitingNote": "There is nothing you need to do. When an agent accepts, this screen changes by itself and shows who is coming."
   },
   "review": {
     "pill": "Mission under review",
@@ -492,7 +493,17 @@
     "cancelAfterAcceptFeeScheduled": "At least {{min}} min before the booked time you pay nothing; later than that the cancellation fee is kept: {{pct}}% of the price, at least {{minimum}} lei.",
     "closedByDispatchClientFree": "Dispatch closed the mission at your request. You pay nothing: the amount held on your card is released (how fast depends on your bank).",
     "mapZoomIn": "Zoom in",
-    "mapZoomOut": "Zoom out"
+    "mapZoomOut": "Zoom out",
+    "enrouteNoEta": "Your agent is on the way",
+    "agentCardLabel": "Your agent",
+    "agentCardTeamLabel": "Your agents",
+    "agentUnnamed": "PROTEGO agent",
+    "agentRating": "Rating {{rating}}",
+    "agentMissions_one": "{{count}} completed mission",
+    "agentMissions_few": "{{count}} completed missions",
+    "agentMissions_other": "{{count}} completed missions",
+    "agentCheckHint": "On arrival, ask for their name and for the mission code. If they do not match, do not leave with them.",
+    "agentCheckHintTeam": "On arrival, ask for their names and for the mission code. If they do not match, do not leave with them."
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",

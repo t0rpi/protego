@@ -15,6 +15,7 @@ import { formatTime } from "../../../lib/format";
 import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
+import { AssignedAgentCard, useMissionAgents } from "../../../lib/mission-agents";
 
 interface MissionInfo {
   status: string;
@@ -294,6 +295,10 @@ export default function ClientMissionScreen() {
     };
   }, [missionId, liveStatus, liveServiceKey, paidExtensions]);
 
+  // Who is coming: the agent who accepted, read again with each
+  // refresh until the client has met them (lib/mission-agents.tsx).
+  const agents = useMissionAgents(missionId, liveStatus, nowMs);
+
   // The pins and the route for the map, asked for once per pair of
   // addresses (lib/use-mission-route.ts).
   const routeInfo = useMissionRoute(
@@ -483,11 +488,20 @@ export default function ClientMissionScreen() {
         {["enroute", "arrived", "active", "done"].includes(mission.status) ? (
           <StatusPill
             status={mission.status as MissionDisplayStatus}
-            label={t(`tracking.${mission.status}` as "tracking.enroute", { eta: "—", code: mission.verification_code ?? "" })}
+            // No arrival time is worked out yet, so "on the way" is said
+            // without one (it used to end in a dash).
+            label={
+              mission.status === "enroute"
+                ? t("tracking.enrouteNoEta")
+                : t(`tracking.${mission.status}` as "tracking.arrived", { code: mission.verification_code ?? "" })
+            }
           />
         ) : (
           <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
         )}
+
+        {/* Who is coming, from the moment an agent accepts. */}
+        <AssignedAgentCard agents={agents} status={mission.status} />
 
         {/* Round trip, while protection is active: where the mission stands. */}
         {mission.status === "active" && mission.round_trip_requested ? (
