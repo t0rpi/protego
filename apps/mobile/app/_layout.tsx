@@ -11,6 +11,7 @@ import { NoticeHost } from "../lib/notice";
 import { appFonts } from "../lib/fonts";
 import { TestBuildBanner } from "../lib/test-build-banner";
 import { NewVersionBanner } from "../lib/new-version-banner";
+import { useEntrance, WrongEntrance } from "../lib/entrance";
 import { installWebHead } from "../lib/web-head";
 import { installMaps } from "../lib/maps";
 
@@ -85,6 +86,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.semantic.surfaceApp,
     overflow: "hidden",
   },
+  shown: {
+    flex: 1,
+  },
+  hidden: {
+    display: "none",
+  },
   boot: {
     flex: 1,
     alignItems: "center",
@@ -113,20 +120,33 @@ const styles = StyleSheet.create({
  */
 function RootNavigator() {
   const { session, loading } = useAuth();
+  const entrance = useEntrance(session?.user.id ?? null);
 
   if (loading) {
     return <BootSpinner />;
   }
 
+  // The two doors (lib/entrance.tsx): at `agent.<domain>` only agent
+  // accounts get the app, at `app.<domain>` agent accounts are sent to
+  // their own door. The navigator stays mounted underneath and is only
+  // hidden: taking it out of the tree while a sign-in or a sign-out is
+  // navigating is exactly the race the comment above warns about.
+  const hidden = entrance.checking || entrance.blocked;
   return (
-    <Stack screenOptions={{ headerShown: false, title: "PROTEGO" }}>
-      <Stack.Protected guard={Boolean(session)}>
-        <Stack.Screen name="(client)" />
-        <Stack.Screen name="agent" />
-      </Stack.Protected>
-      <Stack.Protected guard={!session}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <View style={hidden ? styles.hidden : styles.shown}>
+        <Stack screenOptions={{ headerShown: false, title: "PROTEGO" }}>
+          <Stack.Protected guard={Boolean(session)}>
+            <Stack.Screen name="(client)" />
+            <Stack.Screen name="agent" />
+          </Stack.Protected>
+          <Stack.Protected guard={!session}>
+            <Stack.Screen name="(auth)" />
+          </Stack.Protected>
+        </Stack>
+      </View>
+      {entrance.checking ? <BootSpinner /> : null}
+      {entrance.blocked ? <WrongEntrance accountKind={entrance.accountKind} /> : null}
+    </>
   );
 }

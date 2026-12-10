@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { audienceForHost } from "@protego/domain";
 
 /**
  * What a phone's browser needs in order to put the web app on the home
@@ -25,7 +26,10 @@ export function installWebHead(): void {
     document.head.appendChild(element);
   };
 
-  add("link", { rel: "manifest", href: "/manifest.json" });
+  // At the agents' door the home-screen icon is named "PROTEGO Agent",
+  // so someone who is both a client and an agent can tell the two apart.
+  const forAgents = audienceForHost(window.location.hostname) === "agent";
+  add("link", { rel: "manifest", href: forAgents ? "/manifest-agent.json" : "/manifest.json" });
   // The browser tab: the wolf alone, drawn for small sizes (the design's
   // favicon.svg). The PNG stays for browsers that do not take an SVG icon.
   add("link", { rel: "icon", type: "image/png", href: "/icon-192.png" });
@@ -35,5 +39,8 @@ export function installWebHead(): void {
   add("meta", { name: "mobile-web-app-capable", content: "yes" });
   add("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
   add("meta", { name: "apple-mobile-web-app-status-bar-style", content: "black" });
-  add("meta", { name: "apple-mobile-web-app-title", content: "PROTEGO" });
+  add("meta", { name: "apple-mobile-web-app-title", content: forAgents ? "PROTEGO Agent" : "PROTEGO" });
+  // The browser tab says whose door it is too. Nothing else in the app
+  // sets the page title, so once is enough.
+  if (forAgents) document.title = "PROTEGO Agent";
 }

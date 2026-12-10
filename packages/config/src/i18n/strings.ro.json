@@ -732,6 +732,17 @@
     "show": "Arată",
     "hide": "Ascunde",
     "submit": "Intră",
-    "wrong": "E-mailul sau parola nu sunt corecte."
+    "wrong": "E-mailul sau parola nu sunt corecte.",
+    "titleAgent": "Intră în contul de agent",
+    "introAgent": "Aceasta e intrarea agenților, în versiunea de test a aplicației PROTEGO. Se intră doar cu un cont de agent primit de la noi."
+  },
+  "entrance": {
+    "agentTag": "Agent",
+    "wrongAgentTitle": "Acesta e un cont de agent",
+    "wrongAgentBody": "Aplicația pentru clienți nu se folosește cu un cont de agent. Agenții intră la adresa:",
+    "wrongClientTitle": "Aici intră doar agenții",
+    "wrongClientBody": "Contul acesta e de client. Aplicația pentru clienți e la adresa:",
+    "wrongStaffBody": "Contul acesta e de dispecer sau de administrator. Aici intră doar agenții PROTEGO.",
+    "open": "Deschide {{host}}"
   }
 }

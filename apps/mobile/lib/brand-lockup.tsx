@@ -13,7 +13,7 @@ const wolfMark = require("../assets/brand/wolf-mark.png") as number;
  * wordmark, with the tagline. It opens the sign-in screens, the first
  * thing a person sees of the app.
  */
-export function BrandLockup() {
+export function BrandLockup({ tag }: { tag?: string } = {}) {
   const { t } = useTranslation();
   // The wordmark is the heading; the wolf is decoration. The group used
   // to be a heading too, which put a heading inside a heading on web.
@@ -21,6 +21,8 @@ export function BrandLockup() {
     <View style={styles.brand}>
       <Image source={wolf} style={styles.wolf} accessibilityIgnoresInvertColors />
       <Wordmark size={30} />
+      {/* Whose door this is, when it is not everyone's ("Agent"). */}
+      {tag ? <Text style={styles.tag}>{tag}</Text> : null}
       <Text style={styles.tagline}>{t("common.tagline")}</Text>
     </View>
   );
@@ -65,6 +67,19 @@ const styles = StyleSheet.create({
   wolf: {
     width: 96,
     height: 96,
+  },
+  tag: {
+    color: tokens.color.base.gold,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 4,
+    textTransform: "uppercase",
+    borderWidth: 1,
+    borderColor: tokens.color.base.gold,
+    borderRadius: 999,
+    paddingVertical: 3,
+    paddingHorizontal: 12,
+    overflow: "hidden",
   },
   tagline: {
     color: tokens.color.base.steel,

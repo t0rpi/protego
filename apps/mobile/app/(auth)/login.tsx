@@ -4,6 +4,7 @@ import { Link, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
 import { BrandLockup } from "../../lib/brand-lockup";
+import { currentAudience } from "../../lib/entrance";
 import { authStyles } from "../../lib/auth-styles";
 
 /**
@@ -41,7 +42,7 @@ export default function LoginScreen() {
 
   return (
     <View style={authStyles.container}>
-      <BrandLockup />
+      <BrandLockup tag={currentAudience() === "agent" ? t("entrance.agentTag") : undefined} />
 
       <View>
         <Text style={authStyles.label}>{t("auth.phone")}</Text>

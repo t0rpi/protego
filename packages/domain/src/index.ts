@@ -103,3 +103,5 @@ export type {
   BookingSituation,
   BookingSituationKey,
 } from "./missions/situations";
+export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
+export type { Audience, EntranceVerdict } from "./entrance/audience";

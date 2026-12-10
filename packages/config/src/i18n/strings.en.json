@@ -732,6 +732,17 @@
     "show": "Show",
     "hide": "Hide",
     "submit": "Sign in",
-    "wrong": "The e-mail or the password is not correct."
+    "wrong": "The e-mail or the password is not correct.",
+    "titleAgent": "Sign in to your agent account",
+    "introAgent": "This is the agents' entrance, in the test version of the PROTEGO app. Only an agent account we gave you can sign in."
+  },
+  "entrance": {
+    "agentTag": "Agent",
+    "wrongAgentTitle": "This is an agent account",
+    "wrongAgentBody": "The client app is not used with an agent account. Agents sign in at:",
+    "wrongClientTitle": "Only agents sign in here",
+    "wrongClientBody": "This is a client account. The client app is at:",
+    "wrongStaffBody": "This is a dispatcher or administrator account. Only PROTEGO agents sign in here.",
+    "open": "Open {{host}}"
   }
 }
