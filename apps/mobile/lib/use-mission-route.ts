@@ -9,11 +9,13 @@ export interface MissionRoute {
 }
 
 /**
- * The points a mission's map needs, from its two text addresses.
+ * The points a mission's map needs.
  *
- * Missions store addresses as text, never coordinates, so this is where
- * they become pins: the route when there is a destination, the pickup
- * point alone when there is not. It asks once per distinct pair of
+ * A mission stores its addresses as text and, when the client chose the
+ * pickup on the map, the pickup's exact point (missions.pickup_lat/lng).
+ * This is where they become pins: the route when there is a
+ * destination, the pickup alone when there is not. With a stored point
+ * the pickup pin is that point, and the route starts from it. It asks once per distinct pair of
  * addresses: the screens that use it re-read their mission every few
  * seconds, and each question to Google is counted.
  *
@@ -23,10 +25,13 @@ export interface MissionRoute {
  */
 export function useMissionRoute(
   pickupAddress: string | null | undefined,
-  destinationAddress: string | null | undefined
+  destinationAddress: string | null | undefined,
+  pickupPoint?: { lat: number; lng: number } | null
 ): MissionRoute | null {
   const [route, setRoute] = useState<MissionRoute | null>(null);
   const askedFor = useRef<string | null>(null);
+  const pointLat = pickupPoint?.lat ?? null;
+  const pointLng = pickupPoint?.lng ?? null;
 
   useEffect(() => {
     if (!pickupAddress) {
@@ -35,19 +40,28 @@ export function useMissionRoute(
       setRoute(null);
       return;
     }
-    const key = `${pickupAddress}|${destinationAddress ?? ""}`;
+    const point = pointLat !== null && pointLng !== null ? { lat: pointLat, lng: pointLng } : null;
+    const key = `${pickupAddress}|${destinationAddress ?? ""}|${point ? `${point.lat},${point.lng}` : ""}`;
     if (askedFor.current === key) return;
     askedFor.current = key;
 
     let cancelled = false;
     if (destinationAddress) {
-      computeRoute({ originAddress: pickupAddress, destinationAddress })
+      computeRoute({ originAddress: pickupAddress, destinationAddress, originPoint: point })
         .then((result) => {
-          if (!cancelled) setRoute({ origin: result.origin, destination: result.destination, polyline: result.polyline });
+          // The stored point is the pickup, to the metre; the route's own
+          // start is where Google put the car on the nearest road.
+          if (!cancelled) {
+            setRoute({ origin: point ?? result.origin, destination: result.destination, polyline: result.polyline });
+          }
         })
         .catch(() => {
-          if (!cancelled) setRoute(null);
+          // No route, but the pickup itself is known: the map can still show it.
+          if (!cancelled) setRoute(point ? { origin: point, destination: null, polyline: null } : null);
         });
+    } else if (point) {
+      // Nothing to ask: the mission carries its pickup point.
+      setRoute({ origin: point, destination: null, polyline: null });
     } else {
       geocodeAddress(pickupAddress)
         .then((result) => {
@@ -61,7 +75,7 @@ export function useMissionRoute(
     return () => {
       cancelled = true;
     };
-  }, [pickupAddress, destinationAddress]);
+  }, [pickupAddress, destinationAddress, pointLat, pointLng]);
 
   return route;
 }

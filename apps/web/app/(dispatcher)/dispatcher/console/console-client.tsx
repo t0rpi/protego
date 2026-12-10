@@ -534,6 +534,9 @@ function paidAddons(detail: {
 
 interface QueueDetail {
   pickup_address: string | null;
+  /** The exact pickup point the client confirmed on the map; null for a booking made without it. */
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   destination_address: string | null;
   pickup_details: string | null;
   destination_details: string | null;
@@ -621,7 +624,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "status, pickup_address, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
+        "status, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
       )
       .eq("id", missionId)
       .single();
@@ -642,6 +645,8 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     ]);
     setDetail({
       pickup_address: m.pickup_address,
+      pickup_lat: m.pickup_lat ?? null,
+      pickup_lng: m.pickup_lng ?? null,
       destination_address: m.destination_address,
       pickup_details: m.pickup_details,
       destination_details: m.destination_details,
@@ -1169,6 +1174,21 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 <p>
                   <span className="text-[var(--text-secondary)]">Preluare:</span> {detail.pickup_address ?? "—"}
                   {detail.pickup_details ? ` · ${detail.pickup_details}` : ""}
+                  {detail.pickup_lat !== null && detail.pickup_lng !== null ? (
+                    <>
+                      {" · "}
+                      {/* The pin the client confirmed. Opens Google Maps on that
+                          point, so the dispatcher can talk an agent to the door. */}
+                      <a
+                        className="underline text-[var(--gold)]"
+                        href={`https://www.google.com/maps/search/?api=1&query=${detail.pickup_lat}%2C${detail.pickup_lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        punctul exact pe hartă
+                      </a>
+                    </>
+                  ) : null}
                 </p>
                 {detail.destination_address ? (
                   <p>

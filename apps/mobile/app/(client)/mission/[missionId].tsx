@@ -19,6 +19,9 @@ import { ContinueRideButton } from "../../../lib/continue-ride-button";
 interface MissionInfo {
   status: string;
   pickup_address: string | null;
+  /** The exact pickup point confirmed on the map; null for a booking made without it. */
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   destination_address: string | null;
   verification_code: string | null;
   mobility: string;
@@ -139,7 +142,7 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
+      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -293,7 +296,13 @@ export default function ClientMissionScreen() {
 
   // The pins and the route for the map, asked for once per pair of
   // addresses (lib/use-mission-route.ts).
-  const routeInfo = useMissionRoute(mission?.pickup_address, mission?.destination_address);
+  const routeInfo = useMissionRoute(
+    mission?.pickup_address,
+    mission?.destination_address,
+    typeof mission?.pickup_lat === "number" && typeof mission.pickup_lng === "number"
+      ? { lat: mission.pickup_lat, lng: mission.pickup_lng }
+      : null
+  );
 
   async function sendMessage() {
     if (!missionId || !session || !messageBody.trim()) return;

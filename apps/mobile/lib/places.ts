@@ -68,6 +68,25 @@ export async function reverseGeocode(lat: number, lng: number): Promise<GeocodeR
 }
 
 /**
+ * Everything Google names at a point chosen on the map, most exact
+ * first, for @protego/domain's pinAddress() to choose from: where no
+ * address is known the first answer is a location code, and the street
+ * next to it comes second.
+ *
+ * One lookup, the same one reverseGeocode() makes. An older server
+ * function answers with the first result only; that one is then all
+ * there is to choose from.
+ */
+export async function reverseGeocodeForPin(lat: number, lng: number): Promise<GeocodeResult[]> {
+  const { data, error } = await supabase.functions.invoke("geocode-address", {
+    body: { lat, lng },
+  });
+  if (error) throw error;
+  if (Array.isArray(data.candidates)) return data.candidates;
+  return data.result ? [data.result] : [];
+}
+
+/**
  * Prefers a selected suggestion's place_id for each endpoint when
  * available; falls back to geocoding the raw typed text server-side
  * otherwise. This matters — most real bookings never tap a suggestion
@@ -80,16 +99,27 @@ interface RouteEndpointParams {
   destinationPlaceId?: string | null;
   originAddress?: string;
   destinationAddress?: string;
+  /**
+   * The pickup as the point confirmed on the map. When given, the route
+   * starts there and the origin's place id and address are not used.
+   */
+  originPoint?: { lat: number; lng: number } | null;
+}
+
+function routeBody(params: RouteEndpointParams) {
+  return {
+    origin_place_id: params.originPlaceId ?? undefined,
+    destination_place_id: params.destinationPlaceId ?? undefined,
+    origin_address: params.originAddress,
+    destination_address: params.destinationAddress,
+    origin_lat: params.originPoint?.lat,
+    origin_lng: params.originPoint?.lng,
+  };
 }
 
 export async function computeRouteDistanceKm(params: RouteEndpointParams): Promise<number> {
   const { data, error } = await supabase.functions.invoke("route-distance", {
-    body: {
-      origin_place_id: params.originPlaceId ?? undefined,
-      destination_place_id: params.destinationPlaceId ?? undefined,
-      origin_address: params.originAddress,
-      destination_address: params.destinationAddress,
-    },
+    body: routeBody(params),
   });
   if (error) throw error;
   return data.distance_km;
@@ -112,12 +142,7 @@ export interface RouteResult {
  */
 export async function computeRoute(params: RouteEndpointParams): Promise<RouteResult> {
   const { data, error } = await supabase.functions.invoke("route-distance", {
-    body: {
-      origin_place_id: params.originPlaceId ?? undefined,
-      destination_place_id: params.destinationPlaceId ?? undefined,
-      origin_address: params.originAddress,
-      destination_address: params.destinationAddress,
-    },
+    body: routeBody(params),
   });
   if (error) throw error;
   return data;

@@ -26,6 +26,9 @@ interface Brief {
   mission_status: string;
   mobility: string;
   pickup_address: string | null;
+  /** The exact pickup point the client confirmed on the map; null without it. */
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   destination_address: string | null;
   pickup_details: string | null;
   destination_details: string | null;
@@ -123,7 +126,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions"
+        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -135,6 +138,8 @@ export default function MissionScreen() {
             mission_status: data.mission_status ?? "",
             mobility: data.mobility ?? "",
             pickup_address: data.pickup_address,
+            pickup_lat: data.pickup_lat ?? null,
+            pickup_lng: data.pickup_lng ?? null,
             destination_address: data.destination_address,
             pickup_details: data.pickup_details,
             destination_details: data.destination_details,
@@ -220,7 +225,12 @@ export default function MissionScreen() {
   // looked up for a mission that is not this agent's.
   const routeInfo = useMissionRoute(
     liveNow ? brief?.pickup_address : null,
-    liveNow ? brief?.destination_address : null
+    liveNow ? brief?.destination_address : null,
+    // The pin the client confirmed: the map and "Navighează" lead to
+    // it, not to wherever the address alone would be looked up.
+    liveNow && brief && brief.pickup_lat !== null && brief.pickup_lng !== null
+      ? { lat: brief.pickup_lat, lng: brief.pickup_lng }
+      : null
   );
   useFocusEffect(
     useCallback(() => {
@@ -554,6 +564,9 @@ export default function MissionScreen() {
               <Text style={s.label}>{t("agentApp.pickup")}</Text>
               <Text style={s.cardDesc}>{brief.pickup_address}</Text>
               {brief.pickup_details ? <Text style={s.cardDesc}>{brief.pickup_details}</Text> : null}
+              {brief.pickup_lat !== null && brief.pickup_lng !== null ? (
+                <Text style={s.note}>{t("agentApp.pickupExactPoint")}</Text>
+              ) : null}
             </>
           ) : null}
           {brief.destination_address ? (

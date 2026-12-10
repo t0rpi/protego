@@ -15,6 +15,18 @@
 // the same Geocoding API, just keyed by `latlng` instead of `address`).
 import { corsHeaders, getCallerUserId, getGoogleMapsApiKey, jsonResponse } from "../_shared/clients.ts";
 
+/** How many of Google's answers for a point are handed to the app. */
+const MAX_CANDIDATES = 6;
+
+/** The fields of a Geocoding API result this function reads. */
+interface GoogleGeocodeResult {
+  formatted_address: string;
+  place_id: string;
+  geometry: { location: { lat: number; lng: number } };
+  types?: string[];
+  address_components?: { types?: string[] }[];
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -27,7 +39,8 @@ Deno.serve(async (req) => {
     const apiKey = getGoogleMapsApiKey();
     const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
 
-    if (typeof lat === "number" && typeof lng === "number") {
+    const isPoint = typeof lat === "number" && typeof lng === "number";
+    if (isPoint) {
       url.searchParams.set("latlng", `${lat},${lng}`);
     } else if (typeof address === "string" && address.trim().length >= 5) {
       url.searchParams.set("address", address);
@@ -50,22 +63,34 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: `Geocoding API error: ${data.status}` }, 502);
     }
 
-    const top = data.results[0];
-    const components = (top.address_components ?? []) as { types?: string[] }[];
-    return jsonResponse({
-      result: {
-        formatted_address: top.formatted_address as string,
-        place_id: top.place_id as string,
-        lat: top.geometry.location.lat as number,
-        lng: top.geometry.location.lng as number,
+    const describe = (found: GoogleGeocodeResult) => {
+      const components = found.address_components ?? [];
+      return {
+        formatted_address: found.formatted_address,
+        place_id: found.place_id,
+        lat: found.geometry.location.lat,
+        lng: found.geometry.location.lng,
         // How exact the match is. Asked for "Strada X 59", Google answers
         // with the street alone when it does not know that number: the
         // result then has no street_number component. The app must know,
         // because the distance is measured to this point.
-        types: (top.types ?? []) as string[],
+        types: found.types ?? [],
         has_street_number: components.some((c) => (c.types ?? []).includes("street_number")),
-      },
-    });
+      };
+    };
+
+    const found = data.results as GoogleGeocodeResult[];
+    const result = describe(found[0]);
+    if (!isPoint) {
+      return jsonResponse({ result });
+    }
+    // For a point on the map Google's first answer is often a code
+    // ("2XP9+J3 Oradea") where no address is known: exact, and unreadable
+    // to a person. The next answers name the nearest street. The app
+    // chooses among them (pinAddress in @protego/domain, where the rule
+    // is tested); this function only hands them over, most exact first.
+    // `result` stays the first one, for app versions that read only it.
+    return jsonResponse({ result, candidates: found.slice(0, MAX_CANDIDATES).map(describe) });
   } catch (error) {
     return jsonResponse({ error: error instanceof Error ? error.message : "unknown error" }, 500);
   }
