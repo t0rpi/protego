@@ -65,6 +65,34 @@ begin
 end;
 $$;
 
+-- An agent with no professional certificate verified by the company
+-- receives no offers (20261211100001_agent_certificate.sql). The test
+-- files written before that rule create agents to test other things, so
+-- every agent a test creates gets a certificate visibly marked TEST. A
+-- test about the rule itself asks for an agent without one:
+--   select set_config('tests.agent_without_certificate', 'on', true);
+create or replace function tests.default_agent_certificate()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(current_setting('tests.agent_without_certificate', true), '') = 'on' then
+    return NEW;
+  end if;
+  if NEW.certificate_series is null and NEW.certificate_number is null then
+    NEW.certificate_series := 'TEST';
+    NEW.certificate_number := '000000';
+  end if;
+  return NEW;
+end;
+$$;
+
+-- Named to run before agents_stamp_certificate, which then stamps it.
+drop trigger if exists agents_default_test_certificate on public.agents;
+create trigger agents_default_test_certificate
+  before insert on public.agents
+  for each row execute function tests.default_agent_certificate();
+
 -- Once a test file calls tests.authenticate_as() the first time, the
 -- session's active role becomes 'authenticated' for the rest of the
 -- transaction (that's the point — it's simulating a real request). Any

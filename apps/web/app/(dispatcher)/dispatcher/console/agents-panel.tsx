@@ -1,0 +1,349 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  CERTIFICATE_NUMBER_MAX,
+  CERTIFICATE_SERIES_MAX,
+  certificateEntryProblem,
+  verifiedCertificate,
+  type CertificateEntryProblem,
+  type VerifiedCertificate,
+} from "@protego/domain";
+import { createClient } from "../../../../lib/supabase/client";
+import { agentDisplayName } from "../../../../lib/labels";
+
+/**
+ * "Agenți": where the dispatcher records that the company has verified
+ * an agent's professional certificate (atestat), with its series and
+ * number as read on the original, and where the verification is
+ * withdrawn. An agent without a verified certificate receives no
+ * offers (20261211100001_agent_certificate.sql); the series and number
+ * recorded here are what the client is shown about the agent who is
+ * coming. The server stamps who verified and when, and keeps every
+ * change in the audit log.
+ */
+
+interface AgentRecord {
+  id: string;
+  fullName: string | null;
+  status: string;
+  isAvailable: boolean;
+  certificate: VerifiedCertificate | null;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+}
+
+const ACCOUNT_STATUS_LABEL: Record<string, string> = {
+  in_review: "în verificare",
+  approved: "aprobat",
+  active: "activ",
+  blocked: "blocat",
+};
+
+const ENTRY_PROBLEM: Record<CertificateEntryProblem, string> = {
+  series_missing: "Scrie seria atestatului.",
+  number_missing: "Scrie numărul atestatului.",
+  series_too_long: `Seria are cel mult ${CERTIFICATE_SERIES_MAX} de caractere.`,
+  number_too_long: `Numărul are cel mult ${CERTIFICATE_NUMBER_MAX} de caractere.`,
+};
+
+type Form = { agentId: string; mode: "verify" | "withdraw" } | null;
+
+export function AgentsTab() {
+  const supabase = createClient();
+  const [agents, setAgents] = useState<AgentRecord[] | null>(null);
+  const [verifierNames, setVerifierNames] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [form, setForm] = useState<Form>(null);
+  const [series, setSeries] = useState("");
+  const [number, setNumber] = useState("");
+  const [sawOriginal, setSawOriginal] = useState(false);
+  const [reason, setReason] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function load() {
+    const { data, error } = await supabase
+      .from("agents")
+      .select(
+        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, profiles(full_name)"
+      )
+      .order("created_at", { ascending: true });
+    if (error || !data) {
+      setLoadError(`Nu am putut citi agenții: ${error?.message ?? "eroare necunoscută"}`);
+      return;
+    }
+    setLoadError(null);
+    const records = data.map((row) => ({
+      id: row.id,
+      fullName: (row as unknown as { profiles: { full_name: string | null } | null }).profiles?.full_name ?? null,
+      status: row.status,
+      isAvailable: row.is_available,
+      certificate: row.certificate_verified_at
+        ? verifiedCertificate(row.certificate_series, row.certificate_number)
+        : null,
+      verifiedAt: row.certificate_verified_at,
+      verifiedBy: row.certificate_verified_by,
+    }));
+    setAgents(records);
+
+    const verifierIds = [...new Set(records.map((record) => record.verifiedBy).filter((id): id is string => !!id))];
+    if (verifierIds.length === 0) return;
+    const { data: verifiers } = await supabase.from("profiles").select("id, full_name").in("id", verifierIds);
+    setVerifierNames(
+      Object.fromEntries((verifiers ?? []).filter((row) => row.full_name).map((row) => [row.id, row.full_name as string]))
+    );
+  }
+
+  useEffect(() => {
+    // Read once on opening the tab and again after each change made
+    // here; nothing on this list moves by itself in the meantime.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function open(agent: AgentRecord, mode: "verify" | "withdraw") {
+    setForm({ agentId: agent.id, mode });
+    setSeries(agent.certificate?.series ?? "");
+    setNumber(agent.certificate?.number ?? "");
+    setSawOriginal(false);
+    setReason("");
+    setFormError(null);
+    setMessage(null);
+  }
+
+  function close() {
+    setForm(null);
+    setFormError(null);
+  }
+
+  async function verify(agent: AgentRecord) {
+    const problem = certificateEntryProblem(series, number);
+    if (problem) {
+      setFormError(ENTRY_PROBLEM[problem]);
+      return;
+    }
+    if (!sawOriginal) {
+      setFormError("Bifează că ai văzut originalul. Fără el, atestatul nu se înregistrează ca verificat.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.rpc("verify_agent_certificate", {
+      p_agent_id: agent.id,
+      p_series: series,
+      p_number: number,
+    });
+    setBusy(false);
+    if (error) {
+      setFormError(`Nu s-a înregistrat: ${error.message}`);
+      return;
+    }
+    close();
+    setMessage(
+      `Atestatul lui ${agentDisplayName(agent.fullName, agent.id)} este înregistrat ca verificat. De acum poate primi oferte.`
+    );
+    await load();
+  }
+
+  async function withdraw(agent: AgentRecord) {
+    if (reason.trim() === "") {
+      setFormError("Scrie motivul. Rămâne în jurnal lângă numele tău.");
+      return;
+    }
+    setBusy(true);
+    const { data: inProgress, error } = await supabase.rpc("clear_agent_certificate", {
+      p_agent_id: agent.id,
+      p_reason: reason,
+    });
+    setBusy(false);
+    if (error) {
+      setFormError(`Nu s-a retras: ${error.message}`);
+      return;
+    }
+    close();
+    const name = agentDisplayName(agent.fullName, agent.id);
+    const held = Number(inProgress ?? 0);
+    setMessage(
+      held > 0
+        ? `Verificarea atestatului lui ${name} a fost retrasă. Nu mai primește oferte și nu mai poate începe protecția. Are ${
+            held === 1 ? "o misiune acceptată și neîncheiată" : `${held} misiuni acceptate și neîncheiate`
+          }: hotărăște acum ce faci cu ${held === 1 ? "ea" : "ele"}, din „Hartă & cozi”.`
+        : `Verificarea atestatului lui ${name} a fost retrasă. Nu mai primește oferte, iar ofertele la care nu răspunsese au fost retrase.`
+    );
+    await load();
+  }
+
+  if (loadError) return <p className="text-sm text-[var(--danger)]">{loadError}</p>;
+  if (!agents) return <p className="text-sm text-[var(--text-secondary)]">Se încarcă agenții…</p>;
+
+  const unverified = agents.filter((agent) => !agent.certificate).length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-[var(--text-secondary)]">
+        {agents.length === 0
+          ? "Nu există încă niciun agent."
+          : unverified === 0
+            ? "Toți agenții au atestatul verificat."
+            : unverified === 1
+              ? "Un agent nu are atestatul verificat și nu primește oferte."
+              : `${unverified} agenți nu au atestatul verificat și nu primesc oferte.`}
+      </p>
+
+      {message ? <p className="text-sm text-[var(--gold)]">{message}</p> : null}
+
+      {agents.length > 0 ? (
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-[var(--border)] text-left">
+              <th className="py-2">Agent</th>
+              <th className="py-2">Cont</th>
+              <th className="py-2">Atestat profesional</th>
+              <th className="py-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {agents.map((agent) => {
+              const open_ = form?.agentId === agent.id ? form.mode : null;
+              const verifier = agent.verifiedBy ? verifierNames[agent.verifiedBy] : undefined;
+              return (
+                <tr key={agent.id} className="border-b border-[var(--border)] align-top">
+                  <td className="py-3 pr-4">{agentDisplayName(agent.fullName, agent.id)}</td>
+                  <td className="py-3 pr-4 text-xs text-[var(--text-secondary)]">
+                    {ACCOUNT_STATUS_LABEL[agent.status] ?? agent.status}
+                    {agent.status === "active" ? ` · ${agent.isAvailable ? "disponibil" : "indisponibil"}` : ""}
+                  </td>
+                  <td className="py-3 pr-4">
+                    {agent.certificate ? (
+                      <>
+                        <p>
+                          seria {agent.certificate.series} nr. {agent.certificate.number}
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          verificat
+                          {agent.verifiedAt
+                            ? ` la ${new Date(agent.verifiedAt).toLocaleString("ro-RO", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}`
+                            : ""}
+                          {verifier ? ` de ${verifier}` : ""}
+                        </p>
+                      </>
+                    ) : (
+                      <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
+                        neverificat · nu primește oferte
+                      </span>
+                    )}
+
+                    {open_ === "verify" ? (
+                      <div className="mt-3 flex max-w-md flex-col gap-2 rounded-md border border-[var(--border)] p-3">
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          Scrie seria și numărul exact cum apar pe atestatul original. Clientul le vede când agentul
+                          vine la el.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <label className="flex flex-col gap-1 text-xs">
+                            Seria
+                            <input
+                              className="w-28 rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-sm"
+                              value={series}
+                              maxLength={CERTIFICATE_SERIES_MAX}
+                              onChange={(e) => setSeries(e.target.value)}
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-xs">
+                            Numărul
+                            <input
+                              className="w-44 rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-sm"
+                              value={number}
+                              maxLength={CERTIFICATE_NUMBER_MAX}
+                              onChange={(e) => setNumber(e.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <label className="flex items-start gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={sawOriginal}
+                            onChange={(e) => setSawOriginal(e.target.checked)}
+                          />
+                          <span>Am văzut atestatul original și este al acestui agent.</span>
+                        </label>
+                        {formError ? <p className="text-xs text-[var(--danger)]">{formError}</p> : null}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => verify(agent)}
+                            disabled={busy}
+                            className="rounded-md bg-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
+                          >
+                            {busy ? "Se înregistrează…" : "Înregistrează ca verificat"}
+                          </button>
+                          <button onClick={close} disabled={busy} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+                            Renunț
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {open_ === "withdraw" ? (
+                      <div className="mt-3 flex max-w-md flex-col gap-2 rounded-md border border-[var(--border)] p-3">
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          După retragere agentul nu mai primește oferte și nu mai poate începe protecția, până când
+                          atestatul e verificat din nou.
+                        </p>
+                        <textarea
+                          className="min-h-16 rounded border border-[var(--border)] bg-[var(--surface-card)] p-2 text-sm"
+                          placeholder="Motivul retragerii"
+                          value={reason}
+                          maxLength={500}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                        {formError ? <p className="text-xs text-[var(--danger)]">{formError}</p> : null}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => withdraw(agent)}
+                            disabled={busy}
+                            className="rounded-md bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                          >
+                            {busy ? "Se retrage…" : "Retrage verificarea"}
+                          </button>
+                          <button onClick={close} disabled={busy} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+                            Renunț
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="py-3">
+                    {open_ === null ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <button
+                          onClick={() => open(agent, "verify")}
+                          className="rounded-md border border-[var(--border)] px-3 py-1 text-xs"
+                        >
+                          {agent.certificate ? "Corectează seria sau numărul" : "Înregistrează atestatul"}
+                        </button>
+                        {agent.certificate ? (
+                          <button
+                            onClick={() => open(agent, "withdraw")}
+                            className="rounded-md border border-[var(--border)] px-3 py-1 text-xs"
+                          >
+                            Retrage verificarea
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </div>
+  );
+}

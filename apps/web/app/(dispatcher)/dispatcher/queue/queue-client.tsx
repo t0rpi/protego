@@ -58,7 +58,10 @@ export function QueueClient() {
       .from("agents")
       .select("id, profiles(full_name)")
       .eq("status", "active")
-      .eq("is_available", true);
+      .eq("is_available", true)
+      // An agent whose professional certificate is not verified receives
+      // no offer (see the console's "Agenți" tab).
+      .not("certificate_verified_at", "is", null);
     setAgents(
       (agentRows ?? []).map((row) => ({
         id: row.id,

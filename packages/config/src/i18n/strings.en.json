@@ -502,6 +502,7 @@
     "agentMissions_one": "{{count}} completed mission",
     "agentMissions_few": "{{count}} completed missions",
     "agentMissions_other": "{{count}} completed missions",
+    "agentCertificate": "Professional certificate series {{series}} no. {{number}}",
     "agentCheckHint": "On arrival, ask for their name and for the mission code. If they do not match, do not leave with them.",
     "agentCheckHintTeam": "On arrival, ask for their names and for the mission code. If they do not match, do not leave with them."
   },
@@ -569,6 +570,7 @@
   "agentApp": {
     "available": "You are available",
     "availableSub": "You receive mission offers in the Oradea area.",
+    "availableSubNoCertificate": "Offers start arriving once dispatch verifies your certificate.",
     "unavailable": "Unavailable",
     "unavailableSub": "You won't receive offers. Go online when ready.",
     "rating": "rating",
@@ -583,6 +585,11 @@
     },
     "docExpiry": "Criminal record certificate expires in {{days}} days",
     "docExpiryBody": "Upload the renewed document — otherwise availability is blocked automatically.",
+    "certificateTitle": "Professional certificate",
+    "certificateVerified": "Series {{series}} no. {{number}} · verified by dispatch",
+    "certificateMissingTitle": "Your certificate is not verified yet",
+    "certificateMissingBody": "Until dispatch verifies your professional certificate you receive no offers and cannot start a mission. Show the original to dispatch.",
+    "certificateRefused": "Your professional certificate is not verified by dispatch, so you cannot continue. Call dispatch.",
     "seeDocs": "See documents",
     "offerTitle": "Mission offer",
     "offerNew": "new",

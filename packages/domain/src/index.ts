@@ -53,6 +53,15 @@ export {
 } from "./agents/status";
 export type { AgentEligibilityInput, AgentStatus } from "./agents/status";
 
+export {
+  CERTIFICATE_NUMBER_MAX,
+  CERTIFICATE_SERIES_MAX,
+  certificateEntryProblem,
+  isCertificateRefusal,
+  verifiedCertificate,
+} from "./agents/certificate";
+export type { CertificateEntryProblem, VerifiedCertificate } from "./agents/certificate";
+
 export { computeAgentEarnings } from "./earnings/rules";
 export type { EarningsInput } from "./earnings/rules";
 

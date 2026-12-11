@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   agentNavigationLeg,
   bookedTimeStatus,
+  isCertificateRefusal,
   navigationLinks,
   TRACKING_PERSIST_INTERVAL_SECONDS,
   VEHICLE_CHECKLIST_PHOTO_KEYS,
@@ -345,7 +346,7 @@ export default function MissionScreen() {
     });
     setBusy(false);
     if (startError) {
-      setError(startError.message);
+      setError(isCertificateRefusal(startError) ? t("agentApp.certificateRefused") : startError.message);
       return;
     }
     load();

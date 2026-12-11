@@ -9,8 +9,10 @@ import { supabase } from "./supabase";
 /**
  * "Who is coming": the agent who accepted the client's mission, as the
  * server lets the client see them (client_mission_agents: the name, the
- * rating if any, missions carried out). The client could not read any
- * of it before, so the mission screen named nobody.
+ * rating if any, missions carried out, and the series and number of the
+ * professional certificate once the company has verified it). The
+ * client could not read any of it before, so the mission screen named
+ * nobody.
  */
 
 /** Null when the read failed: what is on screen stays, the next read tries again. */
@@ -18,7 +20,13 @@ export async function fetchMissionAgents(missionId: string): Promise<AssignedAge
   const { data, error } = await supabase.rpc("client_mission_agents", { p_mission_id: missionId });
   if (error || !data) return null;
   return data.map((row) =>
-    assignedAgentFacts({ name: row.agent_name, rating: row.rating, missionsDone: row.missions_done })
+    assignedAgentFacts({
+      name: row.agent_name,
+      rating: row.rating,
+      missionsDone: row.missions_done,
+      certificateSeries: row.certificate_series,
+      certificateNumber: row.certificate_number,
+    })
   );
 }
 
@@ -100,6 +108,14 @@ export function AssignedAgentCard({ agents, status }: { agents: AssignedAgentFac
             <View style={styles.text}>
               <Text style={styles.name}>{agent.name ?? t("tracking.agentUnnamed")}</Text>
               {facts.length > 0 ? <Text style={s.cardDesc}>{facts.join(" · ")}</Text> : null}
+              {agent.certificate ? (
+                <Text style={s.cardDesc}>
+                  {t("tracking.agentCertificate", {
+                    series: agent.certificate.series,
+                    number: agent.certificate.number,
+                  })}
+                </Text>
+              ) : null}
             </View>
           </View>
         );

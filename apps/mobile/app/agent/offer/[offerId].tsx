@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { formatOfferCountdown, secondsUntilOfferExpires } from "@protego/domain";
+import { formatOfferCountdown, isCertificateRefusal, secondsUntilOfferExpires } from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
@@ -132,7 +132,7 @@ export default function OfferScreen() {
         setResolved("taken");
         return;
       }
-      setError(acceptError.message);
+      setError(isCertificateRefusal(acceptError) ? t("agentApp.certificateRefused") : acceptError.message);
       return;
     }
     // P2c QA fix: this used to router.replace() straight to the mission

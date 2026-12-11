@@ -26,26 +26,34 @@ export interface AgentEligibilityInput {
   status: AgentStatus;
   isAvailable: boolean;
   hasExpiredDocument: boolean;
+  /** The company has verified the agent's professional certificate (agents.certificate_verified_at). */
+  hasVerifiedCertificate: boolean;
 }
 
 /**
  * Whether an agent can receive a new mission offer — mirrors
  * create_mission_offer()'s gates exactly (repository-audit.md §6): must
- * be active, available, and have no expired document. Client-side
+ * be active, available, have no expired document, and hold a
+ * professional certificate the company has verified. Client-side
  * preview only (e.g. to decide whether to even show the availability
  * toggle as "on"); the DB function is the one that actually enforces this.
  */
 export function isAgentEligibleForOffers(input: AgentEligibilityInput): boolean {
-  return input.status === "active" && input.isAvailable && !input.hasExpiredDocument;
+  return (
+    input.status === "active" && input.isAvailable && !input.hasExpiredDocument && input.hasVerifiedCertificate
+  );
 }
 
 /**
  * Whether an agent can start protection on an already-assigned mission
- * — mirrors start_mission_protection()'s document check. Status/
+ * — mirrors start_mission_protection()'s checks on the agent. Status/
  * availability don't matter once assigned (an agent already mid-mission
- * stays authorized to finish it even if they flip is_available off),
- * only the expired-document gate is repeated here.
+ * stays authorized to finish it even if they flip is_available off);
+ * the expired-document gate and the verified certificate are repeated
+ * here, because either can change after the agent accepted.
  */
-export function isAgentEligibleToStartMission(input: Pick<AgentEligibilityInput, "hasExpiredDocument">): boolean {
-  return !input.hasExpiredDocument;
+export function isAgentEligibleToStartMission(
+  input: Pick<AgentEligibilityInput, "hasExpiredDocument" | "hasVerifiedCertificate">
+): boolean {
+  return !input.hasExpiredDocument && input.hasVerifiedCertificate;
 }

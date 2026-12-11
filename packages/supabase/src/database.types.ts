@@ -125,6 +125,10 @@ export type Database = {
       agents: {
         Row: {
           badges: Json
+          certificate_number: string | null
+          certificate_series: string | null
+          certificate_verified_at: string | null
+          certificate_verified_by: string | null
           created_at: string
           iban: string | null
           id: string
@@ -136,6 +140,10 @@ export type Database = {
         }
         Insert: {
           badges?: Json
+          certificate_number?: string | null
+          certificate_series?: string | null
+          certificate_verified_at?: string | null
+          certificate_verified_by?: string | null
           created_at?: string
           iban?: string | null
           id: string
@@ -147,6 +155,10 @@ export type Database = {
         }
         Update: {
           badges?: Json
+          certificate_number?: string | null
+          certificate_series?: string | null
+          certificate_verified_at?: string | null
+          certificate_verified_by?: string | null
           created_at?: string
           iban?: string | null
           id?: string
@@ -1999,6 +2011,10 @@ export type Database = {
         Args: { p_agent_id: string }
         Returns: boolean
       }
+      agent_has_verified_certificate: {
+        Args: { p_agent_id: string }
+        Returns: boolean
+      }
       cancel_mission_by_client: {
         Args: { p_mission_id: string }
         Returns: number
@@ -2012,11 +2028,17 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: undefined
       }
+      clear_agent_certificate: {
+        Args: { p_agent_id: string; p_reason: string }
+        Returns: number
+      }
       client_mission_agents: {
         Args: { p_mission_id: string }
         Returns: {
           accepted_at: string
           agent_name: string
+          certificate_number: string
+          certificate_series: string
           missions_done: number
           rating: number
         }[]
@@ -2266,6 +2288,10 @@ export type Database = {
       }
       update_sos_protocol_step: {
         Args: { p_event_id: string; p_step: string; p_value: boolean }
+        Returns: undefined
+      }
+      verify_agent_certificate: {
+        Args: { p_agent_id: string; p_number: string; p_series: string }
         Returns: undefined
       }
     }

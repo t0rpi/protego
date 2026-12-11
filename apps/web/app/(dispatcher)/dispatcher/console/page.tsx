@@ -8,7 +8,9 @@ import { ConsoleClient } from "./console-client";
  * handover, all in one tabbed view. Supersedes /dispatcher/queue's
  * minimal M3 scope (that route still works, just isn't the primary
  * link anymore) — agent verification/payments/reports stay wireframe-
- * only per the design inventory, out of this milestone's scope.
+ * only per the design inventory, out of this milestone's scope. The one
+ * part of agent verification that is in (2026-12-11): the "Agenți" tab,
+ * where the professional certificate is recorded as verified.
  */
 export default async function DispatcherConsolePage() {
   const supabase = await createClient();
