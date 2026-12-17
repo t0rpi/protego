@@ -29,7 +29,7 @@ const MISSION_STATUS_LABEL: Record<string, string> = {
 const SERVICE_LABEL: Record<string, string> = {
   protect_ride: "Drum protejat",
   escort: "Însoțire",
-  hourly: "Protecție cu ora",
+  hourly: "Agent dedicat",
 };
 
 const MOBILITY_LABEL: Record<string, string> = {

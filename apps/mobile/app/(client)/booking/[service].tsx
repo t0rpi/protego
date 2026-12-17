@@ -19,6 +19,8 @@ import {
   awaitsPersonChoice,
   isSameDay,
   isScheduleStillValid,
+  PROTEGO_VEHICLE_SEATS,
+  vehicleOccupants,
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
@@ -1017,8 +1019,15 @@ export default function BookingWizardScreen() {
   // price, founder decision 2026-08-03), and a client_vehicle mission
   // additionally cannot proceed without all 3 legal/safety conditions
   // checked (consent, insurance, signature).
+  // One PROTEGO car comes with an Escort or a Dedicated Agent mission:
+  // the people protected and their agents have to fit in it (founder,
+  // 2026-12-17; a second car belongs to the team missions, not built).
+  const overOneVehicle =
+    !isRide && mobility === "protego_vehicle" && vehicleOccupants(partySize, agentCount) > PROTEGO_VEHICLE_SEATS;
   const canContinueMobility =
-    mobility !== null && (mobility !== "client_vehicle" || (vehicleConsent && vehicleInsurance && vehicleSignature));
+    mobility !== null &&
+    !overOneVehicle &&
+    (mobility !== "client_vehicle" || (vehicleConsent && vehicleInsurance && vehicleSignature));
 
   // How many agents the configuration recommends for a party: one, or
   // two from second_agent_from_party_size people on — never more than
@@ -1883,6 +1892,15 @@ export default function BookingWizardScreen() {
               selected={mobility === "protego_vehicle"}
               onPress={() => setMobility("protego_vehicle")}
             />
+
+            {overOneVehicle ? (
+              <Text style={s.error}>
+                {t("booking.vehicleSeats", {
+                  seats: PROTEGO_VEHICLE_SEATS,
+                  total: vehicleOccupants(partySize, agentCount),
+                })}
+              </Text>
+            ) : null}
 
             {mobility === "protego_vehicle" && (
               <View>
