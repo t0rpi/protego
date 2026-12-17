@@ -6,6 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
   BOOKING_SITUATIONS,
+  BOOKING_SITUATIONS_FOR_OTHER,
   formatMoneyShort,
   type BookingSituation,
   type BookingSituationKey,
@@ -68,6 +69,9 @@ const SITUATION_ICON: Record<BookingSituationKey, IoniconName> = {
   late: "moon-outline",
   station: "airplane-outline",
   atm: "cash-outline",
+  school: "school-outline",
+  kindergarten: "happy-outline",
+  errand: "medkit-outline",
   stranger: "people-outline",
   event: "calendar-outline",
 };
@@ -78,6 +82,9 @@ const SITUATION_NAME: Record<BookingSituationKey, string> = {
   late: "Late",
   station: "Station",
   atm: "Atm",
+  school: "School",
+  kindergarten: "Kindergarten",
+  errand: "Errand",
   stranger: "Stranger",
   event: "Event",
 };
@@ -156,22 +163,30 @@ export function HomeView({
   ];
 
   // Not services of their own: each opens the booking of one of the
-  // services below with what it already says picked in advance.
-  const situations = BOOKING_SITUATIONS.map((situation) => {
+  // services below with what it already says picked in advance. For
+  // someone dear the list is its own, said about that person.
+  const textKey = forOther ? "home.other" : "home.situation";
+  const situations = (forOther ? BOOKING_SITUATIONS_FOR_OTHER : BOOKING_SITUATIONS).map((situation) => {
     const serviceTitle = t(SERVICE_TITLE_KEY[situation.service] ?? "");
     const name = SITUATION_NAME[situation.key];
     const price = situationPrices?.[situation.key];
     return {
       situation,
-      title: t(`home.situation${name}Title`),
-      desc: t(`home.situation${name}Desc`),
+      title: t(`${textKey}${name}Title`),
+      desc: t(`${textKey}${name}Desc`),
       meta:
-        situation.durationHours !== null
-          ? t("home.situationMeta", {
-              service: serviceTitle,
-              duration: durationText(t, Math.round(situation.durationHours * 60)),
-            })
-          : serviceTitle,
+        situation.key === "school"
+          ? // The PROTEGO cars have no child seat: said on the card, before the booking.
+            t("home.otherSchoolMeta", { service: serviceTitle })
+          : situation.ownVehicle
+            ? // The agent drives the family's car, where the child's seat already is.
+              t("home.ownVehicleMeta", { service: serviceTitle })
+            : situation.durationHours !== null
+              ? t("home.situationMeta", {
+                  service: serviceTitle,
+                  duration: durationText(t, Math.round(situation.durationHours * 60)),
+                })
+              : serviceTitle,
       // Always "from": a vehicle, a second agent or a longer route add to it.
       price: price ? t("home.priceFrom", { price: formatMoneyShort(price.amount) }) : undefined,
     };
@@ -248,7 +263,7 @@ export function HomeView({
         ) : null}
 
         <Text style={styles.question} accessibilityRole="header">
-          {t("home.question")}
+          {t(forOther ? "home.questionOther" : "home.question")}
         </Text>
         <View style={[styles.pad, styles.forWhom]}>
           <Chip label={t("home.forMe")} selected={!forOther} onPress={() => setForOther(false)} />

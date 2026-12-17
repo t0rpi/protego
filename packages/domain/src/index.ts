@@ -113,8 +113,10 @@ export {
   asksContextKind,
   awaitsPersonChoice,
   BOOKING_SITUATIONS,
+  BOOKING_SITUATIONS_FOR_OTHER,
   bookingServicePath,
   bookingSituationPath,
+  isChildRelation,
   parseBookingPreset,
 } from "./missions/situations";
 export type {

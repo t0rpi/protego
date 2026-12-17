@@ -161,11 +161,13 @@ export default function BookingWizardScreen() {
     duration,
     context,
     for: forWhom,
+    vehicle,
   } = useLocalSearchParams<{
     service: string;
     duration?: string;
     context?: string;
     for?: string;
+    vehicle?: string;
   }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
     ? (service as ServiceKey)
@@ -177,7 +179,7 @@ export default function BookingWizardScreen() {
   // step instead of being asked for again; the question about a known
   // threat is always asked there, with no answer chosen in advance.
   const preset = parseBookingPreset(
-    { duration, context, for: forWhom },
+    { duration, context, for: forWhom, vehicle },
     serviceKey === "escort" ? ESCORT_DURATIONS : []
   );
   // Read here, next to where the preset is made, and not further down:
@@ -188,6 +190,7 @@ export default function BookingWizardScreen() {
   // true/false and that passing it on further down cannot change the
   // preset, so it does not tie the hooks in between into one block.
   const presetForOther = preset.forOther === true;
+  const presetOwnVehicle = preset.ownVehicle === true;
 
   const [step, setStep] = useState<Step>("where");
   const [missionId, setMissionId] = useState<string | null>(null);
@@ -346,8 +349,12 @@ export default function BookingWizardScreen() {
   // Escort/Hourly (founder decision, 2026-08-03): mobility changes the
   // price, so the client must actively choose — "nothing ambiguous
   // advances", same principle as the mandatory address confirmation.
+  // One exception (2026-12-17): a card that itself says "with your
+  // car" ("Copilul mic merge la grădiniță") opens with the client's
+  // vehicle picked. Tapping that card was the choice; it can be changed
+  // here, and the three conditions of a client vehicle are still asked.
   const [mobility, setMobility] = useState<Mobility | null>(
-    serviceKey === "protect_ride" ? "protego_vehicle" : null
+    serviceKey === "protect_ride" ? "protego_vehicle" : presetOwnVehicle ? "client_vehicle" : null
   );
   const [vehicleConsent, setVehicleConsent] = useState(false);
   const [vehicleInsurance, setVehicleInsurance] = useState(false);
@@ -793,6 +800,8 @@ export default function BookingWizardScreen() {
 
   const isRide = serviceKey === "protect_ride";
   const waitsForPerson = awaitsPersonChoice(presetForOther, personChosen);
+  const selectedRelation = protectedPersons.find((person) => person.id === selectedPersonId)?.relation ?? null;
+  const childChosen = (addingPerson && newPersonRelation === "child") || selectedRelation === "child";
   const reserveAmount = quoteHold !== null && quoteTotal !== null ? Math.max(quoteHold - quoteTotal, 0) : 0;
 
   // Founder + coordinator decision (2026-08-03): address confirmation is
@@ -1588,6 +1597,11 @@ export default function BookingWizardScreen() {
                   Nothing is sent to the other person for them, so the
                   screen says who has to pass them on. */}
               {selectedPersonId ? <Text style={s.note}>{t("booking.forOtherNote")}</Text> : null}
+              {/* A child (founder, 2026-12-17: the way to school enters
+                  the pilot): who may book, and that an adult hands the
+                  child over and an adult receives them. Shown as soon
+                  as "Copil" is the relation, saved or being typed. */}
+              {childChosen ? <Text style={s.note}>{t("booking.childRules")}</Text> : null}
             </View>
 
             <View>

@@ -55,6 +55,15 @@ function lookup(map: Record<string, string>, value: string | null | undefined): 
   return map[value] ?? value;
 }
 
+// Who the protected person is to the client (booking.relation*).
+const PERSON_RELATION_LABEL: Record<string, string> = {
+  child: "copil",
+  parent: "părinte",
+  partner: "partener",
+  other: "altcineva",
+};
+
+export const personRelationLabel = (value: string | null | undefined) => lookup(PERSON_RELATION_LABEL, value);
 export const missionStatusLabel = (value: string | null | undefined) => lookup(MISSION_STATUS_LABEL, value);
 export const serviceLabel = (value: string | null | undefined) => lookup(SERVICE_LABEL, value);
 export const mobilityLabel = (value: string | null | undefined) => lookup(MOBILITY_LABEL, value);

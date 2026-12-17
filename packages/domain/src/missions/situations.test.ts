@@ -3,8 +3,10 @@ import {
   asksContextKind,
   awaitsPersonChoice,
   BOOKING_SITUATIONS,
+  BOOKING_SITUATIONS_FOR_OTHER,
   bookingServicePath,
   bookingSituationPath,
+  isChildRelation,
   parseBookingPreset,
   type BookingSituation,
   type BookingSituationKey,
@@ -80,6 +82,7 @@ describe("booking situations", () => {
           contextKind: item.contextKind,
           durationHours: item.durationHours,
           forOther,
+          ownVehicle: false,
         });
       }
     }
@@ -94,12 +97,80 @@ describe("booking situations", () => {
   });
 });
 
+describe("booking situations for someone dear", () => {
+  it("keep the same split between the services: three, two and one", () => {
+    const count = (service: string) => BOOKING_SITUATIONS_FOR_OTHER.filter((item) => item.service === service).length;
+    expect(BOOKING_SITUATIONS_FOR_OTHER).toHaveLength(6);
+    expect(new Set(BOOKING_SITUATIONS_FOR_OTHER.map((item) => item.key)).size).toBe(6);
+    expect(count("protect_ride")).toBe(3);
+    expect(count("escort")).toBe(2);
+    expect(count("hourly")).toBe(1);
+  });
+
+  it("open the booking for someone else, with a duration the service offers and a context the database knows", () => {
+    for (const item of BOOKING_SITUATIONS_FOR_OTHER) {
+      expect(bookingSituationPath(item, { forOther: true })).toMatch(/[?&]for=other(&|$)/);
+      expect(["usual", "stranger", "atm", "club"]).toContain(item.contextKind);
+      if (item.service === "escort") expect(ESCORT_DURATIONS).toContain(item.durationHours);
+    }
+  });
+
+  it("the child's way to school opens Protect Ride for someone else", () => {
+    const school = BOOKING_SITUATIONS_FOR_OTHER.find((item) => item.key === "school");
+    expect(bookingSituationPath(school!, { forOther: true })).toBe("/booking/protect_ride?context=usual&for=other");
+  });
+
+  it("the child's way to school is offered only for someone else, never as the client's own situation", () => {
+    expect(BOOKING_SITUATIONS.some((item) => item.key === "school")).toBe(false);
+  });
+
+  it("the small child's way to kindergarten opens Escort with the family's own car", () => {
+    const kindergarten = BOOKING_SITUATIONS_FOR_OTHER.find((item) => item.key === "kindergarten");
+    const path = bookingSituationPath(kindergarten!, { forOther: true });
+    expect(path).toBe("/booking/escort?context=usual&duration=0.5&for=other&vehicle=own");
+    expect(parseBookingPreset({ context: "usual", duration: "0.5", for: "other", vehicle: "own" }, ESCORT_DURATIONS)).toEqual({
+      contextKind: "usual",
+      durationHours: 0.5,
+      forOther: true,
+      ownVehicle: true,
+    });
+  });
+
+  it("no card of the client's own opens with a vehicle picked in advance", () => {
+    expect(BOOKING_SITUATIONS.some((item) => item.ownVehicle)).toBe(false);
+  });
+
+  it("reads 'with my own car' only from the exact word", () => {
+    expect(parseBookingPreset({ vehicle: "own" }, []).ownVehicle).toBe(true);
+    expect(parseBookingPreset({ vehicle: ["own", "protego"] }, []).ownVehicle).toBe(true);
+    expect(parseBookingPreset({ vehicle: "protego" }, []).ownVehicle).toBe(false);
+    expect(parseBookingPreset({}, []).ownVehicle).toBe(false);
+  });
+
+  it("the errand is an hour of Escort, with nothing assumed about the trip", () => {
+    const errand = BOOKING_SITUATIONS_FOR_OTHER.find((item) => item.key === "errand");
+    expect(bookingSituationPath(errand!, { forOther: true })).toBe(
+      "/booking/escort?context=usual&duration=1&for=other"
+    );
+  });
+});
+
+describe("isChildRelation", () => {
+  it("is true only for a person saved as a child", () => {
+    expect(isChildRelation("child")).toBe(true);
+    for (const other of ["parent", "partner", "other", "self", "", null, undefined]) {
+      expect(isChildRelation(other)).toBe(false);
+    }
+  });
+});
+
 describe("parseBookingPreset", () => {
   it("reads a known context and an offered duration", () => {
     expect(parseBookingPreset({ context: "atm", duration: "0.5" }, ESCORT_DURATIONS)).toEqual({
       contextKind: "atm",
       durationHours: 0.5,
       forOther: false,
+      ownVehicle: false,
     });
   });
 
@@ -108,6 +179,7 @@ describe("parseBookingPreset", () => {
       contextKind: null,
       durationHours: null,
       forOther: false,
+      ownVehicle: false,
     });
   });
 
@@ -127,6 +199,7 @@ describe("parseBookingPreset", () => {
       contextKind: "club",
       durationHours: 1,
       forOther: false,
+      ownVehicle: false,
     });
   });
 

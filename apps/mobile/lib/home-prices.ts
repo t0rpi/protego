@@ -1,5 +1,6 @@
 import {
   BOOKING_SITUATIONS,
+  BOOKING_SITUATIONS_FOR_OTHER,
   isNightPricingWindow,
   isWeekendPricingWindow,
   pricingConfigFromRow,
@@ -56,7 +57,8 @@ export function homePrices(pricing: ServicePricing, now: Date): HomePrices {
     if (price) prices.services[service] = price;
   }
 
-  for (const situation of BOOKING_SITUATIONS) {
+  // Both lists: a key they share has the same service and duration.
+  for (const situation of [...BOOKING_SITUATIONS, ...BOOKING_SITUATIONS_FOR_OTHER]) {
     const config = pricing[situation.service];
     const price = config
       ? startingPrice(situation.service, config, { ...moment, hours: situation.durationHours ?? undefined })
