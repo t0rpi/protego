@@ -4,8 +4,10 @@
  *
  * They are NOT services: each one opens the booking of an existing MVP
  * service with the duration and the context already picked. The client
- * can change both, the context step is still shown and still asks about
- * a known threat, and a high-risk answer still goes to a dispatcher, so
+ * can change both. The context is then known, so the booking does not
+ * ask for it a second time (it shows it, with a way to change it); the
+ * question about a known threat is always asked and never answered in
+ * advance, and a high-risk answer still goes to a dispatcher, so
  * nothing here confirms anything on its own. ("Trusted Meet" as a
  * product of its own stays in wave 2.)
  */
@@ -62,4 +64,13 @@ export function parseBookingPreset(
   const durationHours = allowedDurations.find((hours) => hours === duration) ?? null;
 
   return { durationHours, contextKind };
+}
+
+/**
+ * Whether the booking asks what kind of trip this is. A booking opened
+ * from a situation already knows; one opened from the list of services
+ * does not (audit of 2026-12-11, proposal F3).
+ */
+export function asksContextKind(preset: BookingPreset): boolean {
+  return preset.contextKind === null;
 }

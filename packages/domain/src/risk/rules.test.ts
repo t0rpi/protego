@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeRiskLevel } from "./rules";
+import { computeRiskLevel, isThreatAnswered } from "./rules";
 
 describe("computeRiskLevel", () => {
   it("flags high risk when a known threat is reported", () => {
@@ -10,5 +10,17 @@ describe("computeRiskLevel", () => {
     for (const contextKind of ["usual", "stranger", "atm", "club"] as const) {
       expect(computeRiskLevel({ hasKnownThreat: false, contextKind })).toBe("normal");
     }
+  });
+});
+
+describe("isThreatAnswered", () => {
+  it("counts an answer either way", () => {
+    expect(isThreatAnswered(true)).toBe(true);
+    expect(isThreatAnswered(false)).toBe(true);
+  });
+
+  it("never takes no answer for an answer", () => {
+    expect(isThreatAnswered(null)).toBe(false);
+    expect(isThreatAnswered(undefined)).toBe(false);
   });
 });
