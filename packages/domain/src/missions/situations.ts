@@ -1,58 +1,70 @@
 /**
  * Ready-made starting points for a booking, shown first on the client's
- * Home under "Ce ai de făcut?" ("Ies din club", "Retrag bani", "Rezerv
- * pentru cineva drag"…). Home starts from what the person has to do,
- * not from the name of a service (audit of 2026-12-11, proposals S1
- * and S2).
+ * Home under "Ce ai de făcut?" ("Ies din club", "Retrag bani", "Merg la
+ * un eveniment"…). Home starts from what the person has to do, not from
+ * the name of a service (audit of 2026-12-11, proposals S1 and S2).
  *
  * They are NOT services: each one opens the booking of an existing MVP
- * service with what is already known picked in advance: the duration,
- * the context, or that the booking is for someone else. The client can
- * change all of it. A known context is not asked for a second time (the
- * booking shows it, with a way to change it); the question about a
- * known threat is always asked and never answered in advance, and a
- * high-risk answer still goes to a dispatcher, so nothing here confirms
- * anything on its own. ("Trusted Meet" as a product of its own stays in
- * wave 2.)
+ * service with what is already known picked in advance: the duration
+ * and the context. The client can change both. A known context is not
+ * asked for a second time (the booking shows it, with a way to change
+ * it); the question about a known threat is always asked and never
+ * answered in advance, and a high-risk answer still goes to a
+ * dispatcher, so nothing here confirms anything on its own. ("Trusted
+ * Meet" as a product of its own stays in wave 2.)
+ *
+ * Every service has at least one situation (founder, 2026-12-17): three
+ * open Protect Ride, two Escort, one Hourly. Whether a booking is for
+ * the client or for someone dear is not a situation: Home asks it once,
+ * above them, and it then holds for whatever is opened (`forOther`
+ * below).
  *
  * The contexts are the ones the database knows
- * (public.mission_context_kind). A new situation uses one of them, or
- * none; a new context would be a change on the server.
+ * (public.mission_context_kind). A new situation uses one of them; a
+ * new context would be a change on the server.
  */
 export type BookingContextKind = "usual" | "stranger" | "atm" | "club";
 
-export type BookingSituationKey = "club" | "late" | "atm" | "stranger" | "station" | "someone";
+export type BookingService = "protect_ride" | "escort" | "hourly";
+
+export type BookingSituationKey = "club" | "late" | "station" | "atm" | "stranger" | "event";
 
 export interface BookingSituation {
   key: BookingSituationKey;
-  service: "protect_ride" | "escort";
-  /** Hours picked in advance; null where the service has no duration to pick. */
+  service: BookingService;
+  /** Hours picked in advance; null where the booking starts from the service's own shortest time. */
   durationHours: number | null;
-  /** Null: the situation says nothing about the context, so the booking asks. */
-  contextKind: BookingContextKind | null;
-  /** The booking is for another person: the client says for whom before going on. */
-  forOther: boolean;
+  contextKind: BookingContextKind;
 }
 
 /** In the order Home shows them, two to a row. */
 export const BOOKING_SITUATIONS: readonly BookingSituation[] = [
-  { key: "club", service: "protect_ride", durationHours: null, contextKind: "club", forOther: false },
-  { key: "late", service: "protect_ride", durationHours: null, contextKind: "usual", forOther: false },
-  { key: "atm", service: "escort", durationHours: 0.5, contextKind: "atm", forOther: false },
-  { key: "stranger", service: "escort", durationHours: 1, contextKind: "stranger", forOther: false },
-  { key: "station", service: "protect_ride", durationHours: null, contextKind: "usual", forOther: false },
-  { key: "someone", service: "protect_ride", durationHours: null, contextKind: null, forOther: true },
+  { key: "club", service: "protect_ride", durationHours: null, contextKind: "club" },
+  { key: "late", service: "protect_ride", durationHours: null, contextKind: "usual" },
+  { key: "station", service: "protect_ride", durationHours: null, contextKind: "usual" },
+  { key: "atm", service: "escort", durationHours: 0.5, contextKind: "atm" },
+  { key: "stranger", service: "escort", durationHours: 1, contextKind: "stranger" },
+  { key: "event", service: "hourly", durationHours: null, contextKind: "usual" },
 ];
+
+export interface BookingOpening {
+  /** The booking is for another person: the client says for whom before going on. */
+  forOther?: boolean;
+}
 
 const CONTEXT_KINDS: readonly BookingContextKind[] = ["usual", "stranger", "atm", "club"];
 
 /** The address a situation opens: the service's booking, with the preset in the query. */
-export function bookingSituationPath(situation: BookingSituation): string {
-  const query: string[] = [];
-  if (situation.contextKind !== null) query.push(`context=${situation.contextKind}`);
+export function bookingSituationPath(situation: BookingSituation, opening: BookingOpening = {}): string {
+  const query = [`context=${situation.contextKind}`];
   if (situation.durationHours !== null) query.push(`duration=${situation.durationHours}`);
-  if (situation.forOther) query.push("for=other");
-  return `/booking/${situation.service}${query.length > 0 ? `?${query.join("&")}` : ""}`;
+  if (opening.forOther) query.push("for=other");
+  return `/booking/${situation.service}?${query.join("&")}`;
+}
+
+/** The address a service's own card opens: its booking, with nothing picked but for whom. */
+export function bookingServicePath(service: BookingService, opening: BookingOpening = {}): string {
+  return `/booking/${service}${opening.forOther ? "?for=other" : ""}`;
 }
 
 export interface BookingPreset {

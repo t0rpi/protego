@@ -11,7 +11,7 @@ import {
   type BookingSituationKey,
   type StartingPrice,
 } from "@protego/domain";
-import { SectionLabel, ServiceCard, SituationTile, TrustBar, TrustBarStrong, tokens, ui } from "@protego/ui";
+import { Chip, SectionLabel, ServiceCard, SituationTile, TrustBar, TrustBarStrong, tokens, ui } from "@protego/ui";
 import { BrandHeader } from "../../lib/brand-lockup";
 import { SERVICE_TITLE_KEY } from "../../lib/enum-labels";
 
@@ -56,29 +56,30 @@ interface HomeViewProps {
   onOpenProfile: () => void;
   onOpenMission: () => void;
   onVerifyIdentity: () => void;
-  onBookService: (service: ServiceKey) => void;
+  /** `forOther`: the client said, above the cards, that the booking is for someone dear. */
+  onBookService: (service: ServiceKey, forOther: boolean) => void;
   /** Opens the booking of an existing service with what the situation already says picked in advance. */
-  onBookSituation: (situation: BookingSituation) => void;
+  onBookSituation: (situation: BookingSituation, forOther: boolean) => void;
   onOpenShield: () => void;
 }
 
 const SITUATION_ICON: Record<BookingSituationKey, IoniconName> = {
   club: "musical-notes-outline",
   late: "moon-outline",
+  station: "airplane-outline",
   atm: "cash-outline",
   stranger: "people-outline",
-  station: "airplane-outline",
-  someone: "heart-outline",
+  event: "calendar-outline",
 };
 
 /** The middle of each situation's text keys: home.situation<Name>Title / …Desc. */
 const SITUATION_NAME: Record<BookingSituationKey, string> = {
   club: "Club",
   late: "Late",
+  station: "Station",
   atm: "Atm",
   stranger: "Stranger",
-  station: "Station",
-  someone: "Someone",
+  event: "Event",
 };
 
 function greetingKey(hour: number, hasName: boolean): string {
@@ -105,10 +106,12 @@ function servicePriceText(t: TFunction, price: StartingPrice | undefined): strin
 /**
  * Client Home. It starts from what the person has to do, not from the
  * names of the services (audit of 2026-12-11, proposals S1–S2, A1–A5):
- * wordmark and avatar; the greeting with the city; "Ce ai de făcut?"
- * and the situations, two to a row; one row about Shield; then "Toate
- * serviciile", the three services as whole-card buttons with their
- * starting price; the trust bar. The design's `s-home` screen
+ * wordmark and avatar; the greeting with the city; "Ce ai de făcut?",
+ * for whom ("Pentru mine" / "Pentru cineva drag", which then holds for
+ * any card tapped) and the situations, two to a row, at least one for
+ * every service; one row about Shield; then "Toate serviciile", the
+ * three services as whole-card buttons with their starting price; the
+ * trust bar. The design's `s-home` screen
  * (design/claude-design-export/ui_kits/client) is where the card
  * language comes from; the order is ours. Presentation only — the route
  * file loads the data and passes it in, which is also what lets the dev
@@ -140,6 +143,9 @@ export function HomeView({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [cityOpen, setCityOpen] = useState(false);
+  // For whom the next booking is. Asked once, here, so it works for
+  // every service; the booking itself then asks who the person is.
+  const [forOther, setForOther] = useState(false);
   const firstName = fullName?.trim().split(/\s+/)[0] ?? null;
   const chevron = <Ionicons name="chevron-forward" size={18} color={tokens.color.base.gold} />;
 
@@ -244,6 +250,11 @@ export function HomeView({
         <Text style={styles.question} accessibilityRole="header">
           {t("home.question")}
         </Text>
+        <View style={[styles.pad, styles.forWhom]}>
+          <Chip label={t("home.forMe")} selected={!forOther} onPress={() => setForOther(false)} />
+          <Chip label={t("home.forSomeone")} selected={forOther} onPress={() => setForOther(true)} />
+        </View>
+        {forOther ? <Text style={styles.forWhomNote}>{t("home.forSomeoneNote")}</Text> : null}
         <View style={[styles.pad, styles.grid]}>
           {situations.map(({ situation, title, desc, meta, price }) => (
             <SituationTile
@@ -253,7 +264,7 @@ export function HomeView({
               meta={meta}
               price={price}
               icon={<Ionicons name={SITUATION_ICON[situation.key]} size={20} color={tokens.color.base.goldHi} />}
-              onPress={() => onBookSituation(situation)}
+              onPress={() => onBookSituation(situation, forOther)}
             />
           ))}
         </View>
@@ -281,7 +292,7 @@ export function HomeView({
               note={servicePriceText(t, servicePrices?.[service.key])}
               icon={<Ionicons name={SERVICE_ICON[service.key]} size={26} color={tokens.color.base.goldHi} />}
               trailing={chevron}
-              onPress={() => onBookService(service.key)}
+              onPress={() => onBookService(service.key, forOther)}
             />
           ))}
         </View>
@@ -414,8 +425,23 @@ const styles = StyleSheet.create({
     fontSize: tokens.typography.size.title,
     color: tokens.color.semantic.textPrimary,
     marginTop: 20,
-    marginBottom: 12,
+    marginBottom: 10,
     paddingHorizontal: tokens.spacing.gutter,
+  },
+  forWhom: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.spacing[2],
+    marginBottom: 12,
+  },
+  forWhomNote: {
+    ...ui(500),
+    fontSize: tokens.typography.size.small,
+    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.body,
+    color: tokens.color.semantic.textSecondary,
+    paddingHorizontal: tokens.spacing.gutter,
+    marginTop: -4,
+    marginBottom: 12,
   },
   shield: {
     marginTop: 10,

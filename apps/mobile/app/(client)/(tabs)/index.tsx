@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter, type Href } from "expo-router";
 import { PILOT_CITY } from "@protego/config";
-import { bookingSituationPath, isNightPricingWindow } from "@protego/domain";
+import { bookingServicePath, bookingSituationPath, isNightPricingWindow } from "@protego/domain";
 import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
@@ -166,8 +166,8 @@ export default function ClientHomeScreen() {
         if (activeMission) router.push(`/mission/${activeMission.id}`);
       }}
       onVerifyIdentity={() => router.push("/verify-identity")}
-      onBookService={(service) => router.push(`/booking/${service}`)}
-      onBookSituation={(situation) => router.push(bookingSituationPath(situation) as Href)}
+      onBookService={(service, forOther) => router.push(bookingServicePath(service, { forOther }) as Href)}
+      onBookSituation={(situation, forOther) => router.push(bookingSituationPath(situation, { forOther }) as Href)}
       onOpenShield={() => router.push("/shield")}
     />
   );

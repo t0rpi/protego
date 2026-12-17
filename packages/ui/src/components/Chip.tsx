@@ -16,6 +16,9 @@ export function Chip({ label, selected, disabled, onPress }: ChipProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected), disabled: Boolean(disabled) }}
+      // The web build reads only the aria-* spelling; without it a
+      // chosen chip is told apart by its colour alone.
+      aria-pressed={Boolean(selected)}
       onPress={disabled ? undefined : onPress}
       style={[styles.chip, selected ? styles.chipSelected : null, disabled ? styles.chipDisabled : null]}
     >

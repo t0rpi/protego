@@ -113,12 +113,15 @@ export {
   asksContextKind,
   awaitsPersonChoice,
   BOOKING_SITUATIONS,
+  bookingServicePath,
   bookingSituationPath,
   parseBookingPreset,
 } from "./missions/situations";
 export type {
   BookingContextKind,
+  BookingOpening,
   BookingPreset,
+  BookingService,
   BookingSituation,
   BookingSituationKey,
 } from "./missions/situations";
