@@ -33,8 +33,8 @@ export type {
 } from "./pricing/types";
 export type { SegmentQuoteInput } from "./pricing/engine";
 
-export { computeRiskLevel } from "./risk/rules";
-export type { ContextKind, ContextQuestionnaireAnswers, RiskLevel } from "./risk/rules";
+export { computeRiskLevel, isThreatAnswered } from "./risk/rules";
+export type { ContextKind, ContextQuestionnaireAnswers, RiskLevel, ThreatAnswer } from "./risk/rules";
 
 export {
   isBookingTimeChecklistComplete,
@@ -107,7 +107,7 @@ export type { DetailedPlace, PlaceDetails, PlaceKind } from "./address/details";
 export { summarizeFunnel } from "./reports/funnel";
 export type { FunnelLine, FunnelRow, FunnelSummary } from "./reports/funnel";
 
-export { BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./missions/situations";
+export { asksContextKind, BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./missions/situations";
 export type {
   BookingContextKind,
   BookingPreset,

@@ -15,9 +15,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  asksContextKind,
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
+  isThreatAnswered,
   keepsPlaceDetails,
   pinAddress,
   OUTSIDE_SERVICE_AREA_CODE,
@@ -30,6 +32,7 @@ import {
   type LatLng,
   type PlaceDetails,
   type PricingZone,
+  type ThreatAnswer,
 } from "@protego/domain";
 import type { Database } from "@protego/supabase";
 import {
@@ -161,9 +164,15 @@ export default function BookingWizardScreen() {
     : "hourly";
   // A booking opened from one of Home's situations ("Retrag bani"…)
   // arrives with a duration and a context already picked. Both are only
-  // starting values: every step is still shown and can be changed, and
-  // the context step still asks about a known threat.
+  // starting values and can be changed. The context is then known, so
+  // the context step shows it instead of asking for it again; the
+  // question about a known threat is always asked there, with no answer
+  // chosen in advance.
   const preset = parseBookingPreset({ duration, context }, serviceKey === "escort" ? ESCORT_DURATIONS : []);
+  // Read here, next to where the preset is made, and not further down:
+  // a call that takes the preset after other hooks makes the compiler
+  // treat everything in between as one block and give up on the screen.
+  const presetLeavesContextOpen = asksContextKind(preset);
 
   const [step, setStep] = useState<Step>("where");
   const [missionId, setMissionId] = useState<string | null>(null);
@@ -352,8 +361,14 @@ export default function BookingWizardScreen() {
   const [vehicleEstimatedKm, setVehicleEstimatedKm] = useState("");
 
   // step: context
-  const [hasKnownThreat, setHasKnownThreat] = useState(false);
+  // No answer until the client taps one: "No" used to be chosen in
+  // advance, so a client who did not read went on as normal risk.
+  const [hasKnownThreat, setHasKnownThreat] = useState<ThreatAnswer>(null);
   const [contextKind, setContextKind] = useState<ContextKind>(preset.contextKind ?? "usual");
+  // Opened from a situation, the kind of trip is already known: it is
+  // shown, and asked again only if the client wants to change it.
+  const [changingContextKind, setChangingContextKind] = useState(false);
+  const showContextKindQuestion = presetLeavesContextOpen || changingContextKind;
   const [contextDetails, setContextDetails] = useState("");
 
   // step: quote/result
@@ -985,6 +1000,9 @@ export default function BookingWizardScreen() {
 
   async function goToQuote() {
     if (!missionId) return;
+    // The button is off until then; this is the same rule, for any
+    // other way of getting here.
+    if (!isThreatAnswered(hasKnownThreat)) return;
 
     const { value: scheduledAt, error: scheduleError } = resolveScheduledAt();
     if (scheduleError) {
@@ -1854,31 +1872,28 @@ export default function BookingWizardScreen() {
 
         {step === "context" && (
           <>
-            <Text style={s.note}>{t("booking.contextIntro")}</Text>
+            <Text style={s.note}>{t(showContextKindQuestion ? "booking.contextIntro" : "booking.contextIntroOne")}</Text>
             <Text style={s.label}>{t("booking.threatQ")}</Text>
             <View style={s.row}>
-              <Chip label={t("booking.no")} selected={!hasKnownThreat} onPress={() => setHasKnownThreat(false)} />
-              <Chip label={t("booking.yes")} selected={hasKnownThreat} onPress={() => setHasKnownThreat(true)} />
+              <Chip label={t("booking.no")} selected={hasKnownThreat === false} onPress={() => setHasKnownThreat(false)} />
+              <Chip label={t("booking.yes")} selected={hasKnownThreat === true} onPress={() => setHasKnownThreat(true)} />
             </View>
+            <Text style={s.note}>{t("booking.threatHint")}</Text>
             <Text style={s.label}>{t("booking.kindQ")}</Text>
-            <View style={s.row}>
-              {(["usual", "stranger", "atm", "club"] as const).map((kind) => (
-                <Chip
-                  key={kind}
-                  label={
-                    kind === "usual"
-                      ? t("booking.kindUsual")
-                      : kind === "stranger"
-                        ? t("booking.kindStranger")
-                        : kind === "atm"
-                          ? t("booking.kindAtm")
-                          : t("booking.kindClub")
-                  }
-                  selected={contextKind === kind}
-                  onPress={() => setContextKind(kind)}
-                />
-              ))}
-            </View>
+            {showContextKindQuestion ? (
+              <View style={s.row}>
+                {(["usual", "stranger", "atm", "club"] as const).map((kind) => (
+                  <Chip key={kind} label={t(CONTEXT_KIND_LABEL[kind])} selected={contextKind === kind} onPress={() => setContextKind(kind)} />
+                ))}
+              </View>
+            ) : (
+              <View style={local.knownContext}>
+                <Text style={local.knownContextText}>{t(CONTEXT_KIND_LABEL[contextKind])}</Text>
+                <Pressable onPress={() => setChangingContextKind(true)} accessibilityRole="button" hitSlop={8}>
+                  <Text style={local.knownContextChange}>{t("booking.kindChange")}</Text>
+                </Pressable>
+              </View>
+            )}
             <TextInput
               style={s.input}
               placeholder={t("booking.detailsPh")}
@@ -1886,12 +1901,16 @@ export default function BookingWizardScreen() {
               value={contextDetails}
               onChangeText={setContextDetails}
             />
-            <Text style={s.note}>{t("booking.humanNote")}</Text>
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
             <View style={s.grow} />
-            <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={goToQuote} disabled={busy}>
+            {isThreatAnswered(hasKnownThreat) ? null : <Text style={s.note}>{t("booking.threatUnanswered")}</Text>}
+            <Pressable
+              style={[s.button, (busy || !isThreatAnswered(hasKnownThreat)) && s.buttonDisabled]}
+              onPress={goToQuote}
+              disabled={busy || !isThreatAnswered(hasKnownThreat)}
+            >
               {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("booking.seeQuote")}</Text>}
             </Pressable>
           </>
@@ -1983,7 +2002,33 @@ export default function BookingWizardScreen() {
   );
 }
 
+/** The four kinds of trip, as the client reads them. */
+const CONTEXT_KIND_LABEL: Record<ContextKind, string> = {
+  usual: "booking.kindUsual",
+  stranger: "booking.kindStranger",
+  atm: "booking.kindAtm",
+  club: "booking.kindClub",
+};
+
 const local = StyleSheet.create({
+  // The kind of trip a situation already said, with a way to change it.
+  knownContext: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacing[3],
+  },
+  knownContextText: {
+    ...ui(600),
+    flex: 1,
+    color: tokens.color.semantic.textPrimary,
+    fontSize: tokens.typography.size.body,
+  },
+  knownContextChange: {
+    ...ui(700),
+    color: tokens.color.base.goldHi,
+    fontSize: tokens.typography.size.caption,
+  },
   // The night tariff, said in words under the offer.
   nightRow: {
     flexDirection: "row",

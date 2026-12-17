@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./situations";
+import { asksContextKind, BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./situations";
 
 const ESCORT_DURATIONS = [0.5, 1, 1.5, 2];
 
@@ -54,5 +54,22 @@ describe("parseBookingPreset", () => {
       contextKind: "club",
       durationHours: 1,
     });
+  });
+});
+
+describe("asksContextKind", () => {
+  it("does not ask again what a situation already said", () => {
+    for (const situation of BOOKING_SITUATIONS) {
+      const preset = parseBookingPreset({ context: situation.contextKind }, ESCORT_DURATIONS);
+      expect(asksContextKind(preset)).toBe(false);
+    }
+  });
+
+  it("asks when the booking was opened from the list of services", () => {
+    expect(asksContextKind(parseBookingPreset({}, ESCORT_DURATIONS))).toBe(true);
+  });
+
+  it("asks when the address carried a context it does not know", () => {
+    expect(asksContextKind(parseBookingPreset({ context: "something_else" }, ESCORT_DURATIONS))).toBe(true);
   });
 });

@@ -27,3 +27,20 @@ export interface ContextQuestionnaireAnswers {
 export function computeRiskLevel(answers: ContextQuestionnaireAnswers): RiskLevel {
   return answers.hasKnownThreat ? "high" : "normal";
 }
+
+/**
+ * The client's answer to the question about a known threat. `null`
+ * until they give one: the booking used to open with "No" already
+ * chosen, so a client who did not read the screen went on as normal
+ * risk (audit of 2026-12-11, proposal F1; approved by the founder on
+ * 2026-12-17).
+ */
+export type ThreatAnswer = boolean | null;
+
+/**
+ * True once the client has answered, either way. Only then can the
+ * booking go on to the offer: no answer is never taken for "No".
+ */
+export function isThreatAnswered(answer: ThreatAnswer | undefined): answer is boolean {
+  return answer === true || answer === false;
+}
