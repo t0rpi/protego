@@ -7,6 +7,7 @@ import { CardSkeleton } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { BrandHeader } from "../../../lib/brand-lockup";
 import { useAuth } from "../../../lib/auth-context";
+import { fetchOwnCertificate, type OwnCertificate } from "../../../lib/agent-certificate";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AGENT_MISSION_STATUS_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
@@ -50,6 +51,7 @@ export default function AgentHomeScreen() {
   const [missionsCount, setMissionsCount] = useState(0);
   const [weekEarnings, setWeekEarnings] = useState(0);
   const [expiringDocs, setExpiringDocs] = useState<{ days: number } | null>(null);
+  const [certificate, setCertificate] = useState<OwnCertificate>({ state: "unknown" });
   const [offerBanner, setOfferBanner] = useState<OfferBanner | null>(null);
   const [missionBanner, setMissionBanner] = useState<MissionBanner | null>(null);
   const [toggling, setToggling] = useState(false);
@@ -64,6 +66,7 @@ export default function AgentHomeScreen() {
       .eq("id", uid)
       .single();
     setAgent(agentRow);
+    setCertificate(await fetchOwnCertificate(uid));
 
     const { count } = await supabase
       .from("mission_reports")
@@ -242,10 +245,23 @@ export default function AgentHomeScreen() {
                   {agent.is_available ? t("agentApp.available") : t("agentApp.unavailable")}
                 </Text>
                 <Text style={s.cardDesc}>
-                  {agent.is_available ? t("agentApp.availableSub") : t("agentApp.unavailableSub")}
+                  {/* "You receive offers" would be untrue while the
+                      certificate is not verified. */}
+                  {agent.is_available
+                    ? t(certificate.state === "missing" ? "agentApp.availableSubNoCertificate" : "agentApp.availableSub")
+                    : t("agentApp.unavailableSub")}
                 </Text>
               </Pressable>
             )}
+
+            {/* Said outright: without it no offer arrives, whatever the
+                availability card above says. */}
+            {certificate.state === "missing" ? (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>{t("agentApp.certificateMissingTitle")}</Text>
+                <Text style={s.cardDesc}>{t("agentApp.certificateMissingBody")}</Text>
+              </View>
+            ) : null}
 
             {expiringDocs ? (
               <View style={s.card}>

@@ -19,21 +19,21 @@ describe("canTransitionAgentStatus", () => {
 });
 
 describe("isAgentEligibleForOffers", () => {
-  it("requires active + available + no expired document, all three", () => {
-    expect(isAgentEligibleForOffers({ status: "active", isAvailable: true, hasExpiredDocument: false })).toBe(true);
-    expect(isAgentEligibleForOffers({ status: "approved", isAvailable: true, hasExpiredDocument: false })).toBe(
-      false
-    );
-    expect(isAgentEligibleForOffers({ status: "active", isAvailable: false, hasExpiredDocument: false })).toBe(
-      false
-    );
-    expect(isAgentEligibleForOffers({ status: "active", isAvailable: true, hasExpiredDocument: true })).toBe(false);
+  const ready = { status: "active", isAvailable: true, hasExpiredDocument: false, hasVerifiedCertificate: true } as const;
+
+  it("requires active + available + no expired document + a verified certificate, all four", () => {
+    expect(isAgentEligibleForOffers(ready)).toBe(true);
+    expect(isAgentEligibleForOffers({ ...ready, status: "approved" })).toBe(false);
+    expect(isAgentEligibleForOffers({ ...ready, isAvailable: false })).toBe(false);
+    expect(isAgentEligibleForOffers({ ...ready, hasExpiredDocument: true })).toBe(false);
+    expect(isAgentEligibleForOffers({ ...ready, hasVerifiedCertificate: false })).toBe(false);
   });
 });
 
 describe("isAgentEligibleToStartMission", () => {
-  it("blocks only on an expired document", () => {
-    expect(isAgentEligibleToStartMission({ hasExpiredDocument: false })).toBe(true);
-    expect(isAgentEligibleToStartMission({ hasExpiredDocument: true })).toBe(false);
+  it("blocks on an expired document or on a certificate that is not verified", () => {
+    expect(isAgentEligibleToStartMission({ hasExpiredDocument: false, hasVerifiedCertificate: true })).toBe(true);
+    expect(isAgentEligibleToStartMission({ hasExpiredDocument: true, hasVerifiedCertificate: true })).toBe(false);
+    expect(isAgentEligibleToStartMission({ hasExpiredDocument: false, hasVerifiedCertificate: false })).toBe(false);
   });
 });

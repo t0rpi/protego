@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Badge, Button, Card, CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { fetchOwnCertificate, type OwnCertificate } from "../../../lib/agent-certificate";
 
 interface AgentProfileRow {
   status: string;
@@ -21,6 +22,7 @@ export default function AgentProfileScreen() {
   const { t } = useTranslation();
   const { session } = useAuth();
   const [agent, setAgent] = useState<AgentProfileRow | null>(null);
+  const [certificate, setCertificate] = useState<OwnCertificate>({ state: "unknown" });
 
   useEffect(() => {
     if (!session) return;
@@ -36,6 +38,7 @@ export default function AgentProfileScreen() {
         ({ data }) => setAgent(data),
         () => setAgent({ status: "unknown", rating: null, is_available: false })
       );
+    void fetchOwnCertificate(session.user.id).then(setCertificate);
   }, [session]);
 
   if (!agent) {
@@ -89,6 +92,25 @@ export default function AgentProfileScreen() {
           {agent.rating ? <Text style={styles.rating}>★ {agent.rating}</Text> : null}
         </Card>
 
+        {certificate.state !== "unknown" ? (
+          <Card style={styles.card}>
+            <Text style={styles.email}>{t("agentApp.certificateTitle")}</Text>
+            {certificate.state === "verified" ? (
+              <Text style={styles.detail}>
+                {t("agentApp.certificateVerified", {
+                  series: certificate.certificate.series,
+                  number: certificate.certificate.number,
+                })}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.detail}>{t("agentApp.certificateMissingTitle")}</Text>
+                <Text style={styles.detail}>{t("agentApp.certificateMissingBody")}</Text>
+              </>
+            )}
+          </Card>
+        ) : null}
+
         <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
       </ScrollView>
     </View>
@@ -123,6 +145,10 @@ const styles = StyleSheet.create({
     color: tokens.color.semantic.textPrimary,
     fontSize: tokens.typography.size.body,
     fontWeight: "600",
+  },
+  detail: {
+    color: tokens.color.semantic.textSecondary,
+    fontSize: tokens.typography.size.body,
   },
   rating: {
     color: tokens.color.base.gold,

@@ -9,6 +9,8 @@
  * part of the safety check at the door, next to the mission code.
  */
 
+import { verifiedCertificate, type VerifiedCertificate } from "../agents/certificate";
+
 /** Statuses in which an agent has accepted and the mission was not cancelled. */
 const WITH_AGENT = ["assigned", "enroute", "arrived", "active", "done"];
 
@@ -52,6 +54,8 @@ export interface AssignedAgentInput {
   name: string | null | undefined;
   rating: number | string | null | undefined;
   missionsDone: number | string | null | undefined;
+  certificateSeries?: string | null;
+  certificateNumber?: string | null;
 }
 
 export interface AssignedAgentFacts {
@@ -61,6 +65,8 @@ export interface AssignedAgentFacts {
   rating: number | null;
   /** Missions carried out to the end; null when there are none, so "0 missions" is never shown. */
   missionsDone: number | null;
+  /** The professional certificate the company verified for this agent; null when none is on record. */
+  certificate: VerifiedCertificate | null;
 }
 
 /**
@@ -78,5 +84,10 @@ export function assignedAgentFacts(input: AssignedAgentInput): AssignedAgentFact
     input.missionsDone === null || input.missionsDone === undefined ? NaN : Number(input.missionsDone);
   const missionsDone = Number.isFinite(doneNumber) && doneNumber >= 1 ? Math.floor(doneNumber) : null;
 
-  return { name, rating, missionsDone };
+  return {
+    name,
+    rating,
+    missionsDone,
+    certificate: verifiedCertificate(input.certificateSeries, input.certificateNumber),
+  };
 }

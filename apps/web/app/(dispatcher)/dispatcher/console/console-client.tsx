@@ -6,6 +6,7 @@ import {
   computeMapBounds,
   decodePolyline,
   formatMoney,
+  isCertificateRefusal,
   summarizeFunnel,
   type FunnelRow,
   projectToUnit,
@@ -17,6 +18,7 @@ import {
 import { BrandMark } from "../../../../lib/brand/brand-mark";
 import { RealMap } from "../../../../lib/maps/real-map";
 import { createClient } from "../../../../lib/supabase/client";
+import { AgentsTab } from "./agents-panel";
 import {
   agentDisplayName,
   agentPreferenceLabel,
@@ -27,12 +29,13 @@ import {
   serviceLabel,
 } from "../../../../lib/labels";
 
-type Tab = "map" | "sos" | "risk" | "handover" | "reports";
+type Tab = "map" | "sos" | "risk" | "agents" | "handover" | "reports";
 
 const TAB_LABEL: Record<Tab, string> = {
   map: "Hartă & cozi",
   sos: "Consolă SOS",
   risk: "Risc ridicat",
+  agents: "Agenți",
   handover: "Predare tură",
   reports: "Rapoarte",
 };
@@ -45,6 +48,8 @@ const TAB_SUBTITLE: Record<Tab, string> = {
   map: "Atribuie manual misiunile neasignate unui agent disponibil — alege agentul, trimite oferta.",
   sos: "Preia alerta, sună imediat, bifează pașii protocolului, apoi închide cu jurnal completat.",
   risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
+  agents:
+    "Un agent primește oferte doar după ce i-ai verificat atestatul profesional după original. Seria și numărul înregistrate aici sunt arătate clientului la care merge agentul.",
   handover: "Lasă un sumar scris pentru dispecerul care preia tura după tine.",
   reports: "Câți oameni văd o ofertă și câți o plătesc, pe servicii și pe prețuri.",
 };
@@ -379,6 +384,7 @@ export function ConsoleClient() {
       {tab === "map" ? <MapQueueTab notify={notify} /> : null}
       {tab === "sos" ? <SosTab notify={notify} /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
+      {tab === "agents" ? <AgentsTab /> : null}
       {tab === "handover" ? <HandoverTab /> : null}
       {tab === "reports" ? <ReportsTab /> : null}
     </main>
@@ -515,7 +521,13 @@ interface QueueRow {
 interface AgentOption extends AgentSuggestionInput {
   full_name: string | null;
   is_available: boolean;
+  /** False until the company has verified the agent's professional
+   * certificate ("Agenți" tab): the server sends such an agent no offer. */
+  has_verified_certificate: boolean;
 }
+
+const NO_CERTIFICATE_MESSAGE =
+  "Agentul ales nu are atestatul profesional verificat, deci nu poate primi oferte. Verifică-l după original în fila „Agenți”.";
 
 /** What the client bought on top of the mission, for the dispatcher's detail panel. */
 function paidAddons(detail: {
@@ -894,7 +906,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     // from the list the moment they're on a mission.
     const { data: agentRows } = await supabase
       .from("agents")
-      .select("id, rating, badges, is_available, profiles(full_name)")
+      .select("id, rating, badges, is_available, certificate_verified_at, profiles(full_name)")
       .eq("status", "active");
     setAgents(
       (agentRows ?? []).map((row) => {
@@ -906,6 +918,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
           badgeCount: badges.length,
           hasVehicle: badges.includes("vehicle"),
           is_available: row.is_available,
+          has_verified_certificate: row.certificate_verified_at !== null,
         };
       })
     );
@@ -938,7 +951,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
         ? "Ofertă trimisă agentului ales."
         : error.code === "PT002" || error.message.includes("no_valid_hold")
           ? NO_HOLD_MESSAGE
-          : `Eroare: ${error.message}`
+          : isCertificateRefusal(error)
+            ? NO_CERTIFICATE_MESSAGE
+            : `Eroare: ${error.message}`
     );
     await load();
   }
@@ -957,7 +972,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       );
     } else if (!sent) {
       setMessage(
-        "Niciun agent nu poate primi acum oferta: sunt indisponibili, pe altă misiune sau o au deja. Alege un agent din listă sau așteaptă."
+        "Niciun agent nu poate primi acum oferta: sunt indisponibili, pe altă misiune, fără atestat verificat sau o au deja. Alege un agent din listă sau așteaptă."
       );
     } else {
       const seconds = offerSeconds[city];
@@ -1081,9 +1096,18 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   >
                     <option value="">— alege agent —</option>
                     {ranked.map((a) => (
-                      <option key={a.agentId} value={a.agentId} disabled={!a.is_available}>
+                      <option
+                        key={a.agentId}
+                        value={a.agentId}
+                        disabled={!a.is_available || !a.has_verified_certificate}
+                      >
                         {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} badge-uri
-                        {a.hasVehicle ? " · vehicul" : ""} · {a.is_available ? "disponibil" : "ocupat"}
+                        {a.hasVehicle ? " · vehicul" : ""} ·{" "}
+                        {!a.has_verified_certificate
+                          ? "fără atestat verificat"
+                          : a.is_available
+                            ? "disponibil"
+                            : "ocupat"}
                       </option>
                     ))}
                   </select>

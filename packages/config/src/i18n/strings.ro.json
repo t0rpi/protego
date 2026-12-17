@@ -504,6 +504,7 @@
     "agentMissions_one": "{{count}} misiune încheiată",
     "agentMissions_few": "{{count}} misiuni încheiate",
     "agentMissions_other": "{{count}} de misiuni încheiate",
+    "agentCertificate": "Atestat profesional seria {{series}} nr. {{number}}",
     "agentCheckHint": "La sosire, întreabă-l cum îl cheamă și cere-i codul misiunii. Dacă nu se potrivesc, nu pleca cu el.",
     "agentCheckHintTeam": "La sosire, întreabă-i cum îi cheamă și cere-le codul misiunii. Dacă nu se potrivesc, nu pleca cu ei."
   },
@@ -571,6 +572,7 @@
   "agentApp": {
     "available": "Ești disponibil",
     "availableSub": "Primești oferte de misiune din zona Oradea.",
+    "availableSubNoCertificate": "Ofertele încep să vină după ce dispeceratul îți verifică atestatul.",
     "unavailable": "Indisponibil",
     "unavailableSub": "Nu primești oferte. Pornește când ești gata.",
     "rating": "rating",
@@ -585,6 +587,11 @@
     },
     "docExpiry": "Cazierul expiră în {{days}} zile",
     "docExpiryBody": "Încarcă documentul reînnoit — altfel disponibilitatea se blochează automat.",
+    "certificateTitle": "Atestat profesional",
+    "certificateVerified": "Seria {{series}} nr. {{number}} · verificat de dispecerat",
+    "certificateMissingTitle": "Atestatul tău nu e verificat încă",
+    "certificateMissingBody": "Până când dispeceratul îți verifică atestatul profesional, nu primești oferte și nu poți începe o misiune. Arată originalul la dispecerat.",
+    "certificateRefused": "Atestatul tău profesional nu este verificat de dispecerat, așa că nu poți continua. Sună dispeceratul.",
     "seeDocs": "Vezi documentele",
     "offerTitle": "Ofertă de misiune",
     "offerNew": "nouă",

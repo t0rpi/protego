@@ -118,8 +118,8 @@ select is(
 select is(
   (select proargnames::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname = 'client_mission_agents'),
-  '{p_mission_id,agent_name,rating,missions_done,accepted_at}',
-  'it gives the name, the rating, the missions carried out and the time of acceptance, and nothing else about the agent'
+  '{p_mission_id,agent_name,rating,missions_done,accepted_at,certificate_series,certificate_number}',
+  'it gives the name, the rating, the missions carried out, the time of acceptance and the verified certificate, and nothing else about the agent'
 );
 
 -- 12: a rating set by the dispatcher reaches the client

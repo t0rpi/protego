@@ -59,6 +59,7 @@ describe("assignedAgentFacts", () => {
       name: "Ion Popescu",
       rating: 4.8,
       missionsDone: 12,
+      certificate: null,
     });
   });
 
@@ -67,6 +68,7 @@ describe("assignedAgentFacts", () => {
       name: "Ion",
       rating: 4.5,
       missionsDone: 3,
+      certificate: null,
     });
   });
 
@@ -75,6 +77,7 @@ describe("assignedAgentFacts", () => {
       name: "Ion",
       rating: null,
       missionsDone: null,
+      certificate: null,
     });
   });
 
@@ -83,6 +86,7 @@ describe("assignedAgentFacts", () => {
       name: "Ion",
       rating: null,
       missionsDone: null,
+      certificate: null,
     });
     expect(assignedAgentFacts({ name: "Ion", rating: 7, missionsDone: -2 }).rating).toBeNull();
   });
@@ -93,6 +97,30 @@ describe("assignedAgentFacts", () => {
       name: null,
       rating: null,
       missionsDone: null,
+      certificate: null,
     });
+  });
+
+  it("carries the verified certificate when the server sends one", () => {
+    expect(
+      assignedAgentFacts({
+        name: "Ion",
+        rating: null,
+        missionsDone: null,
+        certificateSeries: " AB ",
+        certificateNumber: "123456",
+      }).certificate
+    ).toEqual({ series: "AB", number: "123456" });
+  });
+
+  it("carries no certificate when the server sends half of one or none", () => {
+    expect(
+      assignedAgentFacts({ name: "Ion", rating: null, missionsDone: null, certificateSeries: "AB", certificateNumber: null })
+        .certificate
+    ).toBeNull();
+    expect(
+      assignedAgentFacts({ name: "Ion", rating: null, missionsDone: null, certificateSeries: null, certificateNumber: null })
+        .certificate
+    ).toBeNull();
   });
 });
