@@ -25,3 +25,12 @@ export function formatTime(value: string | Date, options: { seconds?: boolean } 
     ...(options.seconds ? { second: "2-digit" as const } : {}),
   });
 }
+
+/** A day on a short label: "sâm., 19 dec." — the weekday, the day and the month, no year. */
+export function formatDayLabel(value: string | Date): string {
+  return new Date(value).toLocaleDateString(locale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
