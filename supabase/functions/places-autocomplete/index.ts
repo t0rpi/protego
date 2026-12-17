@@ -10,6 +10,27 @@
 // only, so the legacy endpoint would be rejected outright.
 import { corsHeaders, getCallerUserId, getGoogleMapsApiKey, jsonResponse } from "../_shared/clients.ts";
 
+// Suggestions lean toward the pilot area. Left to itself, Google leans
+// toward the network address the request comes from, and here that is
+// this server's, not the client's: "Piața Unirii 1" brought București,
+// Brașov and Sibiu and nothing from Oradea until the client typed the
+// city too (seen on the test address, 2026-12-10).
+//
+// A bias, not a limit: an address typed in full anywhere in Romania is
+// still found, and the offer then says whether it is inside the service
+// area. Not a price and not read from pricing_config: this runs on
+// every few keystrokes and only orders the list.
+const PILOT_AREA_BIAS = {
+  circle: {
+    // Piața Unirii, Oradea: the point the app's maps open on
+    // (packages/ui/src/maps/google-map.ts, DEFAULT_CENTER).
+    center: { latitude: 47.0722, longitude: 21.9211 },
+    // Metres. Covers the metropolitan zone of the price list (to 25 km);
+    // Google accepts at most 50,000.
+    radius: 30000.0,
+  },
+};
+
 interface PlacePredictionNew {
   placePrediction?: {
     placeId: string;
@@ -46,6 +67,7 @@ Deno.serve(async (req) => {
         // Oradea is the confirmed pilot city) — restricting results
         // keeps suggestions relevant and Places usage cheaper.
         includedRegionCodes: ["ro"],
+        locationBias: PILOT_AREA_BIAS,
         ...(typeof sessiontoken === "string" ? { sessionToken: sessiontoken } : {}),
       }),
     });
