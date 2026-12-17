@@ -128,5 +128,6 @@ export type {
   BookingSituationKey,
 } from "./missions/situations";
 export { isSameDay, isScheduleStillValid, scheduleDays, scheduleSlots } from "./missions/schedule";
+export { fitsInOneVehicle, PROTEGO_VEHICLE_SEATS, vehicleOccupants } from "./missions/vehicle";
 export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
 export type { Audience, EntranceVerdict } from "./entrance/audience";
