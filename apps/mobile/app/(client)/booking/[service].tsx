@@ -17,6 +17,8 @@ import { useTranslation } from "react-i18next";
 import {
   asksContextKind,
   awaitsPersonChoice,
+  isSameDay,
+  isScheduleStillValid,
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
@@ -59,6 +61,9 @@ import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
+import { BookingSummaryLabel } from "../../../lib/booking-summary-label";
+import { SCHEDULE_LEAD_MINUTES, ScheduleChoice } from "../../../lib/schedule-choice";
+import { formatDayLabel, formatTime } from "../../../lib/format";
 import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
@@ -77,7 +82,7 @@ type Mobility = Database["public"]["Enums"]["mission_mobility"];
 type DressCode = Database["public"]["Enums"]["mission_dress_code"];
 type ContextKind = Database["public"]["Enums"]["mission_context_kind"];
 
-type Step = "where" | "when" | "people" | "mobility" | "context" | "quote" | "payment" | "result";
+type Step = "where" | "mobility" | "context" | "quote" | "payment" | "result";
 type PersonRelation = Database["public"]["Enums"]["protected_person_relation"];
 type WhenChoice = "now" | "in30" | "schedule";
 
@@ -114,16 +119,16 @@ const MAX_DURATION: Record<ServiceKey, number> = {
 // ui_kits/client: s-b2 … s-b9, then the confirmation); "who is
 // protected" and "the team" are one screen here ("people"), because
 // the second question follows from the first — so 9.
-const TOTAL_STEPS = 9;
+// "When" and "for whom" are no longer steps of their own: they are two
+// labels on the first one (audit of 2026-12-11: B4, C1, D1).
+const TOTAL_STEPS = 7;
 const STEP_NUMBER: Record<Step, number> = {
   where: 2,
-  when: 3,
-  people: 4,
-  mobility: 5,
-  context: 6,
-  quote: 7,
-  payment: 8,
-  result: 9,
+  mobility: 3,
+  context: 4,
+  quote: 5,
+  payment: 6,
+  result: 7,
 };
 
 // Whom a saved person is to the client, as offered when adding one
@@ -135,9 +140,7 @@ const NEW_PERSON_RELATIONS: readonly PersonRelation[] = ["child", "parent", "par
 // been priced server-side, and re-pricing an already quoted mission is
 // not a path the state machine has been tested for.
 const PREVIOUS_STEP: Partial<Record<Step, Step>> = {
-  when: "where",
-  people: "when",
-  mobility: "people",
+  mobility: "where",
   context: "mobility",
   payment: "quote",
 };
@@ -315,7 +318,12 @@ export default function BookingWizardScreen() {
   // bigger-than-necessary change for this milestone. Low-risk, disclosed
   // simplification; a native picker is a natural follow-up, not a fix.
   const [whenChoice, setWhenChoice] = useState<WhenChoice>("now");
-  const [scheduleInput, setScheduleInput] = useState("");
+  // The day and time picked from the lists, when the start is scheduled.
+  const [scheduledSlot, setScheduledSlot] = useState<Date | null>(null);
+  // Which of the two labels under the addresses has its choices open.
+  // A booking for someone dear starts with "for whom" open: that one
+  // has to be answered.
+  const [openSection, setOpenSection] = useState<"when" | "people" | null>(presetForOther ? "people" : null);
 
   // step: people — who the booking is for, how many people are
   // protected, how many agents and their dress code, on one screen.
@@ -800,8 +808,39 @@ export default function BookingWizardScreen() {
 
   const isRide = serviceKey === "protect_ride";
   const waitsForPerson = awaitsPersonChoice(presetForOther, personChosen);
-  const selectedRelation = protectedPersons.find((person) => person.id === selectedPersonId)?.relation ?? null;
+  const selectedPerson = protectedPersons.find((person) => person.id === selectedPersonId) ?? null;
+  const selectedRelation = selectedPerson?.relation ?? null;
   const childChosen = (addingPerson && newPersonRelation === "child") || selectedRelation === "child";
+
+  // "Azi" and "Mâine" by name, any later day by its date.
+  function scheduledDayName(slot: Date): string {
+    const today = new Date();
+    if (isSameDay(slot, today)) return t("booking.today");
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    return isSameDay(slot, tomorrow) ? t("booking.tomorrow") : formatDayLabel(slot);
+  }
+
+  // What the two labels under the addresses say.
+  const whenLabel =
+    whenChoice === "now"
+      ? t("booking.now")
+      : whenChoice === "in30"
+        ? t("booking.in30")
+        : scheduledSlot
+          ? `${scheduledDayName(scheduledSlot)}, ${formatTime(scheduledSlot)}`
+          : t("booking.schedulePick");
+  const whoLabel = waitsForPerson
+    ? t("booking.forWhomPick")
+    : selectedPerson
+      ? partySize > 1
+        ? `${selectedPerson.full_name} · ${t("booking.partyCount", { count: partySize })}`
+        : selectedPerson.full_name
+      : partySize > 1
+        ? t("booking.partyCount", { count: partySize })
+        : t("booking.partyJustMe");
+  // Escort and Hourly also choose how many agents come.
+  const peopleLabel =
+    isRide || waitsForPerson ? whoLabel : `${whoLabel} · ${t("quote.agentCount", { count: agentCount })}`;
   const reserveAmount = quoteHold !== null && quoteTotal !== null ? Math.max(quoteHold - quoteTotal, 0) : 0;
 
   // Founder + coordinator decision (2026-08-03): address confirmation is
@@ -1018,19 +1057,23 @@ export default function BookingWizardScreen() {
     setNewPersonName("");
   }
 
+  // A new answer to "when" takes away what was said about the old one.
+  function chooseWhen(choice: WhenChoice) {
+    setWhenChoice(choice);
+    setError(null);
+  }
+
   /** null = "acum" (missions.scheduled_at's own convention — see that column's comment). */
   function resolveScheduledAt(): { value: string | null; error: string | null } {
     if (whenChoice === "now") return { value: null, error: null };
     if (whenChoice === "in30") return { value: new Date(Date.now() + 30 * 60 * 1000).toISOString(), error: null };
 
-    const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(scheduleInput.trim());
-    if (!match) return { value: null, error: t("booking.scheduleInvalid") };
-    const [, year, month, day, hour, minute] = match;
-    const parsed = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
-    if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+    // Picked from the lists; asked for again if nothing is picked or
+    // if the time has meanwhile slipped too close.
+    if (scheduledSlot === null || !isScheduleStillValid(scheduledSlot, new Date(), SCHEDULE_LEAD_MINUTES)) {
       return { value: null, error: t("booking.scheduleInvalid") };
     }
-    return { value: parsed.toISOString(), error: null };
+    return { value: scheduledSlot.toISOString(), error: null };
   }
 
   async function goToQuote() {
@@ -1172,17 +1215,13 @@ export default function BookingWizardScreen() {
   const stepTitle =
     step === "where"
       ? t(SERVICE_TITLE_KEY[serviceKey])
-      : step === "when"
-        ? t("booking.whenTitle")
-        : step === "people"
-          ? t("booking.peopleTitle")
-          : step === "mobility"
-            ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
-            : step === "context"
-              ? t("booking.contextTitle")
-              : step === "quote"
-                ? t("quote.title")
-                : t("pay.title");
+      : step === "mobility"
+        ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
+        : step === "context"
+          ? t("booking.contextTitle")
+          : step === "quote"
+            ? t("quote.title")
+            : t("pay.title");
 
   // The client gave the booking up from the quote or the payment step;
   // the mission is already cancelled on the server (AbandonBooking).
@@ -1456,246 +1495,245 @@ export default function BookingWizardScreen() {
               </View>
             )}
             <Text style={s.note}>{t("booking.zoneNote")}</Text>
+
+            {/* When, and for whom (audit of 2026-12-11: B4, C1, D1).
+                Two labels that are right for most bookings as they
+                stand, "Acum" and "Doar eu"; tapping one opens, right
+                here, what used to be a screen of its own. */}
+            <View style={local.summaryRow}>
+              <BookingSummaryLabel
+                icon="time-outline"
+                text={whenLabel}
+                accessibilityLabel={t("booking.whenTitle")}
+                open={openSection === "when"}
+                onPress={() => setOpenSection((section) => (section === "when" ? null : "when"))}
+              />
+              <BookingSummaryLabel
+                icon="person-outline"
+                text={peopleLabel}
+                accessibilityLabel={t("booking.forWhomShort")}
+                open={openSection === "people"}
+                needsChoice={waitsForPerson}
+                onPress={() => setOpenSection((section) => (section === "people" ? null : "people"))}
+              />
+            </View>
+
+            {openSection === "when" ? (
+              <View style={s.card}>
+                <Text style={s.label}>{t("booking.start")}</Text>
+                <View style={s.row}>
+                  <Chip label={t("booking.now")} selected={whenChoice === "now"} onPress={() => chooseWhen("now")} />
+                  <Chip label={t("booking.in30")} selected={whenChoice === "in30"} onPress={() => chooseWhen("in30")} />
+                  <Chip
+                    label={t("booking.schedule")}
+                    selected={whenChoice === "schedule"}
+                    onPress={() => chooseWhen("schedule")}
+                  />
+                </View>
+                {whenChoice === "schedule" ? (
+                  <ScheduleChoice
+                    value={scheduledSlot}
+                    onChange={(slot) => {
+                      setScheduledSlot(slot);
+                      setError(null);
+                    }}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            {openSection === "people" ? (
+              <View style={[s.card, local.sectionCard]}>
+                <Text style={s.label}>{t("booking.forWhom")}</Text>
+                <View style={s.stack}>
+                  <OptionCard
+                    title={ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
+                    selected={personChosen && !selectedPersonId}
+                    onPress={() => {
+                      setSelectedPersonId(null);
+                      setPersonChosen(true);
+                    }}
+                  />
+                  {protectedPersons.map((person) => (
+                    <OptionCard
+                      key={person.id}
+                      title={person.full_name}
+                      description={
+                        PERSON_RELATION_KEY[person.relation] ? t(PERSON_RELATION_KEY[person.relation]) : t("booking.savedPerson")
+                      }
+                      selected={selectedPersonId === person.id}
+                      onPress={() => {
+                        setSelectedPersonId(person.id);
+                        setPersonChosen(true);
+                      }}
+                    />
+                  ))}
+                  {addingPerson ? (
+                    <View style={s.card}>
+                      <TextInput
+                        style={s.input}
+                        placeholder={t("booking.personNamePh")}
+                        placeholderTextColor={tokens.color.semantic.textTertiary}
+                        accessibilityLabel={t("booking.personNamePh")}
+                        value={newPersonName}
+                        onChangeText={setNewPersonName}
+                        maxLength={80}
+                        autoFocus
+                      />
+                      <View style={s.row}>
+                        {NEW_PERSON_RELATIONS.map((relation) => (
+                          <Chip
+                            key={relation}
+                            label={t(PERSON_RELATION_KEY[relation])}
+                            selected={newPersonRelation === relation}
+                            onPress={() => setNewPersonRelation(relation)}
+                          />
+                        ))}
+                      </View>
+                      <View style={local.formActions}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          label={t("common.cancel")}
+                          disabled={savingPerson}
+                          onPress={() => {
+                            setAddingPerson(false);
+                            setNewPersonName("");
+                            setError(null);
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          label={t("booking.savePerson")}
+                          loading={savingPerson}
+                          disabled={newPersonName.trim().length < 2}
+                          onPress={saveNewPerson}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable accessibilityRole="button" style={local.addRow} onPress={() => setAddingPerson(true)}>
+                      <Ionicons name="add" size={18} color={tokens.color.base.goldHi} />
+                      <Text style={local.addRowText}>{t("booking.addPerson")}</Text>
+                    </Pressable>
+                  )}
+                  {/* The agent's name and the code reach the one who books.
+                      Nothing is sent to the other person for them, so the
+                      screen says who has to pass them on. */}
+                  {selectedPersonId ? <Text style={s.note}>{t("booking.forOtherNote")}</Text> : null}
+                  {/* A child (founder, 2026-12-17: the way to school enters
+                      the pilot): who may book, and that an adult hands the
+                      child over and an adult receives them. Shown as soon
+                      as "Copil" is the relation, saved or being typed. */}
+                  {childChosen ? <Text style={s.note}>{t("booking.childRules")}</Text> : null}
+                </View>
+
+                <View>
+                  <Text style={s.label}>{t("booking.partySize")}</Text>
+                  <Counter
+                    value={partySize}
+                    min={1}
+                    max={maxPartySize}
+                    onChange={changePartySize}
+                    formatValue={(people) =>
+                      people === 1 && personChosen && !selectedPersonId
+                        ? t("booking.partyJustMe")
+                        : t("booking.partyCount", { count: people })
+                    }
+                    decrementLabel={t("common.decrease")}
+                    incrementLabel={t("common.increase")}
+                  />
+                  <Text style={[s.note, local.centerText]}>
+                    {t(isRide ? "booking.partyMaxRide" : "booking.partyMax", { count: maxPartySize })}
+                  </Text>
+                  {/* The pilot vehicles have no child seat (founder,
+                      2026-12-04), and a child under 135 cm may only travel
+                      in one. Said here, before the client counts on it. */}
+                  {isRide ? <Text style={[s.note, local.centerText]}>{t("booking.childSeatNote")}</Text> : null}
+                </View>
+
+                {/* A Protect Ride mission is one agent with the vehicle: how
+                    many agents and what they wear are questions for Escort
+                    and Hourly only. */}
+                {isRide ? null : (
+                  <>
+                    <View>
+                      <Text style={s.label}>{t("booking.agentCountQuestion")}</Text>
+                      <Counter
+                        value={agentCount}
+                        min={1}
+                        max={maxAgentCount}
+                        onChange={(agents) => {
+                          setAgentCountTouched(true);
+                          setAgentCount(agents);
+                        }}
+                        decrementLabel={t("common.decrease")}
+                        incrementLabel={t("common.increase")}
+                      />
+                      <Text style={[s.note, local.centerText]}>
+                        {t("booking.recommendation", {
+                          people: t("booking.peopleFor", { count: partySize }),
+                          agents: t("booking.agentsRecommended", { count: recommendedAgentsFor(partySize) }),
+                        })}
+                      </Text>
+                    </View>
+
+                    {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
+                        decision — the entire agent-preference selector is
+                        removed from the pilot UI (this supersedes the prior
+                        2026-08-03 decision to remove only "female"). The
+                        column/enum stay in the data model; every mission is
+                        submitted with agent_preference: "any" (see goToQuote).
+                        Comes back as a real, client-facing selector with Drum
+                        Sigur in Wave 2. */}
+                    <View>
+                      <Text style={s.label}>{t("booking.dress")}</Text>
+                      <View style={s.row}>
+                        {(["formal", "casual", "discreet"] as const).map((dress) => (
+                          <Chip
+                            key={dress}
+                            label={
+                              dress === "formal"
+                                ? t("booking.dressFormal")
+                                : dress === "casual"
+                                  ? t("booking.dressCasual")
+                                  : t("booking.dressCivil")
+                            }
+                            selected={dressCode === dress}
+                            onPress={() => setDressCode(dress)}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  </>
+                )}
+              </View>
+            ) : null}
+
             {outsideServiceArea ? (
               <Text style={s.error}>{t("booking.outsideServiceArea")}</Text>
             ) : !canContinueWhere ? (
               <Text style={s.note}>{t("booking.confirmAddressesHint")}</Text>
             ) : null}
-            <View style={s.grow} />
-            <Pressable
-              style={[s.button, !canContinueWhere && s.buttonDisabled]}
-              onPress={() => setStep("when")}
-              disabled={!canContinueWhere}
-            >
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
-          </>
-        )}
-
-        {step === "when" && (
-          <>
-            <Text style={s.label}>{t("booking.start")}</Text>
-            <View style={s.row}>
-              <Chip label={t("booking.now")} selected={whenChoice === "now"} onPress={() => setWhenChoice("now")} />
-              <Chip label={t("booking.in30")} selected={whenChoice === "in30"} onPress={() => setWhenChoice("in30")} />
-              <Chip
-                label={t("booking.schedule")}
-                selected={whenChoice === "schedule"}
-                onPress={() => setWhenChoice("schedule")}
-              />
-            </View>
-            {whenChoice === "schedule" ? (
-              <View>
-                <Text style={s.label}>{t("booking.schedulePh")}</Text>
-                <TextInput
-                  style={s.input}
-                  placeholder="2026-12-15 18:30"
-                  placeholderTextColor={tokens.color.semantic.textTertiary}
-                  value={scheduleInput}
-                  onChangeText={setScheduleInput}
-                />
-              </View>
-            ) : null}
-
             {error ? <Text style={s.error}>{error}</Text> : null}
-
-            <View style={s.grow} />
-            <Pressable
-              style={s.button}
-              onPress={() => {
-                const { error: scheduleError } = resolveScheduledAt();
-                if (scheduleError) {
-                  setError(scheduleError);
-                  return;
-                }
-                setError(null);
-                setStep("people");
-              }}
-            >
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
-          </>
-        )}
-
-        {step === "people" && (
-          <>
-            <Text style={s.label}>{t("booking.forWhom")}</Text>
-            <View style={s.stack}>
-              <OptionCard
-                title={ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
-                selected={personChosen && !selectedPersonId}
-                onPress={() => {
-                  setSelectedPersonId(null);
-                  setPersonChosen(true);
-                }}
-              />
-              {protectedPersons.map((person) => (
-                <OptionCard
-                  key={person.id}
-                  title={person.full_name}
-                  description={
-                    PERSON_RELATION_KEY[person.relation] ? t(PERSON_RELATION_KEY[person.relation]) : t("booking.savedPerson")
-                  }
-                  selected={selectedPersonId === person.id}
-                  onPress={() => {
-                    setSelectedPersonId(person.id);
-                    setPersonChosen(true);
-                  }}
-                />
-              ))}
-              {addingPerson ? (
-                <View style={s.card}>
-                  <TextInput
-                    style={s.input}
-                    placeholder={t("booking.personNamePh")}
-                    placeholderTextColor={tokens.color.semantic.textTertiary}
-                    accessibilityLabel={t("booking.personNamePh")}
-                    value={newPersonName}
-                    onChangeText={setNewPersonName}
-                    maxLength={80}
-                    autoFocus
-                  />
-                  <View style={s.row}>
-                    {NEW_PERSON_RELATIONS.map((relation) => (
-                      <Chip
-                        key={relation}
-                        label={t(PERSON_RELATION_KEY[relation])}
-                        selected={newPersonRelation === relation}
-                        onPress={() => setNewPersonRelation(relation)}
-                      />
-                    ))}
-                  </View>
-                  <View style={local.formActions}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      label={t("common.cancel")}
-                      disabled={savingPerson}
-                      onPress={() => {
-                        setAddingPerson(false);
-                        setNewPersonName("");
-                        setError(null);
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      label={t("booking.savePerson")}
-                      loading={savingPerson}
-                      disabled={newPersonName.trim().length < 2}
-                      onPress={saveNewPerson}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <Pressable accessibilityRole="button" style={local.addRow} onPress={() => setAddingPerson(true)}>
-                  <Ionicons name="add" size={18} color={tokens.color.base.goldHi} />
-                  <Text style={local.addRowText}>{t("booking.addPerson")}</Text>
-                </Pressable>
-              )}
-              {/* The agent's name and the code reach the one who books.
-                  Nothing is sent to the other person for them, so the
-                  screen says who has to pass them on. */}
-              {selectedPersonId ? <Text style={s.note}>{t("booking.forOtherNote")}</Text> : null}
-              {/* A child (founder, 2026-12-17: the way to school enters
-                  the pilot): who may book, and that an adult hands the
-                  child over and an adult receives them. Shown as soon
-                  as "Copil" is the relation, saved or being typed. */}
-              {childChosen ? <Text style={s.note}>{t("booking.childRules")}</Text> : null}
-            </View>
-
-            <View>
-              <Text style={s.label}>{t("booking.partySize")}</Text>
-              <Counter
-                value={partySize}
-                min={1}
-                max={maxPartySize}
-                onChange={changePartySize}
-                formatValue={(people) =>
-                  people === 1 && personChosen && !selectedPersonId
-                    ? t("booking.partyJustMe")
-                    : t("booking.partyCount", { count: people })
-                }
-                decrementLabel={t("common.decrease")}
-                incrementLabel={t("common.increase")}
-              />
-              <Text style={[s.note, local.centerText]}>
-                {t(isRide ? "booking.partyMaxRide" : "booking.partyMax", { count: maxPartySize })}
-              </Text>
-              {/* The pilot vehicles have no child seat (founder,
-                  2026-12-04), and a child under 135 cm may only travel
-                  in one. Said here, before the client counts on it. */}
-              {isRide ? <Text style={[s.note, local.centerText]}>{t("booking.childSeatNote")}</Text> : null}
-            </View>
-
-            {/* A Protect Ride mission is one agent with the vehicle: how
-                many agents and what they wear are questions for Escort
-                and Hourly only. */}
-            {isRide ? null : (
-              <>
-                <View>
-                  <Text style={s.label}>{t("booking.agentCountQuestion")}</Text>
-                  <Counter
-                    value={agentCount}
-                    min={1}
-                    max={maxAgentCount}
-                    onChange={(agents) => {
-                      setAgentCountTouched(true);
-                      setAgentCount(agents);
-                    }}
-                    decrementLabel={t("common.decrease")}
-                    incrementLabel={t("common.increase")}
-                  />
-                  <Text style={[s.note, local.centerText]}>
-                    {t("booking.recommendation", {
-                      people: t("booking.peopleFor", { count: partySize }),
-                      agents: t("booking.agentsRecommended", { count: recommendedAgentsFor(partySize) }),
-                    })}
-                  </Text>
-                </View>
-
-                {/* F4 recalibrated (2026-08-07, audit-findings.md): founder
-                    decision — the entire agent-preference selector is
-                    removed from the pilot UI (this supersedes the prior
-                    2026-08-03 decision to remove only "female"). The
-                    column/enum stay in the data model; every mission is
-                    submitted with agent_preference: "any" (see goToQuote).
-                    Comes back as a real, client-facing selector with Drum
-                    Sigur in Wave 2. */}
-                <View>
-                  <Text style={s.label}>{t("booking.dress")}</Text>
-                  <View style={s.row}>
-                    {(["formal", "casual", "discreet"] as const).map((dress) => (
-                      <Chip
-                        key={dress}
-                        label={
-                          dress === "formal"
-                            ? t("booking.dressFormal")
-                            : dress === "casual"
-                              ? t("booking.dressCasual")
-                              : t("booking.dressCivil")
-                        }
-                        selected={dressCode === dress}
-                        onPress={() => setDressCode(dress)}
-                      />
-                    ))}
-                  </View>
-                </View>
-              </>
-            )}
-
-            {error ? <Text style={s.error}>{error}</Text> : null}
-
             <View style={s.grow} />
             {/* Opened as "for someone else": no going on until the
                 client has said for whom. */}
             {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
             <Pressable
-              style={[s.button, waitsForPerson && s.buttonDisabled]}
-              disabled={waitsForPerson}
-              accessibilityState={{ disabled: waitsForPerson }}
+              style={[s.button, (!canContinueWhere || waitsForPerson) && s.buttonDisabled]}
+              disabled={!canContinueWhere || waitsForPerson}
               onPress={() => {
-                if (waitsForPerson) return;
+                if (!canContinueWhere || waitsForPerson) return;
+                // A time picked a while ago may have slipped too close:
+                // say so and open the choice again.
+                const { error: scheduleError } = resolveScheduledAt();
+                if (scheduleError) {
+                  setError(scheduleError);
+                  setOpenSection("when");
+                  return;
+                }
                 setError(null);
                 setStep("mobility");
               }}
@@ -1704,6 +1742,7 @@ export default function BookingWizardScreen() {
             </Pressable>
           </>
         )}
+
 
         {step === "mobility" && serviceKey === "protect_ride" && (
           <>
@@ -2069,6 +2108,16 @@ const CONTEXT_KIND_LABEL: Record<ContextKind, string> = {
 };
 
 const local = StyleSheet.create({
+  // The two labels under the addresses: when, and for whom.
+  summaryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.spacing[2],
+  },
+  // The choices a label opens, in a card of their own.
+  sectionCard: {
+    gap: tokens.spacing[4],
+  },
   // The kind of trip a situation already said, with a way to change it.
   knownContext: {
     flexDirection: "row",
