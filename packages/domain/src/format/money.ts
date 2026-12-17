@@ -16,3 +16,13 @@ export function formatMoney(amount: number): string {
   const negative = amount < 0 && !(whole === "0" && fraction === "00");
   return `${negative ? "-" : ""}${grouped},${fraction}`;
 }
+
+/**
+ * The same amount for a short label ("de la 79 lei"): whole lei are
+ * written without ",00"; anything else keeps both decimals, so a price
+ * is never rounded on its way to the screen.
+ */
+export function formatMoneyShort(amount: number): string {
+  const full = formatMoney(amount);
+  return full.endsWith(",00") ? full.slice(0, -3) : full;
+}

@@ -6,6 +6,12 @@ import { ui } from "../typography";
 interface ServiceCardProps {
   title: string;
   description: string;
+  /**
+   * One short line under the description, in gold: what the card costs
+   * ("de la 79 lei"). The caller reads the amount from the settings and
+   * hands over the finished text; left out, the card shows no price.
+   */
+  note?: string;
   /** A line icon; the card tints the tile, the caller picks the glyph. */
   icon?: ReactNode;
   /** Trailing chevron — a slot, because this package ships no icon set. */
@@ -23,12 +29,21 @@ interface ServiceCardProps {
  * a gold button per card is exactly what the design rules out ("max UN
  * buton gold per ecran").
  */
-export function ServiceCard({ title, description, icon, trailing, size = "lg", highlighted, onPress }: ServiceCardProps) {
+export function ServiceCard({
+  title,
+  description,
+  note,
+  icon,
+  trailing,
+  size = "lg",
+  highlighted,
+  onPress,
+}: ServiceCardProps) {
   const lg = size === "lg";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${description}`}
+      accessibilityLabel={note ? `${title}. ${description} ${note}.` : `${title}. ${description}`}
       onPress={onPress}
       style={({ pressed }: { pressed: boolean }) => [
         styles.card,
@@ -40,6 +55,7 @@ export function ServiceCard({ title, description, icon, trailing, size = "lg", h
       <View style={styles.text}>
         <Text style={lg ? styles.titleLg : styles.titleMd}>{title}</Text>
         <Text style={lg ? styles.descLg : styles.descMd}>{description}</Text>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
       </View>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </Pressable>
@@ -110,6 +126,12 @@ const styles = StyleSheet.create({
     lineHeight: tokens.typography.size.caption * tokens.typography.lineHeight.body,
     color: tokens.color.semantic.textSecondary,
     marginTop: 2,
+  },
+  note: {
+    ...ui(700),
+    fontSize: 12.5,
+    color: tokens.color.base.goldHi,
+    marginTop: 6,
   },
   trailing: {
     marginLeft: "auto",

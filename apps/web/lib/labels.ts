@@ -23,9 +23,12 @@ const MISSION_STATUS_LABEL: Record<string, string> = {
   no_agent_available: "fără agent disponibil",
 };
 
+// The names the client reads in the app (home.rideTitle, home.escortTitle,
+// home.hourlyTitle), so a dispatcher and a client on the phone say the
+// same words. The keys stored in the database did not change.
 const SERVICE_LABEL: Record<string, string> = {
-  protect_ride: "Protect Ride",
-  escort: "Escortă",
+  protect_ride: "Drum protejat",
+  escort: "Însoțire",
   hourly: "Protecție cu ora",
 };
 

@@ -16,6 +16,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   asksContextKind,
+  awaitsPersonChoice,
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   formatMoney,
@@ -155,25 +156,38 @@ export default function BookingWizardScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
-  const { service, duration, context } = useLocalSearchParams<{
+  const {
+    service,
+    duration,
+    context,
+    for: forWhom,
+  } = useLocalSearchParams<{
     service: string;
     duration?: string;
     context?: string;
+    for?: string;
   }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
     ? (service as ServiceKey)
     : "hourly";
   // A booking opened from one of Home's situations ("Retrag bani"…)
-  // arrives with a duration and a context already picked. Both are only
-  // starting values and can be changed. The context is then known, so
-  // the context step shows it instead of asking for it again; the
-  // question about a known threat is always asked there, with no answer
-  // chosen in advance.
-  const preset = parseBookingPreset({ duration, context }, serviceKey === "escort" ? ESCORT_DURATIONS : []);
+  // arrives with what the situation already says: a duration, a
+  // context, or that it is for someone else. All are only starting
+  // values and can be changed. A known context is shown at the context
+  // step instead of being asked for again; the question about a known
+  // threat is always asked there, with no answer chosen in advance.
+  const preset = parseBookingPreset(
+    { duration, context, for: forWhom },
+    serviceKey === "escort" ? ESCORT_DURATIONS : []
+  );
   // Read here, next to where the preset is made, and not further down:
   // a call that takes the preset after other hooks makes the compiler
   // treat everything in between as one block and give up on the screen.
   const presetLeavesContextOpen = asksContextKind(preset);
+  // Compared, not just read: the compiler then knows this is a plain
+  // true/false and that passing it on further down cannot change the
+  // preset, so it does not tie the hooks in between into one block.
+  const presetForOther = preset.forOther === true;
 
   const [step, setStep] = useState<Step>("where");
   const [missionId, setMissionId] = useState<string | null>(null);
@@ -304,6 +318,10 @@ export default function BookingWizardScreen() {
   // protected, how many agents and their dress code, on one screen.
   const [protectedPersons, setProtectedPersons] = useState<{ id: string; full_name: string; relation: string }[]>([]);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  // Opened as "Rezerv pentru cineva drag", the booking does not assume
+  // it is for the client: nobody is picked until the client picks.
+  // Opened any other way, "for me" stands from the start, as before.
+  const [personChosen, setPersonChosen] = useState(!presetForOther);
   const [ownFullName, setOwnFullName] = useState<string | null>(null);
   const [addingPerson, setAddingPerson] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
@@ -708,8 +726,13 @@ export default function BookingWizardScreen() {
       .from("protected_persons")
       .select("id, full_name, relation")
       .eq("owner_id", session.user.id)
-      .then(({ data }) => setProtectedPersons(data ?? []));
-  }, [session]);
+      .then(({ data }) => {
+        setProtectedPersons(data ?? []);
+        // For someone else, and nobody saved yet: the form for a new
+        // person is already open when the client reaches that step.
+        if (presetForOther && (data ?? []).length === 0) setAddingPerson(true);
+      });
+  }, [session, presetForOther]);
 
   useEffect(() => {
     // P2f QA fix: booking.me used to be called with a hardcoded
@@ -769,6 +792,7 @@ export default function BookingWizardScreen() {
   }, [serviceId]);
 
   const isRide = serviceKey === "protect_ride";
+  const waitsForPerson = awaitsPersonChoice(presetForOther, personChosen);
   const reserveAmount = quoteHold !== null && quoteTotal !== null ? Math.max(quoteHold - quoteTotal, 0) : 0;
 
   // Founder + coordinator decision (2026-08-03): address confirmation is
@@ -980,6 +1004,7 @@ export default function BookingWizardScreen() {
     }
     setProtectedPersons((persons) => [...persons, data]);
     setSelectedPersonId(data.id);
+    setPersonChosen(true);
     setAddingPerson(false);
     setNewPersonName("");
   }
@@ -1489,8 +1514,11 @@ export default function BookingWizardScreen() {
             <View style={s.stack}>
               <OptionCard
                 title={ownFullName ? t("booking.me", { name: ownFullName }) : t("booking.meNoName")}
-                selected={!selectedPersonId}
-                onPress={() => setSelectedPersonId(null)}
+                selected={personChosen && !selectedPersonId}
+                onPress={() => {
+                  setSelectedPersonId(null);
+                  setPersonChosen(true);
+                }}
               />
               {protectedPersons.map((person) => (
                 <OptionCard
@@ -1500,7 +1528,10 @@ export default function BookingWizardScreen() {
                     PERSON_RELATION_KEY[person.relation] ? t(PERSON_RELATION_KEY[person.relation]) : t("booking.savedPerson")
                   }
                   selected={selectedPersonId === person.id}
-                  onPress={() => setSelectedPersonId(person.id)}
+                  onPress={() => {
+                    setSelectedPersonId(person.id);
+                    setPersonChosen(true);
+                  }}
                 />
               ))}
               {addingPerson ? (
@@ -1553,6 +1584,10 @@ export default function BookingWizardScreen() {
                   <Text style={local.addRowText}>{t("booking.addPerson")}</Text>
                 </Pressable>
               )}
+              {/* The agent's name and the code reach the one who books.
+                  Nothing is sent to the other person for them, so the
+                  screen says who has to pass them on. */}
+              {selectedPersonId ? <Text style={s.note}>{t("booking.forOtherNote")}</Text> : null}
             </View>
 
             <View>
@@ -1563,7 +1598,7 @@ export default function BookingWizardScreen() {
                 max={maxPartySize}
                 onChange={changePartySize}
                 formatValue={(people) =>
-                  people === 1 && !selectedPersonId
+                  people === 1 && personChosen && !selectedPersonId
                     ? t("booking.partyJustMe")
                     : t("booking.partyCount", { count: people })
                 }
@@ -1638,9 +1673,15 @@ export default function BookingWizardScreen() {
             {error ? <Text style={s.error}>{error}</Text> : null}
 
             <View style={s.grow} />
+            {/* Opened as "for someone else": no going on until the
+                client has said for whom. */}
+            {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
             <Pressable
-              style={s.button}
+              style={[s.button, waitsForPerson && s.buttonDisabled]}
+              disabled={waitsForPerson}
+              accessibilityState={{ disabled: waitsForPerson }}
               onPress={() => {
+                if (waitsForPerson) return;
                 setError(null);
                 setStep("mobility");
               }}

@@ -38,6 +38,7 @@ export { webOnly } from "./web";
 export { Wordmark } from "./components/Wordmark";
 export { SectionLabel, Eyebrow } from "./components/Labels";
 export { ServiceCard } from "./components/ServiceCard";
+export { SituationTile } from "./components/SituationTile";
 export { TrustBar, TrustBarStrong } from "./components/TrustBar";
 export { SOSButton } from "./components/SOSButton";
 export { Banner } from "./components/Banner";

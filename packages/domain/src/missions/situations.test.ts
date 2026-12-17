@@ -1,26 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { asksContextKind, BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./situations";
+import {
+  asksContextKind,
+  awaitsPersonChoice,
+  BOOKING_SITUATIONS,
+  bookingSituationPath,
+  parseBookingPreset,
+  type BookingSituation,
+  type BookingSituationKey,
+} from "./situations";
 
 const ESCORT_DURATIONS = [0.5, 1, 1.5, 2];
 
+function situation(key: BookingSituationKey): BookingSituation {
+  const found = BOOKING_SITUATIONS.find((item) => item.key === key);
+  if (!found) throw new Error(`no situation ${key}`);
+  return found;
+}
+
 describe("booking situations", () => {
   it("opens only MVP services", () => {
-    for (const situation of BOOKING_SITUATIONS) {
-      expect(["protect_ride", "escort"]).toContain(situation.service);
+    for (const item of BOOKING_SITUATIONS) {
+      expect(["protect_ride", "escort"]).toContain(item.service);
     }
   });
 
+  it("has six, each with its own key", () => {
+    expect(BOOKING_SITUATIONS).toHaveLength(6);
+    expect(new Set(BOOKING_SITUATIONS.map((item) => item.key)).size).toBe(6);
+  });
+
   it("builds the booking address with the preset in the query", () => {
-    const [atm, stranger, club] = BOOKING_SITUATIONS;
-    expect(bookingSituationPath(atm!)).toBe("/booking/escort?context=atm&duration=0.5");
-    expect(bookingSituationPath(stranger!)).toBe("/booking/escort?context=stranger&duration=1");
-    expect(bookingSituationPath(club!)).toBe("/booking/protect_ride?context=club");
+    expect(bookingSituationPath(situation("atm"))).toBe("/booking/escort?context=atm&duration=0.5");
+    expect(bookingSituationPath(situation("stranger"))).toBe("/booking/escort?context=stranger&duration=1");
+    expect(bookingSituationPath(situation("club"))).toBe("/booking/protect_ride?context=club");
+    expect(bookingSituationPath(situation("late"))).toBe("/booking/protect_ride?context=usual");
+    expect(bookingSituationPath(situation("station"))).toBe("/booking/protect_ride?context=usual");
+  });
+
+  it("opens a booking for someone else without saying anything about the context", () => {
+    expect(bookingSituationPath(situation("someone"))).toBe("/booking/protect_ride?for=other");
+  });
+
+  it("uses only contexts the database knows", () => {
+    for (const item of BOOKING_SITUATIONS) {
+      if (item.contextKind !== null) expect(["usual", "stranger", "atm", "club"]).toContain(item.contextKind);
+    }
+  });
+
+  it("every address reads back as the same preset", () => {
+    for (const item of BOOKING_SITUATIONS) {
+      const query = bookingSituationPath(item).split("?")[1] ?? "";
+      const params = Object.fromEntries(query.split("&").filter(Boolean).map((pair) => pair.split("="))) as Record<
+        string,
+        string
+      >;
+      expect(parseBookingPreset(params, item.service === "escort" ? ESCORT_DURATIONS : [])).toEqual({
+        contextKind: item.contextKind,
+        durationHours: item.durationHours,
+        forOther: item.forOther,
+      });
+    }
   });
 
   it("every preset duration is one the Escort screen offers", () => {
-    for (const situation of BOOKING_SITUATIONS) {
-      if (situation.service === "escort") {
-        expect(ESCORT_DURATIONS).toContain(situation.durationHours);
+    for (const item of BOOKING_SITUATIONS) {
+      if (item.service === "escort") {
+        expect(ESCORT_DURATIONS).toContain(item.durationHours);
       }
     }
   });
@@ -31,11 +76,16 @@ describe("parseBookingPreset", () => {
     expect(parseBookingPreset({ context: "atm", duration: "0.5" }, ESCORT_DURATIONS)).toEqual({
       contextKind: "atm",
       durationHours: 0.5,
+      forOther: false,
     });
   });
 
   it("with no parameters changes nothing", () => {
-    expect(parseBookingPreset({}, ESCORT_DURATIONS)).toEqual({ contextKind: null, durationHours: null });
+    expect(parseBookingPreset({}, ESCORT_DURATIONS)).toEqual({
+      contextKind: null,
+      durationHours: null,
+      forOther: false,
+    });
   });
 
   it("ignores a context outside the list", () => {
@@ -53,16 +103,48 @@ describe("parseBookingPreset", () => {
     expect(parseBookingPreset({ context: ["club", "atm"], duration: ["1", "2"] }, ESCORT_DURATIONS)).toEqual({
       contextKind: "club",
       durationHours: 1,
+      forOther: false,
     });
+  });
+
+  it("reads 'for someone else' only from the exact word", () => {
+    expect(parseBookingPreset({ for: "other" }, []).forOther).toBe(true);
+    expect(parseBookingPreset({ for: ["other", "me"] }, []).forOther).toBe(true);
+    expect(parseBookingPreset({ for: "me" }, []).forOther).toBe(false);
+    expect(parseBookingPreset({ for: "true" }, []).forOther).toBe(false);
+    expect(parseBookingPreset({ for: "" }, []).forOther).toBe(false);
+  });
+});
+
+describe("awaitsPersonChoice", () => {
+  const forOther = parseBookingPreset({ for: "other" }, []);
+  const plain = parseBookingPreset({}, []);
+
+  it("a booking for someone else does not assume it is for the client", () => {
+    expect(awaitsPersonChoice(forOther.forOther, false)).toBe(true);
+  });
+
+  it("stops waiting once the client has picked", () => {
+    expect(awaitsPersonChoice(forOther.forOther, true)).toBe(false);
+  });
+
+  it("any other booking stays 'for me' unless changed", () => {
+    expect(awaitsPersonChoice(plain.forOther, false)).toBe(false);
+    expect(awaitsPersonChoice(plain.forOther, true)).toBe(false);
   });
 });
 
 describe("asksContextKind", () => {
   it("does not ask again what a situation already said", () => {
-    for (const situation of BOOKING_SITUATIONS) {
-      const preset = parseBookingPreset({ context: situation.contextKind }, ESCORT_DURATIONS);
+    for (const item of BOOKING_SITUATIONS) {
+      if (item.contextKind === null) continue;
+      const preset = parseBookingPreset({ context: item.contextKind }, ESCORT_DURATIONS);
       expect(asksContextKind(preset)).toBe(false);
     }
+  });
+
+  it("asks when the situation says nothing about the context", () => {
+    expect(asksContextKind(parseBookingPreset({ for: "other" }, []))).toBe(true);
   });
 
   it("asks when the booking was opened from the list of services", () => {

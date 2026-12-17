@@ -43,6 +43,8 @@ export default function DevGalleryScreen() {
     <HomeView
       fullName={variant === "noname" ? null : "Ana M."}
       hour={variant === "morning" ? 8 : 20}
+      city="Oradea"
+      shieldAvailable
       activeMission={variant === "busy" ? { status: "enroute" } : null}
       needsIdentityCheck={variant === "busy" || variant === "noname"}
       onOpenProfile={noop}
@@ -50,6 +52,7 @@ export default function DevGalleryScreen() {
       onVerifyIdentity={noop}
       onBookService={noop}
       onBookSituation={noop}
+      onOpenShield={noop}
     />
   );
 }

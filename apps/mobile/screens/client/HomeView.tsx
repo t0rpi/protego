@@ -1,11 +1,19 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Trans, useTranslation } from "react-i18next";
-import { BOOKING_SITUATIONS, type BookingSituation, type BookingSituationKey } from "@protego/domain";
-import { SectionLabel, ServiceCard, TrustBar, TrustBarStrong, tokens, ui } from "@protego/ui";
+import type { TFunction } from "i18next";
+import {
+  BOOKING_SITUATIONS,
+  formatMoneyShort,
+  type BookingSituation,
+  type BookingSituationKey,
+  type StartingPrice,
+} from "@protego/domain";
+import { SectionLabel, ServiceCard, SituationTile, TrustBar, TrustBarStrong, tokens, ui } from "@protego/ui";
 import { BrandHeader } from "../../lib/brand-lockup";
+import { SERVICE_TITLE_KEY } from "../../lib/enum-labels";
 
 export type ServiceKey = "protect_ride" | "escort" | "hourly";
 
@@ -28,23 +36,49 @@ interface HomeViewProps {
   hour: number;
   /** True while the night tariff applies (22:00–06:00, Romanian time). */
   nightTariff?: boolean;
+  /** The city we work in; shown next to the greeting, and says the area when tapped. */
+  city: string;
   /** The client's mission in progress, if any; `status` is a `home.status.*` key. */
   activeMission: { status: string } | null;
   /** True until the client has passed identity verification (level 2). */
   needsIdentityCheck: boolean;
+  /**
+   * What each service costs at the least right now, worked out of the
+   * settings by the route file. A service left out shows no price: the
+   * screen never has a number of its own to fall back on.
+   */
+  servicePrices?: Partial<Record<ServiceKey, StartingPrice>>;
+  /** The same, for each situation (its service at its duration). */
+  situationPrices?: Partial<Record<BookingSituationKey, StartingPrice>>;
+  /** Shield is switched on here: the row that points to it is shown. */
+  shieldAvailable?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
   onOpenProfile: () => void;
   onOpenMission: () => void;
   onVerifyIdentity: () => void;
   onBookService: (service: ServiceKey) => void;
-  /** Opens the booking of an existing service with duration and context already picked. */
+  /** Opens the booking of an existing service with what the situation already says picked in advance. */
   onBookSituation: (situation: BookingSituation) => void;
+  onOpenShield: () => void;
 }
 
 const SITUATION_ICON: Record<BookingSituationKey, IoniconName> = {
+  club: "musical-notes-outline",
+  late: "moon-outline",
   atm: "cash-outline",
   stranger: "people-outline",
-  club: "musical-notes-outline",
+  station: "airplane-outline",
+  someone: "heart-outline",
+};
+
+/** The middle of each situation's text keys: home.situation<Name>Title / …Desc. */
+const SITUATION_NAME: Record<BookingSituationKey, string> = {
+  club: "Club",
+  late: "Late",
+  atm: "Atm",
+  stranger: "Stranger",
+  station: "Station",
+  someone: "Someone",
 };
 
 function greetingKey(hour: number, hasName: boolean): string {
@@ -52,33 +86,60 @@ function greetingKey(hour: number, hasName: boolean): string {
   return `home.greeting${part}${hasName ? "" : "NoName"}`;
 }
 
+/** "30 de minute", "1 oră", "2 ore": whole hours are said as hours. */
+function durationText(t: TFunction, minutes: number): string {
+  return minutes % 60 === 0
+    ? t("quote.hourCount", { count: minutes / 60 })
+    : t("quote.minuteCount", { count: minutes });
+}
+
+/** A service card says what the amount pays for: "99 lei la 30 de minute"; with no time, "de la 79 lei". */
+function servicePriceText(t: TFunction, price: StartingPrice | undefined): string | undefined {
+  if (!price) return undefined;
+  const amount = formatMoneyShort(price.amount);
+  return price.minutes === null
+    ? t("home.priceFrom", { price: amount })
+    : t("home.priceFor", { price: amount, duration: durationText(t, price.minutes) });
+}
+
 /**
- * Client Home as designed (design/claude-design-export/ui_kits/client,
- * screen `s-home`): wordmark and avatar, greeting, the three services as
- * whole-card buttons, the trust bar. Pure presentation — the route file
- * loads the data and passes it in, which is also what lets the dev
+ * Client Home. It starts from what the person has to do, not from the
+ * names of the services (audit of 2026-12-11, proposals S1–S2, A1–A5):
+ * wordmark and avatar; the greeting with the city; "Ce ai de făcut?"
+ * and the situations, two to a row; one row about Shield; then "Toate
+ * serviciile", the three services as whole-card buttons with their
+ * starting price; the trust bar. The design's `s-home` screen
+ * (design/claude-design-export/ui_kits/client) is where the card
+ * language comes from; the order is ours. Presentation only — the route
+ * file loads the data and passes it in, which is also what lets the dev
  * gallery render this screen without an account.
  *
- * Not in the design's Home, but needed by a real account: a mission in
- * progress and a pending identity check. Both are rows in the same card
- * language, placed above the services; neither adds a gold button (the
- * design allows one per screen, and Home has none).
+ * Needed by a real account: a mission in progress and a pending
+ * identity check. Both are rows in the same card language, placed above
+ * everything else; neither adds a gold button (the design allows one
+ * per screen, and Home has none).
  */
 export function HomeView({
   fullName,
   hour,
   nightTariff,
+  city,
   activeMission,
   needsIdentityCheck,
+  servicePrices,
+  situationPrices,
+  shieldAvailable,
   refreshControl,
   onOpenProfile,
   onOpenMission,
   onVerifyIdentity,
   onBookService,
   onBookSituation,
+  onOpenShield,
 }: HomeViewProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const [cityOpen, setCityOpen] = useState(false);
   const firstName = fullName?.trim().split(/\s+/)[0] ?? null;
   const chevron = <Ionicons name="chevron-forward" size={18} color={tokens.color.base.gold} />;
 
@@ -89,10 +150,11 @@ export function HomeView({
   ];
 
   // Not services of their own: each opens the booking of one of the
-  // services above with duration and context already picked.
+  // services below with what it already says picked in advance.
   const situations = BOOKING_SITUATIONS.map((situation) => {
-    const serviceTitle = situation.service === "escort" ? t("home.escortTitle") : t("home.rideTitle");
-    const name = situation.key === "atm" ? "Atm" : situation.key === "stranger" ? "Stranger" : "Club";
+    const serviceTitle = t(SERVICE_TITLE_KEY[situation.service] ?? "");
+    const name = SITUATION_NAME[situation.key];
+    const price = situationPrices?.[situation.key];
     return {
       situation,
       title: t(`home.situation${name}Title`),
@@ -101,9 +163,11 @@ export function HomeView({
         situation.durationHours !== null
           ? t("home.situationMeta", {
               service: serviceTitle,
-              duration: t("quote.minuteCount", { count: Math.round(situation.durationHours * 60) }),
+              duration: durationText(t, Math.round(situation.durationHours * 60)),
             })
           : serviceTitle,
+      // Always "from": a vehicle, a second agent or a longer route add to it.
+      price: price ? t("home.priceFrom", { price: formatMoneyShort(price.amount) }) : undefined,
     };
   });
 
@@ -127,8 +191,22 @@ export function HomeView({
         </View>
 
         <View style={styles.hello}>
-          <Text style={styles.greeting}>{t(greetingKey(hour, Boolean(firstName)), { name: firstName ?? "" })}</Text>
-          <Text style={styles.greetingSub}>{t("home.greetingSub")}</Text>
+          <View style={styles.helloRow}>
+            <Text style={styles.greeting}>{t(greetingKey(hour, Boolean(firstName)), { name: firstName ?? "" })}</Text>
+            <Pressable
+              style={[styles.city, cityOpen ? styles.cityOpen : null]}
+              onPress={() => setCityOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={t("home.cityLabel", { city })}
+              // Both spellings: the web build reads only the aria-* one.
+              accessibilityState={{ expanded: cityOpen }}
+              aria-expanded={cityOpen}
+            >
+              <Ionicons name="location-outline" size={14} color={tokens.color.base.goldHi} />
+              <Text style={styles.cityText}>{city}</Text>
+            </Pressable>
+          </View>
+          {cityOpen ? <Text style={styles.cityNote}>{t("home.cityNote", { city })}</Text> : null}
           {nightTariff ? (
             <View style={styles.night}>
               <Ionicons name="moon-outline" size={14} color={tokens.color.base.goldHi} />
@@ -163,31 +241,47 @@ export function HomeView({
           </View>
         ) : null}
 
-        <SectionLabel style={styles.seg}>{t("home.services")}</SectionLabel>
+        <Text style={styles.question} accessibilityRole="header">
+          {t("home.question")}
+        </Text>
+        <View style={[styles.pad, styles.grid]}>
+          {situations.map(({ situation, title, desc, meta, price }) => (
+            <SituationTile
+              key={situation.key}
+              title={title}
+              description={desc}
+              meta={meta}
+              price={price}
+              icon={<Ionicons name={SITUATION_ICON[situation.key]} size={20} color={tokens.color.base.goldHi} />}
+              onPress={() => onBookSituation(situation)}
+            />
+          ))}
+        </View>
+
+        {shieldAvailable ? (
+          <View style={[styles.pad, styles.shield]}>
+            <ServiceCard
+              size="md"
+              title={t("home.shieldTitle")}
+              description={t("home.shieldDesc")}
+              icon={<Ionicons name="shield-half-outline" size={22} color={tokens.color.base.goldHi} />}
+              trailing={chevron}
+              onPress={onOpenShield}
+            />
+          </View>
+        ) : null}
+
+        <SectionLabel style={styles.seg}>{t("home.allServices")}</SectionLabel>
         <View style={[styles.pad, styles.stack]}>
           {services.map((service) => (
             <ServiceCard
               key={service.key}
               title={service.title}
               description={service.desc}
+              note={servicePriceText(t, servicePrices?.[service.key])}
               icon={<Ionicons name={SERVICE_ICON[service.key]} size={26} color={tokens.color.base.goldHi} />}
               trailing={chevron}
               onPress={() => onBookService(service.key)}
-            />
-          ))}
-        </View>
-
-        <SectionLabel style={styles.seg}>{t("home.situations")}</SectionLabel>
-        <View style={[styles.pad, styles.stack]}>
-          {situations.map(({ situation, title, desc, meta }) => (
-            <ServiceCard
-              key={situation.key}
-              size="md"
-              title={title}
-              description={`${desc} ${meta}.`}
-              icon={<Ionicons name={SITUATION_ICON[situation.key]} size={22} color={tokens.color.base.goldHi} />}
-              trailing={chevron}
-              onPress={() => onBookSituation(situation)}
             />
           ))}
         </View>
@@ -214,6 +308,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.gutter,
   },
   stack: {
+    gap: 10,
+  },
+  // Two tiles to a row; the tile sets its own share of the width.
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
   },
   head: {
@@ -243,14 +343,49 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spacing[2],
     paddingBottom: tokens.spacing[1],
   },
+  helloRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[3],
+  },
   greeting: {
     ...ui(800),
+    flex: 1,
+    minWidth: 0,
     fontSize: tokens.typography.size.h2,
     lineHeight: tokens.typography.size.h2 * tokens.typography.lineHeight.tight,
     color: tokens.color.semantic.textPrimary,
   },
+  // Where we work, said next to the greeting. A button: tapped, it
+  // says the area in a sentence, right under the greeting.
+  city: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[1],
+    paddingVertical: 6,
+    paddingHorizontal: tokens.spacing[3],
+    borderRadius: tokens.radius.pill,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    backgroundColor: tokens.color.semantic.surfaceRaised,
+  },
+  cityOpen: {
+    borderColor: tokens.color.base.lineGold,
+  },
+  cityText: {
+    ...ui(700),
+    fontSize: 12.5,
+    color: tokens.color.semantic.textPrimary,
+  },
+  cityNote: {
+    ...ui(500),
+    fontSize: tokens.typography.size.small,
+    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.body,
+    color: tokens.color.semantic.textSecondary,
+    marginTop: tokens.spacing[2],
+  },
   // The one sign that it is night: the same dark screen, a moon and the
-  // tariff in words. The price is on the offer; this only says it early.
+  // tariff in words. The prices on the cards are already the night ones.
   night: {
     flexDirection: "row",
     alignItems: "center",
@@ -269,17 +404,24 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: tokens.color.base.goldHi,
   },
-  greetingSub: {
-    ...ui(500),
-    fontSize: tokens.typography.size.body,
-    color: tokens.color.semantic.textSecondary,
-    marginTop: tokens.spacing[1],
-  },
   attention: {
     marginTop: 18,
   },
+  // The question the screen is built around. Bigger than a section
+  // label, smaller than the greeting.
+  question: {
+    ...ui(700),
+    fontSize: tokens.typography.size.title,
+    color: tokens.color.semantic.textPrimary,
+    marginTop: 20,
+    marginBottom: 12,
+    paddingHorizontal: tokens.spacing.gutter,
+  },
+  shield: {
+    marginTop: 10,
+  },
   seg: {
-    marginTop: 22,
+    marginTop: 24,
     marginBottom: 10,
     paddingHorizontal: tokens.spacing.gutter,
   },
