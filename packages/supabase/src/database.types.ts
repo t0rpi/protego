@@ -743,7 +743,7 @@ export type Database = {
           completed_at: string | null
           context_details: string | null
           context_kind: Database["public"]["Enums"]["mission_context_kind"]
-          context_threat_known: boolean
+          context_threat_known: boolean | null
           created_at: string
           destination_address: string | null
           destination_details: string | null
@@ -782,7 +782,7 @@ export type Database = {
           completed_at?: string | null
           context_details?: string | null
           context_kind?: Database["public"]["Enums"]["mission_context_kind"]
-          context_threat_known?: boolean
+          context_threat_known?: boolean | null
           created_at?: string
           destination_address?: string | null
           destination_details?: string | null
@@ -821,7 +821,7 @@ export type Database = {
           completed_at?: string | null
           context_details?: string | null
           context_kind?: Database["public"]["Enums"]["mission_context_kind"]
-          context_threat_known?: boolean
+          context_threat_known?: boolean | null
           created_at?: string
           destination_address?: string | null
           destination_details?: string | null

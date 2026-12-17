@@ -93,6 +93,34 @@ create trigger agents_default_test_certificate
   before insert on public.agents
   for each row execute function tests.default_agent_certificate();
 
+-- A mission starts with no answer to the question about a known threat,
+-- and a mission without an answer cannot be quoted
+-- (20261217100001_threat_answer_required.sql). The test files written
+-- before that rule create missions to test other things, so every
+-- mission a test creates without an answer gets "no known threat". A
+-- test about the rule itself asks for a mission left unanswered:
+--   select set_config('tests.mission_without_threat_answer', 'on', true);
+create or replace function tests.default_mission_threat_answer()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(current_setting('tests.mission_without_threat_answer', true), '') = 'on' then
+    return NEW;
+  end if;
+  if NEW.context_threat_known is null then
+    NEW.context_threat_known := false;
+  end if;
+  return NEW;
+end;
+$$;
+
+-- Named to run before missions_derive_risk_level, which reads the answer.
+drop trigger if exists missions_default_test_threat_answer on public.missions;
+create trigger missions_default_test_threat_answer
+  before insert on public.missions
+  for each row execute function tests.default_mission_threat_answer();
+
 -- Once a test file calls tests.authenticate_as() the first time, the
 -- session's active role becomes 'authenticated' for the rest of the
 -- transaction (that's the point — it's simulating a real request). Any

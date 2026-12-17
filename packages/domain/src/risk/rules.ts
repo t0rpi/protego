@@ -38,6 +38,13 @@ export function computeRiskLevel(answers: ContextQuestionnaireAnswers): RiskLeve
 export type ThreatAnswer = boolean | null;
 
 /**
+ * The server's refusal to make an offer for a mission whose question
+ * about a known threat has no answer (create_quote_for_mission,
+ * supabase/migrations/20261217100001_threat_answer_required.sql).
+ */
+export const THREAT_UNANSWERED_CODE = "PT005";
+
+/**
  * True once the client has answered, either way. Only then can the
  * booking go on to the offer: no answer is never taken for "No".
  */
