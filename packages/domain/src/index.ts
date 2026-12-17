@@ -97,6 +97,7 @@ export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tr
 export { formatMoney, formatMoneyShort } from "./format/money";
 
 export { addressPrecision, pinAddress, withStreetNumber } from "./address/precision";
+export { AUTO_PICKUP_MAX_ACCURACY_METERS, isPositionGoodForPickup } from "./address/own-location";
 export type { AddressPrecision, PinAddress, PinCandidate } from "./address/precision";
 
 export {

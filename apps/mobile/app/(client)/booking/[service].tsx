@@ -19,6 +19,7 @@ import {
   bookingPreview,
   bookingStepPosition,
   formatMoneyShort,
+  isPositionGoodForPickup,
   isSameDay,
   isScheduleStillValid,
   PROTEGO_VEHICLE_SEATS,
@@ -260,6 +261,18 @@ export default function BookingWizardScreen() {
   // The person has moved the map themselves: it is not pulled back to
   // their own position behind their back any more.
   const pickerTouched = useRef(false);
+  // The pickup was taken from the client's own position, by itself
+  // (audit of 2026-12-11: B1). True until the pickup is set another way.
+  const [pickupFromLocation, setPickupFromLocation] = useState(false);
+  // The address of that position is being looked up.
+  const [locatingAddress, setLocatingAddress] = useState(false);
+  // One try per visit to this step: a position that gave no address is
+  // not asked about again behind the client's back.
+  const ownPickupTried = useRef(false);
+  // The lookup itself is written further down, next to the one for a
+  // place confirmed by hand; the position arrives in an effect above
+  // it, which reaches it through this.
+  const takeOwnPosition = useRef<((point: LatLng) => void) | null>(null);
   const jumpCount = useRef(0);
   function jumpPickerTo(point: LatLng) {
     jumpCount.current += 1;
@@ -589,7 +602,15 @@ export default function BookingWizardScreen() {
         setGpsStatus(position.status);
         if (position.status !== "ok") return;
         setOwnPosition({ lat: position.lat, lng: position.lng, accuracyMeters: position.accuracy ?? null });
-        if (!pickerTouched.current) jumpPickerTo({ lat: position.lat, lng: position.lng });
+        if (pickerTouched.current) return;
+        jumpPickerTo({ lat: position.lat, lng: position.lng });
+        // A position good to a doorway becomes the pickup by itself, and
+        // its address is looked up — once, as for a place confirmed by
+        // hand. A rougher one only moves the map there.
+        if (isPositionGoodForPickup(position.accuracy) && !ownPickupTried.current) {
+          ownPickupTried.current = true;
+          takeOwnPosition.current?.({ lat: position.lat, lng: position.lng });
+        }
       });
       return () => {
         cancelled = true;
@@ -641,6 +662,7 @@ export default function BookingWizardScreen() {
   useFocusEffect(
     useCallback(() => {
       if (step === "where" && !pickupAddressRef.current && !pickupPlaceIdRef.current) {
+        ownPickupTried.current = false;
         setGpsStatus("idle");
       }
     }, [step])
@@ -879,6 +901,7 @@ export default function BookingWizardScreen() {
   const pickupDetailsFor = useRef<DetailedPlace | null>(null);
   const destinationDetailsFor = useRef<DetailedPlace | null>(null);
   function setPickup(next: ConfirmedAddress) {
+    setPickupFromLocation(false);
     setPickupAddress(next.address);
     setPickupPlaceId(next.placeId);
     setPickupPrecision(next.precision);
@@ -892,6 +915,37 @@ export default function BookingWizardScreen() {
       pickupDetailsFor.current = place;
     }
   }
+
+  // The client's own position, good to a doorway, taken as the pickup
+  // without asking (B1). One lookup, like a place confirmed by hand.
+  // Whatever the client did meanwhile wins: a typed address or a moved
+  // map is never replaced by this.
+  async function takeOwnPositionAsPickup(point: LatLng) {
+    setLocatingAddress(true);
+    try {
+      const chosen = pinAddress(await reverseGeocodeForPin(point.lat, point.lng));
+      if (!chosen || pickerTouched.current || pickupAddressRef.current || pickupPlaceIdRef.current) return;
+      setPinInfo({ address: chosen.place.formatted_address, near: chosen.near });
+      setPickup({
+        address: chosen.place.formatted_address,
+        placeId: chosen.place.place_id,
+        precision: "exact",
+        numberStatus: null,
+        point,
+      });
+      setPickupFromLocation(true);
+      setPickerMoved(false);
+    } catch {
+      // No address for the position: the client confirms a place on the
+      // map or types the address, as without a position.
+    } finally {
+      setLocatingAddress(false);
+    }
+  }
+
+  useEffect(() => {
+    takeOwnPosition.current = (point) => void takeOwnPositionAsPickup(point);
+  });
 
   // "Confirm the pickup place": the one moment the address under the pin
   // is looked up. One lookup per confirmed place, by the founder's rule
@@ -1412,6 +1466,22 @@ export default function BookingWizardScreen() {
         {step === "where" && (
           <>
             <Text style={s.label}>{t("booking.route")}</Text>
+            {/* A ride starts from where the client is going (audit of
+                2026-12-11: B1): the pickup below fills in by itself
+                when their position is known well enough. Always in this
+                order, so that nothing moves under a finger when the
+                position arrives a second later. */}
+            {isRide ? (
+              <AddressField
+                dot="dim"
+                placeholder={t("booking.destPh")}
+                value={destination}
+                onChange={setDestination}
+                place={destinationPlace}
+                onPlaceChange={setDestinationPlace}
+                details="note"
+              />
+            ) : null}
             <AddressField
               dot="gold"
               placeholder={t("booking.pickupPh")}
@@ -1454,20 +1524,31 @@ export default function BookingWizardScreen() {
                           // The address field may have scrolled off above
                           // the map: what was confirmed is said here too.
                           <Text style={s.note}>
-                            {t(pickupPinned && pinInfo?.near ? "booking.mapConfirmedNearHint" : "booking.mapConfirmedHint", {
-                              address: pickupAddress,
-                            })}
+                            {t(
+                              pickupFromLocation
+                                ? pinInfo?.near
+                                  ? "booking.mapOwnPlaceNearHint"
+                                  : "booking.mapOwnPlaceHint"
+                                : pickupPinned && pinInfo?.near
+                                  ? "booking.mapConfirmedNearHint"
+                                  : "booking.mapConfirmedHint",
+                              { address: pickupAddress }
+                            )}
                           </Text>
                         ) : (
                           <Text style={s.note}>
                             {t(
-                              // While the position is still being asked for,
-                              // and once it is known, the pin is all there is
-                              // to explain. "We have no position" is said once,
-                              // above the map, with how to turn it on.
-                              ownPosition || pickerMoved || gpsStatus === "idle"
+                              // The pin was moved: the button below confirms
+                              // the place under it. Not moved, and nothing
+                              // confirmed: how to say where, by what we know
+                              // of the client's position.
+                              pickerMoved
                                 ? "booking.mapPinHint"
-                                : "booking.mapNoLocation"
+                                : locatingAddress || gpsStatus === "idle"
+                                  ? "booking.mapMoveHint"
+                                  : ownPosition
+                                    ? "booking.mapApproxHint"
+                                    : "booking.mapNoLocation"
                             )}
                           </Text>
                         )}
@@ -1476,7 +1557,12 @@ export default function BookingWizardScreen() {
                             {t(placeLookup === "noAddress" ? "booking.mapNoAddress" : "booking.mapLookupError")}
                           </Text>
                         ) : null}
-                        {!pickupPlaceId || pickerMoved ? (
+                        {/* One way to confirm at a time (audit of
+                            2026-12-11: B2): the button belongs to a pin
+                            that was moved. A place typed and picked from
+                            the list, or the client's own position, is
+                            confirmed already. */}
+                        {pickerMoved ? (
                           <Button
                             variant={pickupPlaceId ? "ghost" : "primary"}
                             label={t(
@@ -1506,7 +1592,9 @@ export default function BookingWizardScreen() {
                 ) : null
               }
               hint={
-                locationHintKey === "booking.locating" ? (
+                locatingAddress ? (
+                  <Text style={s.note}>{t("booking.locatingAddress")}</Text>
+                ) : locationHintKey === "booking.locating" ? (
                   <Text style={s.note}>{t(locationHintKey)}</Text>
                 ) : locationHintKey ? (
                   <>
@@ -1534,14 +1622,6 @@ export default function BookingWizardScreen() {
             />
             {isRide ? (
               <>
-                <AddressField
-                  dot="dim"
-                  placeholder={t("booking.destPh")}
-                  value={destination}
-                  onChange={setDestination}
-                  place={destinationPlace}
-                  onPlaceChange={setDestinationPlace}
-                />
                 {distanceLoading ? (
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
                 ) : distanceKm ? (

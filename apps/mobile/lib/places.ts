@@ -15,6 +15,12 @@ export interface PlacePrediction {
   types?: string[];
   /** Set for a geocoded address: Google matched the house number. */
   has_street_number?: boolean;
+  /**
+   * Where the place is, when the answer that produced it already said
+   * so (typed text looked up for confirmation). Suggestions from the
+   * list come without one.
+   */
+  location?: { lat: number; lng: number };
 }
 
 export async function autocompletePlaces(

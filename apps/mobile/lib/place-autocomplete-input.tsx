@@ -6,6 +6,11 @@ import { autocompletePlaces, geocodeAddress, type GeocodeResult, type PlacePredi
 import { bookingStyles as s } from "./booking-styles";
 import { DEMO_PLACES, DEMO_TOOLS_ENABLED } from "./demo";
 
+// Shorter text than this is not an address worth looking up.
+const MIN_TYPED_LOOKUP_LENGTH = 5;
+// How long after the field loses focus the typed text is looked up.
+const BLUR_LOOKUP_DELAY_MS = 350;
+
 function randomSessionToken(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
@@ -39,12 +44,18 @@ interface PlaceAutocompleteInputProps {
  * Founder decision (2026-08-03): free-typed text that's never tapped
  * from the dropdown must not be silently geocoded and dispatched on —
  * "unirii 10" is genuinely ambiguous (Piata Unirii vs Strada Unirii).
- * While the field is unconfirmed, a debounced geocode lookup runs
- * alongside the predictions dropdown and shows a "Folosim adresa: X"
+ * Text that was not picked from the list gets a "Folosim adresa: X"
  * confirmation banner; confirming it calls the same onSelect path as a
  * dropdown tap, so the mission's stored address is always either a
  * tapped suggestion or an explicitly-confirmed formatted_address, never
  * raw ambiguous text silently accepted.
+ *
+ * One way to confirm at a time (audit of 2026-12-11, proposal B2): the
+ * list is the way, and picking from it confirms the address. The banner
+ * is only for text nobody picked: it is looked up when the client
+ * leaves the field or presses Enter with unconfirmed text, or when the
+ * list has nothing to offer — not on every pause in the typing, which
+ * showed two ways to confirm at once and paid for a lookup each time.
  */
 export function PlaceAutocompleteInput({
   value,
@@ -67,7 +78,35 @@ export function PlaceAutocompleteInput({
   const [focused, setFocused] = useState(false);
   const sessionTokenRef = useRef(randomSessionToken());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const geocodeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typedLookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Each lookup of typed text gets a number; an answer that is not the
+  // latest one asked for (the text changed, a suggestion was picked) is
+  // dropped.
+  const typedLookupId = useRef(0);
+
+  function cancelTypedLookup() {
+    if (typedLookupTimer.current) clearTimeout(typedLookupTimer.current);
+    typedLookupTimer.current = null;
+    typedLookupId.current += 1;
+  }
+
+  // Looks up the text as it stands, for the confirmation banner.
+  function lookUpTyped(text: string) {
+    if (text.trim().length < MIN_TYPED_LOOKUP_LENGTH) return;
+    typedLookupId.current += 1;
+    const asked = typedLookupId.current;
+    geocodeAddress(text)
+      .then((result) => {
+        if (asked !== typedLookupId.current) return;
+        setGeocodeSuggestion(result);
+        setLookupFailed(false);
+      })
+      .catch(() => {
+        if (asked !== typedLookupId.current) return;
+        setGeocodeSuggestion(null);
+        setLookupFailed(true);
+      });
+  }
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -80,10 +119,14 @@ export function PlaceAutocompleteInput({
       return;
     }
     debounceRef.current = setTimeout(() => {
+      const asked = typedLookupId.current;
       autocompletePlaces(value, sessionTokenRef.current)
         .then((results) => {
           setPredictions(results);
           setLookupFailed(false);
+          // Nothing in the list to pick from: the text itself is looked
+          // up, unless it has changed or been confirmed meanwhile.
+          if (results.length === 0 && asked === typedLookupId.current) lookUpTyped(value);
         })
         .catch(() => {
           setPredictions([]);
@@ -95,28 +138,18 @@ export function PlaceAutocompleteInput({
     };
   }, [value, isConfirmed]);
 
+  // New text, or a confirmed address: whatever was found for the old
+  // text no longer applies, and nothing is looked up for the new one
+  // until the client leaves the field or the list comes back empty.
   useEffect(() => {
-    if (geocodeDebounceRef.current) clearTimeout(geocodeDebounceRef.current);
+    cancelTypedLookup();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setGeocodeSuggestion(null);
-    if (isConfirmed || value.trim().length < 5) return;
-    geocodeDebounceRef.current = setTimeout(() => {
-      geocodeAddress(value)
-        .then((result) => {
-          setGeocodeSuggestion(result);
-          setLookupFailed(false);
-        })
-        .catch(() => {
-          setGeocodeSuggestion(null);
-          setLookupFailed(true);
-        });
-    }, 700);
-    return () => {
-      if (geocodeDebounceRef.current) clearTimeout(geocodeDebounceRef.current);
-    };
+    return cancelTypedLookup;
   }, [value, isConfirmed]);
 
   function handleSelect(prediction: PlacePrediction) {
+    cancelTypedLookup();
     setPredictions([]);
     setGeocodeSuggestion(null);
     sessionTokenRef.current = randomSessionToken();
@@ -130,6 +163,8 @@ export function PlaceAutocompleteInput({
       description: geocodeSuggestion.formatted_address,
       types: geocodeSuggestion.types,
       has_street_number: geocodeSuggestion.has_street_number,
+      // The lookup already said where it is: nobody has to ask again.
+      location: { lat: geocodeSuggestion.lat, lng: geocodeSuggestion.lng },
     });
   }
 
@@ -152,8 +187,21 @@ export function PlaceAutocompleteInput({
             setFocused(true);
             onFocus?.();
           }}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            setFocused(false);
+            // Left with text nobody picked from the list. A moment's
+            // wait first: tapping a suggestion also takes the focus
+            // away, and that tap is the confirmation.
+            if (isConfirmed || value.trim().length < MIN_TYPED_LOOKUP_LENGTH) return;
+            const text = value;
+            if (typedLookupTimer.current) clearTimeout(typedLookupTimer.current);
+            typedLookupTimer.current = setTimeout(() => lookUpTyped(text), BLUR_LOOKUP_DELAY_MS);
+          }}
+          onSubmitEditing={() => {
+            if (!isConfirmed) lookUpTyped(value);
+          }}
           placeholder={placeholder}
+          accessibilityLabel={placeholder}
           placeholderTextColor={tokens.color.semantic.textTertiary}
         />
       </View>
