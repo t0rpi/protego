@@ -168,7 +168,9 @@ function PaymentStepInner({ missionId, amount, reserveAmount, reserveMinutes, on
 
       <View style={s.grow} />
       <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={confirmPayment} disabled={busy}>
-        {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("pay.cta")}</Text>}
+        {/* This button opens the card form, which has its own
+            "confirm" button: the two must not read the same. */}
+        {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("pay.toCard")}</Text>}
       </Pressable>
     </>
   );
