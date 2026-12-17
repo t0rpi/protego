@@ -34,6 +34,8 @@ export type {
 export type { SegmentQuoteInput } from "./pricing/engine";
 export { pricingConfigFromRow, startingPrice } from "./pricing/starting-price";
 export type { PricingConfigRow, StartingPrice, StartingPriceMoment } from "./pricing/starting-price";
+export { bookingPreview } from "./pricing/booking-preview";
+export type { BookingPreview, BookingPreviewInput } from "./pricing/booking-preview";
 
 export { computeRiskLevel, isThreatAnswered, THREAT_UNANSWERED_CODE } from "./risk/rules";
 export type { ContextKind, ContextQuestionnaireAnswers, RiskLevel, ThreatAnswer } from "./risk/rules";
@@ -129,5 +131,7 @@ export type {
 } from "./missions/situations";
 export { isSameDay, isScheduleStillValid, scheduleDays, scheduleSlots } from "./missions/schedule";
 export { fitsInOneVehicle, PROTEGO_VEHICLE_SEATS, vehicleOccupants } from "./missions/vehicle";
+export { bookingStepPosition, bookingSteps, nextBookingStep, previousBookingStep } from "./missions/booking-steps";
+export type { BookingStep } from "./missions/booking-steps";
 export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
 export type { Audience, EntranceVerdict } from "./entrance/audience";

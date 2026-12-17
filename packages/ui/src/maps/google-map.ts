@@ -149,29 +149,16 @@ function markerElement(kind: MapMarkerKind, label: string | undefined): HTMLDivE
   return wrap;
 }
 
-export function createProtegoMap(
+/**
+ * Marks drawn as page elements over a map. The overlay class can only
+ * be defined once Google's script is here, so this returns a function
+ * that puts one mark on `map`.
+ */
+function htmlMarkers(
   maps: MapsApi,
-  container: HTMLElement,
-  options: { onMarkerPress?: (marker: MapMarker) => void } = {}
-): ProtegoMapController {
-  const map = new maps.Map(container, {
-    center: DEFAULT_CENTER,
-    zoom: 13,
-    minZoom: 5,
-    maxZoom: 19,
-    styles: DARK_STYLE,
-    backgroundColor: "#101216",
-    // No Google controls at all: its zoom buttons are white boxes that
-    // cannot be given the app's colours. The screen draws its own.
-    disableDefaultUI: true,
-    clickableIcons: false,
-    keyboardShortcuts: false,
-    // Inside a scrolling screen: one finger scrolls the page, two move
-    // the map. Google shows the hint itself.
-    gestureHandling: "cooperative",
-  });
-
-  // The overlay class can only be defined once Google's script is here.
+  map: google.maps.Map,
+  onMarkerPress?: (marker: MapMarker) => void
+): (marker: MapMarker) => MarkerOverlay {
   class HtmlMarker extends maps.OverlayView implements MarkerOverlay {
     private position: google.maps.LatLng;
     private readonly element: HTMLDivElement;
@@ -180,11 +167,11 @@ export function createProtegoMap(
       super();
       this.position = new maps.LatLng(marker.lat, marker.lng);
       this.element = markerElement(marker.kind, marker.label);
-      if (options.onMarkerPress) {
+      if (onMarkerPress) {
         this.element.style.cursor = "pointer";
         this.element.addEventListener("click", (event) => {
           event.stopPropagation();
-          options.onMarkerPress?.(marker);
+          onMarkerPress(marker);
         });
       }
       this.setMap(map);
@@ -215,7 +202,34 @@ export function createProtegoMap(
     }
   }
 
-  const overlays = new Map<string, { kind: MapMarkerKind; overlay: HtmlMarker }>();
+  return (marker) => new HtmlMarker(marker);
+}
+
+export function createProtegoMap(
+  maps: MapsApi,
+  container: HTMLElement,
+  options: { onMarkerPress?: (marker: MapMarker) => void } = {}
+): ProtegoMapController {
+  const map = new maps.Map(container, {
+    center: DEFAULT_CENTER,
+    zoom: 13,
+    minZoom: 5,
+    maxZoom: 19,
+    styles: DARK_STYLE,
+    backgroundColor: "#101216",
+    // No Google controls at all: its zoom buttons are white boxes that
+    // cannot be given the app's colours. The screen draws its own.
+    disableDefaultUI: true,
+    clickableIcons: false,
+    keyboardShortcuts: false,
+    // Inside a scrolling screen: one finger scrolls the page, two move
+    // the map. Google shows the hint itself.
+    gestureHandling: "cooperative",
+  });
+
+  const addMarker = htmlMarkers(maps, map, options.onMarkerPress);
+
+  const overlays = new Map<string, { kind: MapMarkerKind; overlay: MarkerOverlay }>();
   let route: google.maps.Polyline | null = null;
   let routeKey = "";
   let framedFor = "";
@@ -250,7 +264,7 @@ export function createProtegoMap(
           existing.overlay.setPosition(marker);
         } else {
           existing?.overlay.remove();
-          overlays.set(marker.id, { kind: marker.kind, overlay: new HtmlMarker(marker) });
+          overlays.set(marker.id, { kind: marker.kind, overlay: addMarker(marker) });
         }
       }
       for (const [id, entry] of overlays) {
@@ -318,9 +332,24 @@ export interface PickerMapController {
   getCenter(): LatLng;
   /** The person's own position, drawn apart from the pin, with how sure the phone is. */
   setOwnPosition(position: { lat: number; lng: number; accuracyMeters?: number | null } | null): void;
+  /**
+   * Shows the way from the pickup to the destination and frames both,
+   * or (null) takes it away again. While a route is shown the map is
+   * for looking, not for choosing: the screen hides its pin and the
+   * move callbacks stay silent.
+   */
+  setRoute(route: PickerRoute | null): void;
   setSatellite(on: boolean): void;
   zoomBy(steps: number): void;
   destroy(): void;
+}
+
+export interface PickerRoute {
+  origin: LatLng;
+  destination: LatLng;
+  /** Google encoded polyline, as route-distance returns it; without one only the two ends are marked. */
+  encodedPolyline?: string | null;
+  labels?: { origin?: string; destination?: string };
 }
 
 const OWN_POSITION = "#4C8DFF";
@@ -369,13 +398,31 @@ export function createPickerMap(
   let ownDot: google.maps.Circle | null = null;
   let ownAccuracy: google.maps.Circle | null = null;
 
+  const addMarker = htmlMarkers(maps, map);
+  let routeShown = false;
+  let routeLine: google.maps.Polyline | null = null;
+  let routeEnds: MarkerOverlay[] = [];
+
+  const clearRoute = (): void => {
+    routeLine?.setMap(null);
+    routeLine = null;
+    routeEnds.forEach((end) => end.remove());
+    routeEnds = [];
+  };
+
   const readCenter = (): LatLng => {
     const center = map.getCenter();
     return center ? { lat: center.lat(), lng: center.lng() } : (options.center ?? DEFAULT_CENTER);
   };
 
-  const dragListener = map.addListener("dragstart", () => options.onMoveStart?.());
-  const idleListener = map.addListener("idle", () => options.onMoveEnd?.(readCenter()));
+  // With a route on it the map's centre is not the pickup any more:
+  // moving it then says nothing about where the client is picked up.
+  const dragListener = map.addListener("dragstart", () => {
+    if (!routeShown) options.onMoveStart?.();
+  });
+  const idleListener = map.addListener("idle", () => {
+    if (!routeShown) options.onMoveEnd?.(readCenter());
+  });
 
   return {
     setCenter(point: LatLng, closeUpZoom?: number): void {
@@ -386,6 +433,32 @@ export function createPickerMap(
     },
 
     getCenter: readCenter,
+
+    setRoute(next: PickerRoute | null): void {
+      clearRoute();
+      routeShown = next !== null;
+      if (!next) return;
+
+      const path = next.encodedPolyline ? decodePolyline(next.encodedPolyline) : [];
+      if (path.length > 1) {
+        routeLine = new maps.Polyline({
+          map,
+          path,
+          strokeColor: GOLD_HI,
+          strokeOpacity: 0.95,
+          strokeWeight: 4,
+          clickable: false,
+        });
+      }
+      routeEnds = [
+        addMarker({ id: "origin", kind: "origin", label: next.labels?.origin, ...next.origin }),
+        addMarker({ id: "destination", kind: "destination", label: next.labels?.destination, ...next.destination }),
+      ];
+
+      const bounds = new maps.LatLngBounds();
+      [next.origin, next.destination, ...path].forEach((point) => bounds.extend(point));
+      map.fitBounds(bounds, 40);
+    },
 
     setOwnPosition(position): void {
       if (!position) {
@@ -436,6 +509,7 @@ export function createPickerMap(
     destroy(): void {
       dragListener.remove();
       idleListener.remove();
+      clearRoute();
       ownDot?.setMap(null);
       ownAccuracy?.setMap(null);
       maps.event.clearInstanceListeners(map);

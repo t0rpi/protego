@@ -15,13 +15,16 @@ export type { PickupMapProps } from "./PickupMap";
  * Nothing is looked up while it moves. The screen that uses it asks for
  * the address once, when the person confirms the place.
  *
+ * Once the destination is known too, the same map shows the way there
+ * (`route`) and the pin steps aside; "move the pickup" brings it back.
+ *
  * When the real map cannot be shown (no key in this build, Google's
  * script unreachable, the key refused) it draws nothing and says so
  * through onAvailabilityChange, and the screen falls back to the
  * address field alone.
  */
 export function PickupMap(props: PickupMapProps) {
-  const { height = 280, initialCenter, moveTo, ownPosition, labels } = props;
+  const { height = 280, initialCenter, moveTo, ownPosition, route, labels } = props;
   const browserKey = getMapsBrowserKey();
   const host = useRef<View>(null);
   const controller = useRef<PickerMapController | null>(null);
@@ -74,13 +77,19 @@ export function PickupMap(props: PickupMapProps) {
     };
   }, [browserKey]);
 
+  // The route, on this same map: one map on the screen, and one map
+  // load to pay for, instead of a second map under the destination.
+  const showsRoute = route !== null && route !== undefined;
+
   const moveKey = moveTo?.key;
   const moveLat = moveTo?.lat;
   const moveLng = moveTo?.lng;
   useEffect(() => {
-    if (!ready || moveKey === undefined || moveLat === undefined || moveLng === undefined) return;
+    // While the route is shown the map frames the whole way: a jump to
+    // the pickup waits until the pin is back, and happens then.
+    if (!ready || showsRoute || moveKey === undefined || moveLat === undefined || moveLng === undefined) return;
     controller.current?.setCenter({ lat: moveLat, lng: moveLng }, 17);
-  }, [ready, moveKey, moveLat, moveLng]);
+  }, [ready, showsRoute, moveKey, moveLat, moveLng]);
 
   const ownLat = ownPosition?.lat;
   const ownLng = ownPosition?.lng;
@@ -97,6 +106,32 @@ export function PickupMap(props: PickupMapProps) {
     controller.current?.setSatellite(satellite);
   }, [ready, satellite]);
 
+  const originLat = route?.origin.lat;
+  const originLng = route?.origin.lng;
+  const destinationLat = route?.destination.lat;
+  const destinationLng = route?.destination.lng;
+  const routeLine = route?.encodedPolyline ?? null;
+  const originLabel = labels.routeOrigin;
+  const destinationLabel = labels.routeDestination;
+  useEffect(() => {
+    if (!ready) return;
+    if (
+      originLat === undefined ||
+      originLng === undefined ||
+      destinationLat === undefined ||
+      destinationLng === undefined
+    ) {
+      controller.current?.setRoute(null);
+      return;
+    }
+    controller.current?.setRoute({
+      origin: { lat: originLat, lng: originLng },
+      destination: { lat: destinationLat, lng: destinationLng },
+      encodedPolyline: routeLine,
+      labels: { origin: originLabel, destination: destinationLabel },
+    });
+  }, [ready, originLat, originLng, destinationLat, destinationLng, routeLine, originLabel, destinationLabel]);
+
   if (!browserKey || failed) return null;
 
   return (
@@ -105,7 +140,7 @@ export function PickupMap(props: PickupMapProps) {
 
       {/* The pin: fixed in the middle, its tip on the map's centre. It
           lets every touch through to the map underneath. */}
-      {ready ? (
+      {ready && !showsRoute ? (
         <View style={styles.pinLayer} pointerEvents="none" accessibilityRole="image" accessibilityLabel={labels.pin}>
           <View style={styles.pinHead}>
             <View style={styles.pinEye} />
@@ -125,7 +160,7 @@ export function PickupMap(props: PickupMapProps) {
         </Pressable>
       ) : null}
 
-      {ready ? (
+      {ready && !showsRoute ? (
         <Pressable
           style={styles.mine}
           onPress={() => callbacks.current.onMyLocationPress?.()}
@@ -134,6 +169,19 @@ export function PickupMap(props: PickupMapProps) {
         >
           <View style={styles.mineDot} />
           <Text style={styles.toggleText}>{labels.myLocation}</Text>
+        </Pressable>
+      ) : null}
+
+      {/* With the route shown, the way back to the pin. */}
+      {ready && showsRoute && labels.adjustPickup ? (
+        <Pressable
+          style={styles.mine}
+          onPress={() => callbacks.current.onAdjustPickupPress?.()}
+          accessibilityRole="button"
+          accessibilityLabel={labels.adjustPickup}
+        >
+          <View style={styles.pinDot} />
+          <Text style={styles.toggleText}>{labels.adjustPickup}</Text>
         </Pressable>
       ) : null}
 
@@ -242,6 +290,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#4C8DFF",
     borderWidth: 2,
     borderColor: "#FFFFFF",
+  },
+  // The pin in small, on the button that brings it back.
+  pinDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: tokens.color.base.gold,
+    borderWidth: 2,
+    borderColor: "#0B0C0E",
   },
   zoom: {
     position: "absolute",

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   AppState,
   Platform,
   Pressable,
@@ -17,6 +16,9 @@ import { useTranslation } from "react-i18next";
 import {
   asksContextKind,
   awaitsPersonChoice,
+  bookingPreview,
+  bookingStepPosition,
+  formatMoneyShort,
   isSameDay,
   isScheduleStillValid,
   PROTEGO_VEHICLE_SEATS,
@@ -26,17 +28,22 @@ import {
   formatMoney,
   isThreatAnswered,
   keepsPlaceDetails,
+  nextBookingStep,
   pinAddress,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
+  previousBookingStep,
+  pricingConfigFromRow,
   pricingZoneFor,
   THREAT_UNANSWERED_CODE,
   waitOutcome,
   type AddressPrecision,
+  type BookingStep,
   type DetailedPlace,
   type LatLng,
   type PlaceDetails,
+  type PricingConfig,
   type PricingZone,
   type ThreatAnswer,
 } from "@protego/domain";
@@ -63,7 +70,9 @@ import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
+import { BookingFooter } from "../../../lib/booking-footer";
 import { BookingSummaryLabel } from "../../../lib/booking-summary-label";
+import { NO_RIDE_OPTIONS, RideOptions, type RideOptionsValue } from "../../../lib/ride-options";
 import { SCHEDULE_LEAD_MINUTES, ScheduleChoice } from "../../../lib/schedule-choice";
 import { formatDayLabel, formatTime } from "../../../lib/format";
 import { showNotice } from "../../../lib/notice";
@@ -84,7 +93,10 @@ type Mobility = Database["public"]["Enums"]["mission_mobility"];
 type DressCode = Database["public"]["Enums"]["mission_dress_code"];
 type ContextKind = Database["public"]["Enums"]["mission_context_kind"];
 
-type Step = "where" | "mobility" | "context" | "quote" | "payment" | "result";
+// Which steps a service has, and in what order, is decided in
+// @protego/domain (missions/booking-steps): a Protect Ride has no step
+// for how the client travels.
+type Step = BookingStep;
 type PersonRelation = Database["public"]["Enums"]["protected_person_relation"];
 type WhenChoice = "now" | "in30" | "schedule";
 
@@ -116,36 +128,9 @@ const MAX_DURATION: Record<ServiceKey, number> = {
   hourly: 24,
 };
 
-// Step 1 is picking the service on Home, so the wizard starts at 2.
-// The design's flow had 10 steps (design/claude-design-export,
-// ui_kits/client: s-b2 … s-b9, then the confirmation); "who is
-// protected" and "the team" are one screen here ("people"), because
-// the second question follows from the first — so 9.
-// "When" and "for whom" are no longer steps of their own: they are two
-// labels on the first one (audit of 2026-12-11: B4, C1, D1).
-const TOTAL_STEPS = 7;
-const STEP_NUMBER: Record<Step, number> = {
-  where: 2,
-  mobility: 3,
-  context: 4,
-  quote: 5,
-  payment: 6,
-  result: 7,
-};
-
 // Whom a saved person is to the client, as offered when adding one
 // from the booking ("self" is the client's own entry, not a choice here).
 const NEW_PERSON_RELATIONS: readonly PersonRelation[] = ["child", "parent", "partner", "other"];
-
-// Where the back button leads. From "where" it leaves the wizard. From
-// "quote" there is deliberately no way back: by then the mission has
-// been priced server-side, and re-pricing an already quoted mission is
-// not a path the state machine has been tested for.
-const PREVIOUS_STEP: Partial<Record<Step, Step>> = {
-  mobility: "where",
-  context: "mobility",
-  payment: "quote",
-};
 
 /**
  * The MVP paid-service booking flow (MASTERPROMPT §5A's 10 steps,
@@ -267,6 +252,11 @@ export default function BookingWizardScreen() {
   const [pickerJump, setPickerJump] = useState<{ lat: number; lng: number; key: number } | null>(null);
   const [confirmingPlace, setConfirmingPlace] = useState(false);
   const [placeLookup, setPlaceLookup] = useState<"none" | "noAddress" | "error">("none");
+  // One map (audit of 2026-12-11: B6): once the way to the destination
+  // is known, the pickup map shows it and the pin steps aside. "Mută
+  // preluarea" brings the pin back (this is true meanwhile); a new
+  // place confirmed, or "Arată traseul", shows the way again.
+  const [adjustingPickup, setAdjustingPickup] = useState(false);
   // The person has moved the map themselves: it is not pulled back to
   // their own position behind their back any more.
   const pickerTouched = useRef(false);
@@ -370,25 +360,20 @@ export default function BookingWizardScreen() {
   const [vehicleInsurance, setVehicleInsurance] = useState(false);
   const [vehicleSignature, setVehicleSignature] = useState(false);
 
-  // step: mobility (protect_ride variant — last-mile add-ons, founder
-  // decision: door-to-door is always included, wait/accompany are paid
-  // opt-ins reflected as separate quote lines).
-  const [waitAtDestination, setWaitAtDestination] = useState(false);
-  const [waitMinutes, setWaitMinutes] = useState(10);
-  const [accompanyInsideRequested, setAccompanyInsideRequested] = useState(false);
-  // One short stop on the way (pharmacy, cash machine). Offered only
-  // where pricing_config has a price for it.
-  const [routeStopRequested, setRouteStopRequested] = useState(false);
-  // Round trip: the way back with the same agent, priced as the zone's
-  // following leg (pricing_config.zones[].next_leg_price).
-  const [roundTripRequested, setRoundTripRequested] = useState(false);
+  // Protect Ride's paid options (the way back, waiting, the agent coming
+  // in, one stop), chosen on the screen before the offer from one row
+  // that opens; each becomes a line of the offer. "Până la ușă" is not
+  // among them: it is what the service is (audit of 2026-12-11: E1, E2).
+  const [rideOptions, setRideOptions] = useState<RideOptionsValue>(NO_RIDE_OPTIONS);
+  const [rideOptionsOpen, setRideOptionsOpen] = useState(false);
+  // The stop is offered only where pricing_config has a price for it.
   const [routeStopFee, setRouteStopFee] = useState<number | null>(null);
   const [routeStopMaxMinutes, setRouteStopMaxMinutes] = useState<number | null>(null);
   const [quoteIsNight, setQuoteIsNight] = useState(false);
-  // 2026-08-04 v2.4: flat fee now covers the first N minutes (config-driven,
-  // default 15) before per-minute overage kicks in — replaces the old plain
-  // boolean, mirrors the waitAtDestination/waitMinutes stepper pattern.
-  const [accompanyMinutes, setAccompanyMinutes] = useState(15);
+  // The whole configured row, as the price engine takes it: what lets
+  // the booking say a price before the offer ("79 lei · în Oradea").
+  // Only ever a preview; the server's quote is the price.
+  const [pricing, setPricing] = useState<PricingConfig | null>(null);
 
   // step: mobility (escort/hourly + protego_vehicle variant — optional
   // estimated-km input, 2026-08-04 v2.4: feeds the new vehicle-km-surcharge
@@ -509,24 +494,40 @@ export default function BookingWizardScreen() {
   const pickupPinned = pinInfo !== null && pinInfo.address === pickupAddress && pickupPoint !== null;
   const pinnedLat = pickupPinned ? pickupPoint.lat : null;
   const pinnedLng = pickupPinned ? pickupPoint.lng : null;
+  // Both ends are addresses the booking can go on with (a street still
+  // waiting for its number is not one yet).
+  const routeEndsReady =
+    isAddressReady({
+      address: pickupAddress,
+      placeId: pickupPlaceId,
+      precision: pickupPrecision,
+      numberStatus: pickupNumberStatus,
+    }) &&
+    isAddressReady({
+      address: destinationAddress,
+      placeId: destinationPlaceId,
+      precision: destinationPrecision,
+      numberStatus: destinationNumberStatus,
+    });
   useEffect(() => {
     if (!isRideForDistance) return;
-    const hasPlaceIds = Boolean(pickupPlaceId && destinationPlaceId);
-    const hasAddressText = pickupAddress.trim().length >= 5 && destinationAddress.trim().length >= 5;
-    if (!hasPlaceIds && !hasAddressText) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clearing the stale preview when an address is emptied/edited is intentional, not a synchronization smell
+    // Only between two confirmed addresses. The way used to be asked
+    // for typed text as well, on every pause in the typing: each of
+    // those is a paid request, and the booking cannot go on from an
+    // unconfirmed address anyway. With an address being changed, what
+    // was measured for the old one is dropped, so that no zone and no
+    // price is said for a route that is no longer the one on screen.
+    if (!routeEndsReady || !pickupPlaceId || !destinationPlaceId) {
+      /* eslint-disable react-hooks/set-state-in-effect -- dropping what was measured for an address that is being changed is the point, not a synchronization smell */
       setRoutePreview(null);
+      setDistanceKm("");
+      setDistanceError(null);
+      setDistanceLoading(false);
+      /* eslint-enable react-hooks/set-state-in-effect */
       return;
     }
 
     let cancelled = false;
-    // A deliberate suggestion tap fires immediately; free-typed text
-    // (never selected from the dropdown — the common case, founder QA
-    // finding 2026-08-03) is debounced since it changes on every
-    // keystroke. Without this fallback, distance never computed unless
-    // both fields were tapped from the autocomplete list, so the quote
-    // silently used the same default estimate regardless of address.
-    const delay = hasPlaceIds ? 0 : 600;
     const timer = setTimeout(() => {
       setDistanceLoading(true);
       setDistanceError(null);
@@ -547,24 +548,34 @@ export default function BookingWizardScreen() {
           setRoutePreview({ polyline: route.polyline, origin: route.origin, destination: route.destination });
         })
         .catch((err) => {
-          // Leave distanceKm empty on failure — compute_quote()'s
+          // distanceKm is left empty on failure — compute_quote()'s
           // default_distance_km fallback covers this, per the founder's
           // explicit instruction that it stays only as a safety net.
           if (!cancelled) {
             setDistanceError(err instanceof Error ? err.message : "route lookup failed");
             setRoutePreview(null);
+            setDistanceKm("");
           }
         })
         .finally(() => {
           if (!cancelled) setDistanceLoading(false);
         });
-    }, delay);
+    }, 0);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isRideForDistance, pickupPlaceId, destinationPlaceId, pickupAddress, destinationAddress, pinnedLat, pinnedLng]);
+  }, [
+    isRideForDistance,
+    routeEndsReady,
+    pickupPlaceId,
+    destinationPlaceId,
+    pickupAddress,
+    destinationAddress,
+    pinnedLat,
+    pinnedLng,
+  ]);
 
   useEffect(() => {
     if (step !== "where" || gpsStatus !== "idle" || pickupAddress || pickupPlaceId) return;
@@ -774,9 +785,7 @@ export default function BookingWizardScreen() {
     let cancelled = false;
     supabase
       .from("pricing_config")
-      .select(
-        "accompany_inside_fee, accompany_inside_included_minutes, accompany_inside_hourly_threshold_minutes, wait_free_minutes, wait_per_minute_rate, vehicle_included_km_per_hour, vehicle_km_surcharge_rate, max_party_size, max_agent_count, second_agent_from_party_size, price_includes_vat, zones, route_stop_fee, route_stop_max_minutes, hold_extra_hours, free_cancel_minutes, cancellation_fee_pct, cancellation_fee_minimum"
-      )
+      .select("*")
       .eq("service_id", serviceId)
       .eq("city", PILOT_CITY)
       .single()
@@ -789,7 +798,9 @@ export default function BookingWizardScreen() {
         setWaitPerMinuteRate(data.wait_per_minute_rate);
         setVehicleIncludedKmPerHour(data.vehicle_included_km_per_hour);
         setVehicleKmSurchargeRate(data.vehicle_km_surcharge_rate);
-        setAccompanyMinutes(data.accompany_inside_included_minutes);
+        const includedMinutes = Number(data.accompany_inside_included_minutes);
+        setRideOptions((options) => ({ ...options, accompanyMinutes: includedMinutes }));
+        setPricing(pricingConfigFromRow(data));
         setMaxPartySize(data.max_party_size);
         setMaxAgentCount(data.max_agent_count);
         setSecondAgentFromPartySize(data.second_agent_from_party_size);
@@ -912,6 +923,9 @@ export default function BookingWizardScreen() {
         point,
       });
       setPickerMoved(false);
+      // With a destination already set, the way from the new place is
+      // shown as soon as it is measured.
+      setAdjustingPickup(false);
       // Confirmed from far out, a pin covers a whole block. The map
       // comes in close on the confirmed point, so the client sees where
       // it landed and can put it on the right entrance.
@@ -935,6 +949,16 @@ export default function BookingWizardScreen() {
       Math.abs(center.lng - pickupPoint.lng) < 0.00005
     ) {
       setPickerMoved(false);
+    }
+  }
+
+  // From the route back to the pin, on the confirmed pickup.
+  function adjustPickupOnMap() {
+    setAdjustingPickup(true);
+    const point = pickupPoint ?? routePreview?.origin ?? null;
+    if (point) {
+      pickerTouched.current = true;
+      jumpPickerTo(point);
     }
   }
 
@@ -995,6 +1019,8 @@ export default function BookingWizardScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usePicker, pickupPoint]);
   function setDestination(next: ConfirmedAddress) {
+    // Another destination is another way there: the map shows it.
+    setAdjustingPickup(false);
     setDestinationAddress(next.address);
     setDestinationPlaceId(next.placeId);
     setDestinationPrecision(next.precision);
@@ -1011,6 +1037,63 @@ export default function BookingWizardScreen() {
   const routeMeasured = isRide && zones !== null && Number.isFinite(routeKm) && routeKm > 0;
   const routeZone = routeMeasured ? pricingZoneFor(zones, routeKm) : null;
   const outsideServiceArea = routeMeasured && routeZone === null;
+
+  // The price of the ride, said as soon as the route is known (audit of
+  // 2026-12-11: B5). Night goes by the start the client chose; with a
+  // day and time still to be picked there is nothing to say yet.
+  const now = new Date();
+  const startKnown = whenChoice !== "schedule" || scheduledSlot !== null;
+  const previewStart =
+    whenChoice === "now" ? null : whenChoice === "in30" ? new Date(now.getTime() + 30 * 60 * 1000) : scheduledSlot;
+  const ridePreviewInput =
+    isRide && pricing !== null && routeZone !== null && startKnown && !distanceLoading
+      ? {
+          serviceKey,
+          agentCount: 1,
+          hours: 0,
+          km: routeKm,
+          mobility: "protego_vehicle" as const,
+          scheduledAt: previewStart,
+          now,
+        }
+      : null;
+  const rideBasePreview = ridePreviewInput && pricing ? bookingPreview(ridePreviewInput, pricing) : null;
+  const rideOptionsCount =
+    (rideOptions.roundTrip ? 1 : 0) +
+    (rideOptions.wait ? 1 : 0) +
+    (rideOptions.accompany ? 1 : 0) +
+    (routeStopFee !== null && rideOptions.routeStop ? 1 : 0);
+  const rideFullPreview =
+    ridePreviewInput && pricing
+      ? bookingPreview(
+          {
+            ...ridePreviewInput,
+            roundTrip: rideOptions.roundTrip,
+            waitMinutes: rideOptions.wait ? rideOptions.waitMinutes : 0,
+            accompanyMinutes: rideOptions.accompany ? rideOptions.accompanyMinutes : 0,
+            routeStop: routeStopFee !== null && rideOptions.routeStop,
+          },
+          pricing
+        )
+      : null;
+  const zoneLabel = routeZone
+    ? t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY })
+    : null;
+  const priceText = (amount: number) => t("common.lei", { amount: formatMoneyShort(amount) });
+  const ridePriceCaption =
+    rideBasePreview && zoneLabel
+      ? rideBasePreview.isNight
+        ? `${zoneLabel} · ${t("booking.priceNight")}`
+        : zoneLabel
+      : null;
+
+  // One map: with the way to the destination known, the pickup map
+  // shows it (see adjustingPickup).
+  const routeForMap =
+    isRide && routePreview?.origin && routePreview.destination && !distanceLoading
+      ? { origin: routePreview.origin, destination: routePreview.destination, encodedPolyline: routePreview.polyline }
+      : null;
+  const pickerShowsRoute = usePicker && pickerAvailable === true && routeForMap !== null && !adjustingPickup;
   const canContinueWhere =
     isAddressReady(pickup) && (!isRide || isAddressReady(destination)) && !outsideServiceArea;
 
@@ -1134,10 +1217,10 @@ export default function BookingWizardScreen() {
         context_threat_known: hasKnownThreat,
         context_kind: contextKind,
         context_details: contextDetails || null,
-        wait_at_destination_minutes: isRide && waitAtDestination ? waitMinutes : null,
-        accompany_inside_minutes: isRide && accompanyInsideRequested ? accompanyMinutes : null,
-        route_stop_requested: isRide && routeStopFee !== null && routeStopRequested,
-        round_trip_requested: isRide && routeZone !== null && roundTripRequested,
+        wait_at_destination_minutes: isRide && rideOptions.wait ? rideOptions.waitMinutes : null,
+        accompany_inside_minutes: isRide && rideOptions.accompany ? rideOptions.accompanyMinutes : null,
+        route_stop_requested: isRide && routeStopFee !== null && rideOptions.routeStop,
+        round_trip_requested: isRide && routeZone !== null && rideOptions.roundTrip,
       })
       .eq("id", missionId);
 
@@ -1225,7 +1308,7 @@ export default function BookingWizardScreen() {
     step === "where"
       ? t(SERVICE_TITLE_KEY[serviceKey])
       : step === "mobility"
-        ? t(isRide ? "booking.lastMileTitle" : "booking.mobilityTitle")
+        ? t("booking.mobilityTitle")
         : step === "context"
           ? t("booking.contextTitle")
           : step === "quote"
@@ -1239,8 +1322,10 @@ export default function BookingWizardScreen() {
     router.replace("/");
   }
 
+  // From the first step "back" leaves the booking; from the offer there
+  // is none (previousBookingStep says why).
   function goBack() {
-    const previous = PREVIOUS_STEP[step];
+    const previous = previousBookingStep(serviceKey, step);
     if (previous) {
       setError(null);
       setStep(previous);
@@ -1249,6 +1334,8 @@ export default function BookingWizardScreen() {
     if (router.canGoBack()) router.back();
     else router.replace("/");
   }
+
+  const stepPosition = bookingStepPosition(serviceKey, step);
 
   if (step === "result") {
     const inReview = riskLevel === "high" && !reviewDeclined;
@@ -1319,7 +1406,7 @@ export default function BookingWizardScreen() {
           )
         }
       />
-      <Stepper steps={TOTAL_STEPS} current={STEP_NUMBER[step]} />
+      <Stepper steps={stepPosition.total} current={stepPosition.current} />
       <ScrollView contentContainerStyle={[s.scroll, s.scrollStep]} keyboardShouldPersistTaps="handled">
 
         {step === "where" && (
@@ -1340,6 +1427,8 @@ export default function BookingWizardScreen() {
                       height={280}
                       moveTo={pickerJump}
                       ownPosition={ownPosition}
+                      route={pickerShowsRoute ? routeForMap : null}
+                      onAdjustPickupPress={adjustPickupOnMap}
                       onMoveStart={() => {
                         pickerTouched.current = true;
                         setPickerMoved(true);
@@ -1348,9 +1437,18 @@ export default function BookingWizardScreen() {
                       onCenterChange={onPickerCenterChange}
                       onMyLocationPress={onMyLocationPress}
                       onAvailabilityChange={onPickerAvailability}
-                      labels={{ ...mapLabels(t), myLocation: t("booking.mapMyLocation"), pin: t("booking.mapPin") }}
+                      labels={{
+                        ...mapLabels(t),
+                        myLocation: t("booking.mapMyLocation"),
+                        pin: t("booking.mapPin"),
+                        adjustPickup: t("booking.mapAdjustPickup"),
+                        routeOrigin: t("booking.mapRouteOrigin"),
+                        routeDestination: t("booking.mapRouteDestination"),
+                      }}
                     />
-                    {pickerAvailable ? (
+                    {pickerAvailable && pickerShowsRoute ? (
+                      <Text style={s.note}>{t("booking.mapRouteHint")}</Text>
+                    ) : pickerAvailable ? (
                       <>
                         {pickupPlaceId && !pickerMoved ? (
                           // The address field may have scrolled off above
@@ -1391,6 +1489,15 @@ export default function BookingWizardScreen() {
                             loading={confirmingPlace}
                             disabled={!pickerCenter || confirmingPlace}
                             onPress={confirmPlaceOnMap}
+                          />
+                        ) : null}
+                        {/* The pin was brought back but not moved: the
+                            way to the destination is one tap away. */}
+                        {adjustingPickup && routeForMap && pickupPlaceId && !pickerMoved ? (
+                          <Button
+                            variant="ghost"
+                            label={t("booking.mapShowRoute")}
+                            onPress={() => setAdjustingPickup(false)}
                           />
                         ) : null}
                       </>
@@ -1439,8 +1546,10 @@ export default function BookingWizardScreen() {
                   <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
                 ) : distanceKm ? (
                   // Priced by zone: the client is told the zone, which is
-                  // what sets the price. The kilometres only pick it.
-                  routeZone ? (
+                  // what sets the price. The kilometres only pick it. With
+                  // the price itself next to "Continuă", the zone is said
+                  // there.
+                  rideBasePreview ? null : routeZone ? (
                     <Text style={s.note}>
                       {t("booking.zoneComputed", {
                         zone: t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY }),
@@ -1452,9 +1561,11 @@ export default function BookingWizardScreen() {
                 ) : distanceError ? (
                   <Text style={s.note}>{t("booking.distanceUnavailable")}</Text>
                 ) : null}
-                {/* Pass B (2026-08-07): live route preview once both
-                    addresses are confirmed — design/HANDOFF.md §6 Map slot. */}
-                {routePreview?.origin && routePreview.destination ? (
+                {/* The way there, on a map of its own only where the
+                    pickup map is not on screen (the installed app, a
+                    browser without the real map): there it is the only
+                    map. In a browser the pickup map shows it. */}
+                {!(usePicker && pickerAvailable === true) && routePreview?.origin && routePreview.destination ? (
                   <Map
                     height={180}
                     labels={mapLabels(t)}
@@ -1730,9 +1841,16 @@ export default function BookingWizardScreen() {
             {/* Opened as "for someone else": no going on until the
                 client has said for whom. */}
             {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
-            <Pressable
-              style={[s.button, (!canContinueWhere || waitsForPerson) && s.buttonDisabled]}
+            <BookingFooter
+              label={t("common.continue")}
               disabled={!canContinueWhere || waitsForPerson}
+              price={rideBasePreview ? priceText(rideBasePreview.total) : null}
+              priceCaption={ridePriceCaption}
+              priceLabel={
+                rideBasePreview
+                  ? t("booking.priceSoFar", { price: priceText(rideBasePreview.total), caption: ridePriceCaption ?? "" })
+                  : undefined
+              }
               onPress={() => {
                 if (!canContinueWhere || waitsForPerson) return;
                 // A time picked a while ago may have slipped too close:
@@ -1744,143 +1862,9 @@ export default function BookingWizardScreen() {
                   return;
                 }
                 setError(null);
-                setStep("mobility");
+                setStep(nextBookingStep(serviceKey, "where") ?? "context");
               }}
-            >
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
-          </>
-        )}
-
-
-        {step === "mobility" && serviceKey === "protect_ride" && (
-          <>
-            <View style={s.card}>
-              <Text style={s.cardTitle}>{t("booking.doorToDoorTitle")}</Text>
-              <Text style={s.cardDesc}>{t("booking.doorToDoorDesc")}</Text>
-            </View>
-
-            {routeZone ? (
-              <Pressable
-                style={[s.card, roundTripRequested && s.cardSelected]}
-                onPress={() => setRoundTripRequested((v) => !v)}
-              >
-                <Text style={s.cardTitle}>
-                  <Ionicons
-                    name={roundTripRequested ? "checkbox" : "square-outline"}
-                    size={16}
-                    color={tokens.color.base.goldHi}
-                  />{" "}
-                  {t("booking.roundTripTitle")}
-                </Text>
-                <Text style={s.cardDesc}>{t("booking.roundTripDesc")}</Text>
-                <Text style={s.cardDesc}>
-                  {t("booking.roundTripRateNote", {
-                    fee: formatMoney(routeZone.nextLegPrice ?? routeZone.priceDay),
-                  })}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            <Pressable
-              style={[s.card, waitAtDestination && s.cardSelected]}
-              onPress={() => setWaitAtDestination((v) => !v)}
-            >
-              <Text style={s.cardTitle}>
-                <Ionicons
-                  name={waitAtDestination ? "checkbox" : "square-outline"}
-                  size={16}
-                  color={tokens.color.base.goldHi}
-                />{" "}
-                {t("booking.waitTitle")}
-              </Text>
-              <Text style={s.cardDesc}>{t("booking.waitDesc")}</Text>
-              {waitPerMinuteRate !== null ? (
-                <Text style={s.cardDesc}>
-                  {t("booking.waitRateNote", { included: waitFreeMinutes, rate: waitPerMinuteRate })}
-                </Text>
-              ) : null}
-            </Pressable>
-            {waitAtDestination ? (
-              <Counter
-                value={waitMinutes}
-                min={0}
-                max={600}
-                step={5}
-                onChange={setWaitMinutes}
-                formatValue={(minutes) => `${minutes} min`}
-                decrementLabel={t("common.decrease")}
-                incrementLabel={t("common.increase")}
-              />
-            ) : null}
-
-            <Pressable
-              style={[s.card, accompanyInsideRequested && s.cardSelected]}
-              onPress={() => setAccompanyInsideRequested((v) => !v)}
-            >
-              <Text style={s.cardTitle}>
-                <Ionicons
-                  name={accompanyInsideRequested ? "checkbox" : "square-outline"}
-                  size={16}
-                  color={tokens.color.base.goldHi}
-                />{" "}
-                {t("booking.accompanyTitle")}
-              </Text>
-              <Text style={s.cardDesc}>{t("booking.accompanyDesc")}</Text>
-              {accompanyFee !== null ? (
-                <Text style={s.cardDesc}>
-                  {t("booking.accompanyRateNote", {
-                    fee: accompanyFee,
-                    included: accompanyIncludedMinutes,
-                    rate: waitPerMinuteRate ?? 0,
-                  })}
-                </Text>
-              ) : null}
-            </Pressable>
-            {accompanyInsideRequested ? (
-              <>
-                <Counter
-                  value={accompanyMinutes}
-                  min={5}
-                  max={600}
-                  step={5}
-                  onChange={setAccompanyMinutes}
-                  formatValue={(minutes) => `${minutes} min`}
-                  decrementLabel={t("common.decrease")}
-                  incrementLabel={t("common.increase")}
-                />
-                {accompanyMinutes >= accompanyHourlyThresholdMinutes ? (
-                  <Text style={s.note}>
-                    {t("booking.accompanyHourlySuggestion", { min: accompanyHourlyThresholdMinutes })}
-                  </Text>
-                ) : null}
-              </>
-            ) : null}
-
-            {routeStopFee !== null ? (
-              <Pressable
-                style={[s.card, routeStopRequested && s.cardSelected]}
-                onPress={() => setRouteStopRequested((v) => !v)}
-              >
-                <Text style={s.cardTitle}>
-                  <Ionicons
-                    name={routeStopRequested ? "checkbox" : "square-outline"}
-                    size={16}
-                    color={tokens.color.base.goldHi}
-                  />{" "}
-                  {t("booking.routeStopTitle")}
-                </Text>
-                <Text style={s.cardDesc}>{t("booking.routeStopDesc")}</Text>
-                <Text style={s.cardDesc}>
-                  {t("booking.routeStopRateNote", { fee: routeStopFee, minutes: routeStopMaxMinutes ?? 10 })}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            <View style={s.grow} />
-            <Pressable style={s.button} onPress={() => setStep("context")}>
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
+            />
           </>
         )}
 
@@ -2017,17 +2001,45 @@ export default function BookingWizardScreen() {
               onChangeText={setContextDetails}
             />
 
+            {isRide ? (
+              <RideOptions
+                value={rideOptions}
+                onChange={setRideOptions}
+                open={rideOptionsOpen}
+                onToggle={() => setRideOptionsOpen((open) => !open)}
+                rates={{
+                  roundTripFee: routeZone ? (routeZone.nextLegPrice ?? routeZone.priceDay) : null,
+                  waitFreeMinutes,
+                  waitPerMinuteRate,
+                  accompanyFee,
+                  accompanyIncludedMinutes,
+                  accompanyHourlyThresholdMinutes,
+                  routeStopFee,
+                  routeStopMaxMinutes,
+                }}
+              />
+            ) : null}
+
             {error ? <Text style={s.error}>{error}</Text> : null}
 
             <View style={s.grow} />
             {isThreatAnswered(hasKnownThreat) ? null : <Text style={s.note}>{t("booking.threatUnanswered")}</Text>}
-            <Pressable
-              style={[s.button, (busy || !isThreatAnswered(hasKnownThreat)) && s.buttonDisabled]}
+            <BookingFooter
+              label={t("booking.seeQuote")}
+              busy={busy}
+              disabled={!isThreatAnswered(hasKnownThreat)}
+              price={rideFullPreview ? priceText(rideFullPreview.total) : null}
+              priceCaption={rideFullPreview ? (rideOptionsCount > 0 ? t("booking.priceWithOptions") : ridePriceCaption) : null}
+              priceLabel={
+                rideFullPreview
+                  ? t("booking.priceSoFar", {
+                      price: priceText(rideFullPreview.total),
+                      caption: rideOptionsCount > 0 ? t("booking.priceWithOptions") : (ridePriceCaption ?? ""),
+                    })
+                  : undefined
+              }
               onPress={goToQuote}
-              disabled={busy || !isThreatAnswered(hasKnownThreat)}
-            >
-              {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("booking.seeQuote")}</Text>}
-            </Pressable>
+            />
           </>
         )}
 

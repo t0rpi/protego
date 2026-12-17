@@ -542,7 +542,7 @@ function paidAddons(detail: {
   if (detail.round_trip_requested) lines.push("dus-întors (întoarcere la adresa de preluare)");
   if (detail.route_stop_requested) lines.push("oprire pe traseu");
   if (detail.wait_at_destination_minutes) lines.push(`așteptare la destinație ${detail.wait_at_destination_minutes} min`);
-  if (detail.accompany_inside_minutes) lines.push(`însoțire în interior ${detail.accompany_inside_minutes} min`);
+  if (detail.accompany_inside_minutes) lines.push(`agentul intră cu clientul ${detail.accompany_inside_minutes} min`);
   return lines;
 }
 
