@@ -565,7 +565,9 @@ interface QueueDetail {
   dress_code: string | null;
   mobility: string | null;
   service_key: string | null;
-  context_threat_known: boolean;
+  /** Null while the client has not answered the question; such a mission
+   * cannot be quoted, so it never reaches the queue. */
+  context_threat_known: boolean | null;
   context_kind: string | null;
   context_details: string | null;
   client_name: string | null;
@@ -1245,7 +1247,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Context:</span>{" "}
-                  {detail.context_threat_known ? "amenințare cunoscută" : "fără amenințare cunoscută"}
+                  {detail.context_threat_known === null
+                    ? "fără răspuns la întrebarea despre amenințare"
+                    : detail.context_threat_known
+                      ? "amenințare cunoscută"
+                      : "fără amenințare cunoscută"}
                   {detail.context_kind ? ` · ${contextKindLabel(detail.context_kind)}` : ""}
                 </p>
                 {detail.context_details ? (

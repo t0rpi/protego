@@ -33,7 +33,7 @@ export type {
 } from "./pricing/types";
 export type { SegmentQuoteInput } from "./pricing/engine";
 
-export { computeRiskLevel, isThreatAnswered } from "./risk/rules";
+export { computeRiskLevel, isThreatAnswered, THREAT_UNANSWERED_CODE } from "./risk/rules";
 export type { ContextKind, ContextQuestionnaireAnswers, RiskLevel, ThreatAnswer } from "./risk/rules";
 
 export {

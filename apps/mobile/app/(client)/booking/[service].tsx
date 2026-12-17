@@ -26,6 +26,7 @@ import {
   parseBookingPreset,
   parsePricingZones,
   pricingZoneFor,
+  THREAT_UNANSWERED_CODE,
   waitOutcome,
   type AddressPrecision,
   type DetailedPlace,
@@ -1094,7 +1095,9 @@ export default function BookingWizardScreen() {
       setError(
         rpcError?.code === OUTSIDE_SERVICE_AREA_CODE
           ? t("booking.outsideServiceArea")
-          : (rpcError?.message ?? "quote failed")
+          : rpcError?.code === THREAT_UNANSWERED_CODE
+            ? t("booking.threatUnanswered")
+            : (rpcError?.message ?? "quote failed")
       );
       return;
     }
