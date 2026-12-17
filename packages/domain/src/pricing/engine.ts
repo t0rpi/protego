@@ -19,8 +19,16 @@ import type { PricingConfig, PricingZone, Quote, QuoteInput, QuoteLine } from ".
  * excluding vehicle cost and the platform fee.
  */
 
+/**
+ * To two decimals, half a ban up — as the server's numeric round()
+ * does. Multiplying by 100 first is not enough on its own: 138.075 *
+ * 100 is 13807.499999999998 in floating point, which rounded down and
+ * left the preview one ban under the server's offer (3 hours at night
+ * with the vehicle: 795,57 here, 795,58 there). The product is first
+ * brought back to the decimal it stands for.
+ */
 function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return Math.round(Number((value * 100).toPrecision(12))) / 100;
 }
 
 /**

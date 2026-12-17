@@ -192,3 +192,63 @@ describe("bookingPreview — services sold by time", () => {
     ).toBeNull();
   });
 });
+
+// The settings of Agent dedicat on the test server on 2026-12-17, and
+// what public.compute_quote() answered there for each case (read with
+// a SELECT, nothing written). The preview has to agree to the ban:
+// the review screen's button says this amount, and the card form opens
+// by itself only when the server holds exactly the same.
+describe("bookingPreview — the same amounts as the server, to the ban", () => {
+  const dedicated = pricingConfigFromRow({
+    ...baseRow,
+    per_hour_agent: 130,
+    per_hour_vehicle: 50,
+    coef_night: 1.25,
+    min_billing_hours: 2,
+    degressive_threshold_hours: 8,
+    degressive_rate: 0.85,
+    platform_fee: 20,
+    platform_fee_per_hour: 5,
+  });
+  const total = (hours: number, over: { agents?: number; night?: boolean; vehicle?: boolean } = {}) =>
+    bookingPreview(
+      {
+        serviceKey: "hourly",
+        agentCount: over.agents ?? 1,
+        hours,
+        mobility: over.vehicle ? "protego_vehicle" : "on_foot",
+        scheduledAt: null,
+        now: over.night ? LATE : NOON,
+      },
+      dedicated
+    )?.total;
+
+  it("agrees where the VAT falls on a whole ban", () => {
+    expect(total(2)).toBe(338.8);
+    expect(total(3)).toBe(496.1);
+    expect(total(10)).toBe(1586.31);
+    expect(total(2, { agents: 2 })).toBe(653.4);
+    expect(total(2, { vehicle: true })).toBe(459.8);
+    expect(total(2, { night: true })).toBe(417.45);
+  });
+
+  it("agrees where the VAT falls on exactly half a ban", () => {
+    // 507.50 × 0.21 = 106.575, 837.50 × 0.21 = 175.875, 1172.50 × 0.21 = 246.225
+    expect(total(3, { night: true })).toBe(614.08);
+    expect(total(5, { night: true })).toBe(1013.38);
+    expect(total(7, { night: true })).toBe(1418.73);
+    // 657.50 × 0.21 = 138.075 and 1195.50 × 0.21 = 251.055: these two
+    // came out one ban short before the rounding was made exact.
+    expect(total(3, { night: true, vehicle: true })).toBe(795.58);
+    expect(total(9)).toBe(1446.56);
+  });
+
+  it("holds the reserve hour at the server's figure too", () => {
+    const preview = bookingPreview(
+      { serviceKey: "hourly", agentCount: 1, hours: 2, mobility: "on_foot", scheduledAt: null, now: LATE, holdExtraHours: 1 },
+      dedicated
+    );
+    expect(preview?.total).toBe(417.45);
+    expect(preview?.hold).toBe(614.08);
+  });
+});
