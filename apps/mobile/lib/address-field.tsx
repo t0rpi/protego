@@ -11,7 +11,7 @@ import {
 import { Button, tokens, ui } from "@protego/ui";
 import { bookingStyles as s } from "./booking-styles";
 import { PlaceAutocompleteInput } from "./place-autocomplete-input";
-import { PlaceDetailsFields } from "./place-details-fields";
+import { PlaceDetailsOnRequest } from "./place-details-fields";
 import { geocodeAddress, type PlacePrediction } from "./places";
 
 /** How the house number of a street-level address was settled. */
@@ -56,6 +56,12 @@ interface AddressFieldProps {
   hint?: ReactNode;
   /** Shown under the address and its number question, above the place details (the pickup map). */
   below?: ReactNode;
+  /**
+   * What can be added about the place once it is confirmed: "place"
+   * asks by kind (house, block with staircase and intercom, other),
+   * "note" only a line of text. Either way only on request.
+   */
+  details?: "place" | "note";
 }
 
 /**
@@ -68,8 +74,9 @@ interface AddressFieldProps {
  * ask "what number?" and look the numbered address up. When Google
  * does not know that number, the field says so: the distance is
  * measured to the street and the number travels in the text, for the
- * agent. The block, staircase, flat and intercom are asked below, by
- * kind of place; no map knows those, and they never enter the calculation.
+ * agent. The block, staircase, flat and intercom can be added below, on
+ * request, by kind of place; no map knows those, and they never enter
+ * the calculation.
  */
 export function AddressField({
   value,
@@ -81,6 +88,7 @@ export function AddressField({
   onFocus,
   hint,
   below,
+  details = "place",
 }: AddressFieldProps) {
   const { t } = useTranslation();
   const [number, setNumber] = useState("");
@@ -100,6 +108,7 @@ export function AddressField({
       placeId: precision === "area" ? null : prediction.place_id,
       precision,
       numberStatus: null,
+      point: prediction.location ?? null,
     });
   }
 
@@ -200,7 +209,7 @@ export function AddressField({
 
       {below}
 
-      {isAddressReady(value) ? <PlaceDetailsFields value={place} onChange={onPlaceChange} /> : null}
+      {isAddressReady(value) ? <PlaceDetailsOnRequest mode={details} value={place} onChange={onPlaceChange} /> : null}
     </View>
   );
 }

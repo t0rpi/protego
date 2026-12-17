@@ -1,7 +1,9 @@
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { PLACE_DETAILS_MAX_LENGTH, type PlaceDetails, type PlaceKind } from "@protego/domain";
-import { Chip, tokens } from "@protego/ui";
+import { composePlaceDetails, PLACE_DETAILS_MAX_LENGTH, type PlaceDetails, type PlaceKind } from "@protego/domain";
+import { Chip, tokens, ui } from "@protego/ui";
 import { bookingStyles as s } from "./booking-styles";
 
 const KINDS: { kind: PlaceKind; labelKey: string }[] = [
@@ -88,7 +90,90 @@ export function PlaceDetailsFields({
   );
 }
 
+/**
+ * The same details, asked for only on request (audit of 2026-12-11,
+ * proposal B3): one row under a confirmed address, "Adaugă bloc, scară,
+ * interfon", which opens the questions when tapped. Most bookings need
+ * none of them, and three chips and a box under every address made the
+ * first screen twice as long.
+ *
+ * At a destination only a note is asked ("note"): the agent takes the
+ * client to the door, so the staircase and the intercom are the
+ * client's to know there.
+ *
+ * Once something is filled in, the closed row says it back.
+ */
+export function PlaceDetailsOnRequest({
+  value,
+  onChange,
+  mode,
+}: {
+  value: PlaceDetails;
+  onChange: (next: PlaceDetails) => void;
+  mode: "place" | "note";
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const line = composePlaceDetails(value);
+  const prompt = t(mode === "note" ? "booking.placeNoteAdd" : "booking.placeDetailsAdd");
+
+  return (
+    <View style={styles.onRequest}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={line ? `${prompt}: ${line}` : prompt}
+        // Both spellings: the web build reads only the aria-* one.
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
+        onPress={() => setOpen((isOpen) => !isOpen)}
+        style={styles.requestRow}
+        hitSlop={6}
+      >
+        <Ionicons name={line ? "create-outline" : "add"} size={16} color={tokens.color.base.goldHi} />
+        <Text style={[styles.requestText, line ? styles.requestFilled : null]} numberOfLines={2}>
+          {line || prompt}
+        </Text>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={14} color={tokens.color.semantic.textTertiary} />
+      </Pressable>
+
+      {open && mode === "place" ? <PlaceDetailsFields value={value} onChange={onChange} /> : null}
+      {open && mode === "note" ? (
+        <TextInput
+          style={s.input}
+          placeholder={t("booking.placeNotePh")}
+          placeholderTextColor={tokens.color.semantic.textTertiary}
+          accessibilityLabel={t("booking.placeNoteAdd")}
+          value={value.note}
+          onChangeText={(text) => onChange({ ...value, note: text })}
+          maxLength={PLACE_DETAILS_MAX_LENGTH}
+          autoFocus
+        />
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  onRequest: {
+    marginTop: tokens.spacing[1],
+    gap: tokens.spacing[1],
+  },
+  requestRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[2],
+    minHeight: 36,
+    paddingHorizontal: tokens.spacing[1],
+  },
+  requestText: {
+    ...ui(600),
+    flexShrink: 1,
+    fontSize: tokens.typography.size.caption,
+    color: tokens.color.semantic.textSecondary,
+  },
+  requestFilled: {
+    color: tokens.color.semantic.textPrimary,
+  },
   box: {
     marginTop: tokens.spacing[2],
     gap: tokens.spacing[2],
