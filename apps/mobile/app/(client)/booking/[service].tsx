@@ -1903,7 +1903,11 @@ export default function BookingWizardScreen() {
               eyebrow={`${t(SERVICE_TITLE_KEY[serviceKey])} · ${PILOT_CITY}`}
               total={quoteTotal ?? 0}
               currency="RON"
-              note={t("quote.estimateNote")}
+              // Protect Ride is sold at a fixed price per zone: what is
+              // charged at the end is this total. The services sold by
+              // time are charged for the time used, so theirs is an
+              // estimate.
+              note={t(isRide ? "quote.fixedNote" : "quote.estimateNote")}
               lines={quoteLines}
               formatLineLabel={(label, line) =>
                 formatQuoteLineLabel(label, t, {

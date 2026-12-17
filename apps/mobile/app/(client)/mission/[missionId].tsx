@@ -619,7 +619,10 @@ export default function ClientMissionScreen() {
         {OVER_STATUSES.includes(mission.status) ? null : (
           <>
             {mission.verification_code ? (
-              <Text style={s.quoteTotal}>{mission.verification_code}</Text>
+              <View>
+                <Text style={s.label}>{t("agentAssigned.code")}</Text>
+                <Text style={s.quoteTotal}>{mission.verification_code}</Text>
+              </View>
             ) : null}
 
             <View style={s.row}>
