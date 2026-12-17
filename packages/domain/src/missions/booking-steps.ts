@@ -1,17 +1,18 @@
 import type { ServiceKey } from "../pricing/types";
 
 /** The screens of a booking, after the service was chosen on Home. */
-export type BookingStep = "where" | "mobility" | "context" | "quote" | "payment" | "result";
+export type BookingStep = "where" | "mobility" | "review" | "payment" | "result";
 
 // Escort and Dedicated Agent ask how the client travels: it changes the
 // price, so it has a step of its own.
-const WITH_MOBILITY: readonly BookingStep[] = ["where", "mobility", "context", "quote", "payment", "result"];
+const WITH_MOBILITY: readonly BookingStep[] = ["where", "mobility", "review", "payment", "result"];
 
 // Protect Ride always comes with the PROTEGO vehicle, so there is
 // nothing to ask there. Its paid options (way back, waiting, the agent
-// coming in, a stop) are chosen on the screen before the offer, from
-// one row that opens (audit of 2026-12-11, proposal E1).
-const RIDE: readonly BookingStep[] = ["where", "context", "quote", "payment", "result"];
+// coming in, a stop) are chosen on the review screen, from one row that
+// opens (audit of 2026-12-11, proposal E1). A ride is two screens and
+// the card: the addresses, then "Verifică și blochează" (G1).
+const RIDE: readonly BookingStep[] = ["where", "review", "payment", "result"];
 
 /** The steps of a booking of this service, in order. */
 export function bookingSteps(serviceKey: ServiceKey): readonly BookingStep[] {
@@ -27,13 +28,14 @@ export function nextBookingStep(serviceKey: ServiceKey, step: BookingStep): Book
 
 /**
  * Where "back" leads. Null means there is no step to go back to: from
- * the first one "back" leaves the booking, and from the offer there is
+ * the first one "back" leaves the booking, and from the card there is
  * deliberately no way back — by then the mission has been priced on the
  * server, and pricing an already priced mission again is not a path the
- * booking has. The result is the end.
+ * booking has (it can only be given up and started again). The result
+ * is the end.
  */
 export function previousBookingStep(serviceKey: ServiceKey, step: BookingStep): BookingStep | null {
-  if (step === "quote" || step === "result") return null;
+  if (step === "payment" || step === "result") return null;
   const steps = bookingSteps(serviceKey);
   const index = steps.indexOf(step);
   return index > 0 ? (steps[index - 1] ?? null) : null;

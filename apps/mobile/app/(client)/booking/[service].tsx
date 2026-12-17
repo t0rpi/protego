@@ -17,6 +17,7 @@ import {
   asksContextKind,
   awaitsPersonChoice,
   bookingPreview,
+  computeRiskLevel,
   bookingStepPosition,
   formatMoneyShort,
   isPositionGoodForPickup,
@@ -51,6 +52,7 @@ import {
 import type { Database } from "@protego/supabase";
 import {
   BackButton,
+  Banner,
   Button,
   Card,
   Chip,
@@ -72,6 +74,7 @@ import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
 import { BookingFooter } from "../../../lib/booking-footer";
+import { BookingReviewRow } from "../../../lib/booking-review-row";
 import { BookingSummaryLabel } from "../../../lib/booking-summary-label";
 import { NO_RIDE_OPTIONS, RideOptions, type RideOptionsValue } from "../../../lib/ride-options";
 import { SCHEDULE_LEAD_MINUTES, ScheduleChoice } from "../../../lib/schedule-choice";
@@ -419,6 +422,13 @@ export default function BookingWizardScreen() {
     null
   );
   const [riskLevel, setRiskLevel] = useState<"normal" | "high" | null>(null);
+  // What "Blochează X lei pe card" said when it was pressed. Null when
+  // the review had no price to say. If the server's hold is another
+  // amount, the card form does not open by itself: the client is shown
+  // the server's offer first.
+  const [holdSaid, setHoldSaid] = useState<number | null>(null);
+  // The whole cancellation rule, opened from its one-line form.
+  const [cancelTermsOpen, setCancelTermsOpen] = useState(false);
   const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [reviewDeclined, setReviewDeclined] = useState(false);
 
@@ -1112,24 +1122,47 @@ export default function BookingWizardScreen() {
         }
       : null;
   const rideBasePreview = ridePreviewInput && pricing ? bookingPreview(ridePreviewInput, pricing) : null;
-  const rideOptionsCount =
-    (rideOptions.roundTrip ? 1 : 0) +
-    (rideOptions.wait ? 1 : 0) +
-    (rideOptions.accompany ? 1 : 0) +
-    (routeStopFee !== null && rideOptions.routeStop ? 1 : 0);
-  const rideFullPreview =
-    ridePreviewInput && pricing
-      ? bookingPreview(
-          {
-            ...ridePreviewInput,
-            roundTrip: rideOptions.roundTrip,
-            waitMinutes: rideOptions.wait ? rideOptions.waitMinutes : 0,
-            accompanyMinutes: rideOptions.accompany ? rideOptions.accompanyMinutes : 0,
-            routeStop: routeStopFee !== null && rideOptions.routeStop,
-          },
-          pricing
-        )
-      : null;
+
+  // The whole booking as the review screen prices it, for all three
+  // services: what the offer will say and what will be held. The server
+  // works out the same from the same things when the button is pressed.
+  const vehicleKm = Number(vehicleEstimatedKm);
+  const fullPreview =
+    pricing === null || !startKnown
+      ? null
+      : isRide
+        ? ridePreviewInput
+          ? bookingPreview(
+              {
+                ...ridePreviewInput,
+                roundTrip: rideOptions.roundTrip,
+                waitMinutes: rideOptions.wait ? rideOptions.waitMinutes : 0,
+                accompanyMinutes: rideOptions.accompany ? rideOptions.accompanyMinutes : 0,
+                routeStop: routeStopFee !== null && rideOptions.routeStop,
+              },
+              pricing
+            )
+          : null
+        : mobility === null
+          ? null
+          : bookingPreview(
+              {
+                serviceKey,
+                agentCount,
+                hours: durationHours,
+                km: mobility === "protego_vehicle" && vehicleKm > 0 ? vehicleKm : null,
+                mobility,
+                scheduledAt: previewStart,
+                now,
+                holdExtraHours,
+              },
+              pricing
+            );
+  // What the review's button does, by what is known before pressing it.
+  const expectsReview = hasKnownThreat === true && computeRiskLevel({ hasKnownThreat, contextKind }) === "high";
+  const previewReserve = fullPreview ? Math.max(fullPreview.hold - fullPreview.total, 0) : 0;
+  const serverHold = quoteHold ?? quoteTotal;
+  const priceChanged = holdSaid !== null && serverHold !== null && Math.abs(holdSaid - serverHold) > 0.005;
   const zoneLabel = routeZone
     ? t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY })
     : null;
@@ -1222,7 +1255,10 @@ export default function BookingWizardScreen() {
     return { value: scheduledSlot.toISOString(), error: null };
   }
 
-  async function goToQuote() {
+  // "Blochează X lei pe card": the booking is saved, the server prices
+  // it, and the card form follows. `saidHold` is the amount the button
+  // showed, or null if it showed none.
+  async function goToQuote(saidHold: number | null) {
     if (!missionId) return;
     // The button is off until then; this is the same rule, for any
     // other way of getting here.
@@ -1334,19 +1370,15 @@ export default function BookingWizardScreen() {
     setQuoteTotal(quote?.total_estimate ?? null);
     setQuoteHold(quote?.hold_amount ?? null);
     setQuoteIsNight(Boolean(quote?.is_night));
-    setRiskLevel((mission?.risk_level as "normal" | "high") ?? null);
-    setBusy(false);
-    setStep("quote");
-  }
+    const risk = (mission?.risk_level as "normal" | "high") ?? null;
+    setRiskLevel(risk);
 
-  async function proceedFromQuote() {
-    if (!missionId) return;
-    if (riskLevel === "high") {
-      setBusy(true);
-      const { error: reviewError } = await supabase
-        .from("missions")
-        .update({ status: "review" })
-        .eq("id", missionId);
+    // A known threat: nothing is held, the mission goes to a dispatcher
+    // (never confirmed without a person — enforced on the server too).
+    // It is the server's answer that decides, not what this screen
+    // expected.
+    if (risk === "high") {
+      const { error: reviewError } = await supabase.from("missions").update({ status: "review" }).eq("id", missionId);
       setBusy(false);
       if (reviewError) {
         setError(reviewError.message);
@@ -1355,6 +1387,9 @@ export default function BookingWizardScreen() {
       setStep("result");
       return;
     }
+
+    setHoldSaid(saidHold);
+    setBusy(false);
     setStep("payment");
   }
 
@@ -1363,20 +1398,18 @@ export default function BookingWizardScreen() {
       ? t(SERVICE_TITLE_KEY[serviceKey])
       : step === "mobility"
         ? t("booking.mobilityTitle")
-        : step === "context"
-          ? t("booking.contextTitle")
-          : step === "quote"
-            ? t("quote.title")
-            : t("pay.title");
+        : step === "review"
+          ? t("booking.reviewTitle")
+          : t("pay.title");
 
-  // The client gave the booking up from the quote or the payment step;
+  // The client gave the booking up from the payment step;
   // the mission is already cancelled on the server (AbandonBooking).
   function leaveAfterAbandon() {
     showNotice(t("booking.abandonedTitle"), t("booking.abandonedBody"));
     router.replace("/");
   }
 
-  // From the first step "back" leaves the booking; from the offer there
+  // From the first step "back" leaves the booking; from the card there
   // is none (previousBookingStep says why).
   function goBack() {
     const previous = previousBookingStep(serviceKey, step);
@@ -1387,6 +1420,14 @@ export default function BookingWizardScreen() {
     }
     if (router.canGoBack()) router.back();
     else router.replace("/");
+  }
+
+  // "Modifică" on the review: back to the first screen, with the choice
+  // in question open.
+  function changeFromReview(section: "when" | "people" | null) {
+    setError(null);
+    setOpenSection(section);
+    setStep("where");
   }
 
   const stepPosition = bookingStepPosition(serviceKey, step);
@@ -1453,7 +1494,7 @@ export default function BookingWizardScreen() {
         title={stepTitle}
         topInset={insets.top}
         leading={
-          step === "quote" ? undefined : (
+          step === "payment" ? undefined : (
             <BackButton label={t("common.back")} onPress={goBack}>
               <Ionicons name="chevron-back" size={18} color={tokens.color.semantic.textSecondary} />
             </BackButton>
@@ -1942,7 +1983,7 @@ export default function BookingWizardScreen() {
                   return;
                 }
                 setError(null);
-                setStep(nextBookingStep(serviceKey, "where") ?? "context");
+                setStep(nextBookingStep(serviceKey, "where") ?? "review");
               }}
             />
           </>
@@ -2041,7 +2082,7 @@ export default function BookingWizardScreen() {
             <View style={s.grow} />
             <Pressable
               style={[s.button, !canContinueMobility && s.buttonDisabled]}
-              onPress={() => setStep("context")}
+              onPress={() => setStep("review")}
               disabled={!canContinueMobility}
             >
               <Text style={s.buttonText}>{t("common.continue")}</Text>
@@ -2049,37 +2090,75 @@ export default function BookingWizardScreen() {
           </>
         )}
 
-        {step === "context" && (
+        {step === "review" && (
           <>
-            <Text style={s.note}>{t(showContextKindQuestion ? "booking.contextIntro" : "booking.contextIntroOne")}</Text>
-            <Text style={s.label}>{t("booking.threatQ")}</Text>
-            <View style={s.row}>
-              <Chip label={t("booking.no")} selected={hasKnownThreat === false} onPress={() => setHasKnownThreat(false)} />
-              <Chip label={t("booking.yes")} selected={hasKnownThreat === true} onPress={() => setHasKnownThreat(true)} />
-            </View>
-            <Text style={s.note}>{t("booking.threatHint")}</Text>
-            <Text style={s.label}>{t("booking.kindQ")}</Text>
-            {showContextKindQuestion ? (
-              <View style={s.row}>
-                {(["usual", "stranger", "atm", "club"] as const).map((kind) => (
-                  <Chip key={kind} label={t(CONTEXT_KIND_LABEL[kind])} selected={contextKind === kind} onPress={() => setContextKind(kind)} />
-                ))}
-              </View>
-            ) : (
-              <View style={local.knownContext}>
-                <Text style={local.knownContextText}>{t(CONTEXT_KIND_LABEL[contextKind])}</Text>
-                <Pressable onPress={() => setChangingContextKind(true)} accessibilityRole="button" hitSlop={8}>
-                  <Text style={local.knownContextChange}>{t("booking.kindChange")}</Text>
-                </Pressable>
-              </View>
-            )}
-            <TextInput
-              style={s.input}
-              placeholder={t("booking.detailsPh")}
-              placeholderTextColor={tokens.color.semantic.textTertiary}
-              value={contextDetails}
-              onChangeText={setContextDetails}
-            />
+            {/* What was chosen on the way here, said back, each with a
+                way to go and change it (audit of 2026-12-11: G1). */}
+            <Card>
+              {isRide ? (
+                <>
+                  <BookingReviewRow
+                    label={t("booking.reviewFrom")}
+                    value={pickupAddress}
+                    changeLabel={t("booking.reviewChange")}
+                    onChange={() => changeFromReview(null)}
+                  />
+                  <BookingReviewRow
+                    label={t("booking.reviewTo")}
+                    value={destinationAddress}
+                    changeLabel={t("booking.reviewChange")}
+                    onChange={() => changeFromReview(null)}
+                  />
+                </>
+              ) : (
+                <>
+                  <BookingReviewRow
+                    label={t("booking.reviewPlace")}
+                    value={pickupAddress}
+                    changeLabel={t("booking.reviewChange")}
+                    onChange={() => changeFromReview(null)}
+                  />
+                  <BookingReviewRow
+                    label={t("booking.reviewDuration")}
+                    value={
+                      serviceKey === "escort"
+                        ? t("quote.minuteCount", { count: durationHours * 60 })
+                        : `${durationHours} h`
+                    }
+                    changeLabel={t("booking.reviewChange")}
+                    onChange={() => changeFromReview(null)}
+                  />
+                  <BookingReviewRow
+                    label={t("booking.mobilityTitle")}
+                    value={t(
+                      mobility === "protego_vehicle"
+                        ? "booking.vehProtego"
+                        : mobility === "client_vehicle"
+                          ? "booking.vehClient"
+                          : "booking.onFoot"
+                    )}
+                    changeLabel={t("booking.reviewChange")}
+                    onChange={() => {
+                      setError(null);
+                      setStep("mobility");
+                    }}
+                  />
+                </>
+              )}
+              <BookingReviewRow
+                label={t("booking.whenTitle")}
+                value={whenLabel}
+                changeLabel={t("booking.reviewChange")}
+                onChange={() => changeFromReview("when")}
+              />
+              <BookingReviewRow
+                label={t("booking.forWhomShort")}
+                value={peopleLabel}
+                changeLabel={t("booking.reviewChange")}
+                onChange={() => changeFromReview("people")}
+                last
+              />
+            </Card>
 
             {isRide ? (
               <RideOptions
@@ -2100,99 +2179,193 @@ export default function BookingWizardScreen() {
               />
             ) : null}
 
-            {error ? <Text style={s.error}>{error}</Text> : null}
+            <View>
+              <Text style={s.label}>{t("booking.threatQ")}</Text>
+              <View style={s.row}>
+                <Chip label={t("booking.no")} selected={hasKnownThreat === false} onPress={() => setHasKnownThreat(false)} />
+                <Chip label={t("booking.yes")} selected={hasKnownThreat === true} onPress={() => setHasKnownThreat(true)} />
+              </View>
+              <Text style={[s.note, local.underQuestion]}>{t("booking.threatHint")}</Text>
+            </View>
 
-            <View style={s.grow} />
-            {isThreatAnswered(hasKnownThreat) ? null : <Text style={s.note}>{t("booking.threatUnanswered")}</Text>}
-            <BookingFooter
-              label={t("booking.seeQuote")}
-              busy={busy}
-              disabled={!isThreatAnswered(hasKnownThreat)}
-              price={rideFullPreview ? priceText(rideFullPreview.total) : null}
-              priceCaption={rideFullPreview ? (rideOptionsCount > 0 ? t("booking.priceWithOptions") : ridePriceCaption) : null}
-              priceLabel={
-                rideFullPreview
-                  ? t("booking.priceSoFar", {
-                      price: priceText(rideFullPreview.total),
-                      caption: rideOptionsCount > 0 ? t("booking.priceWithOptions") : (ridePriceCaption ?? ""),
+            <View>
+              <Text style={s.label}>{t("booking.kindQ")}</Text>
+              {showContextKindQuestion ? (
+                <View style={s.row}>
+                  {(["usual", "stranger", "atm", "club"] as const).map((kind) => (
+                    <Chip key={kind} label={t(CONTEXT_KIND_LABEL[kind])} selected={contextKind === kind} onPress={() => setContextKind(kind)} />
+                  ))}
+                </View>
+              ) : (
+                <View style={local.knownContext}>
+                  <Text style={local.knownContextText}>{t(CONTEXT_KIND_LABEL[contextKind])}</Text>
+                  <Pressable onPress={() => setChangingContextKind(true)} accessibilityRole="button" hitSlop={8}>
+                    <Text style={local.knownContextChange}>{t("booking.kindChange")}</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+            <TextInput
+              style={s.input}
+              placeholder={t("booking.detailsPh")}
+              placeholderTextColor={tokens.color.semantic.textTertiary}
+              accessibilityLabel={t("booking.detailsPh")}
+              value={contextDetails}
+              onChangeText={setContextDetails}
+            />
+
+            {/* The price, with every line of it, before the one button.
+                Worked out here from the same settings the server uses;
+                what is held is always the server's own figure, shown
+                again on the card screen if it is any different. */}
+            {fullPreview ? (
+              <>
+                <QuoteBox
+                  eyebrow={`${t(SERVICE_TITLE_KEY[serviceKey])} · ${PILOT_CITY}`}
+                  total={fullPreview.total}
+                  currency="RON"
+                  // Protect Ride is sold at a fixed price per zone: what is
+                  // charged at the end is this total. The services sold by
+                  // time are charged for the time used, so theirs is an
+                  // estimate.
+                  note={t(isRide ? "quote.fixedNote" : "quote.estimateNote")}
+                  lines={fullPreview.quote.lines}
+                  formatLineLabel={(label, line) =>
+                    formatQuoteLineLabel(label, t, {
+                      distanceKm,
+                      agentCount,
+                      hours: durationHours,
+                      city: PILOT_CITY,
+                      line,
+                      isNight: fullPreview.isNight,
                     })
-                  : undefined
-              }
-              onPress={goToQuote}
-            />
-          </>
-        )}
+                  }
+                  includedLabel={t("quote.included")}
+                />
+                {fullPreview.isNight ? (
+                  <View style={local.nightRow}>
+                    <Ionicons name="moon-outline" size={15} color={tokens.color.base.goldHi} />
+                    <Text style={[s.note, local.nightText]}>{t("quote.nightNote")}</Text>
+                  </View>
+                ) : null}
+                {isRide ? null : <Text style={s.note}>{t("quote.extendPolicy")}</Text>}
+                {previewReserve > 0 ? (
+                  <Text style={s.note}>
+                    {t("quote.reserveNote", {
+                      minutes: t("quote.minuteCount", { count: Math.round(holdExtraHours * 60) }),
+                      amount: formatMoney(previewReserve),
+                    })}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
 
-        {step === "quote" && (
-          <>
-            <QuoteBox
-              eyebrow={`${t(SERVICE_TITLE_KEY[serviceKey])} · ${PILOT_CITY}`}
-              total={quoteTotal ?? 0}
-              currency="RON"
-              // Protect Ride is sold at a fixed price per zone: what is
-              // charged at the end is this total. The services sold by
-              // time are charged for the time used, so theirs is an
-              // estimate.
-              note={t(isRide ? "quote.fixedNote" : "quote.estimateNote")}
-              lines={quoteLines}
-              formatLineLabel={(label, line) =>
-                formatQuoteLineLabel(label, t, {
-                  distanceKm,
-                  agentCount,
-                  hours: durationHours,
-                  city: PILOT_CITY,
-                  line,
-                  isNight: quoteIsNight,
-                })
-              }
-              includedLabel={t("quote.included")}
-            />
-
-            {quoteIsNight ? (
-              <View style={local.nightRow}>
-                <Ionicons name="moon-outline" size={15} color={tokens.color.base.goldHi} />
-                <Text style={[s.note, local.nightText]}>{t("quote.nightNote")}</Text>
+            {/* The cancellation rule (closed decision 22) on one row,
+                with its figures; the whole rule opens from it. */}
+            {cancelTerms ? (
+              <View>
+                <Pressable
+                  accessibilityRole="button"
+                  // Both spellings: the web build reads only the aria-* one.
+                  accessibilityState={{ expanded: cancelTermsOpen }}
+                  aria-expanded={cancelTermsOpen}
+                  onPress={() => setCancelTermsOpen((open) => !open)}
+                  style={local.cancelRow}
+                >
+                  <Text style={[s.note, local.cancelText]}>
+                    {t(whenChoice === "now" ? "booking.cancelShortNow" : "booking.cancelShortScheduled", {
+                      min: cancelTerms.freeMinutes,
+                      pct: Math.round(cancelTerms.feePct * 100),
+                      minimum: formatMoneyShort(cancelTerms.feeMinimum),
+                    })}
+                  </Text>
+                  <Ionicons
+                    name={cancelTermsOpen ? "chevron-up" : "chevron-down"}
+                    size={14}
+                    color={tokens.color.semantic.textTertiary}
+                  />
+                </Pressable>
+                {cancelTermsOpen ? (
+                  <Text style={s.note}>
+                    {t(whenChoice === "now" ? "quote.cancelTermsNow" : "quote.cancelTermsScheduled", {
+                      min: cancelTerms.freeMinutes,
+                      pct: Math.round(cancelTerms.feePct * 100),
+                      minimum: formatMoney(cancelTerms.feeMinimum),
+                    })}
+                  </Text>
+                ) : null}
               </View>
             ) : null}
-            {isRide ? null : <Text style={s.note}>{t("quote.extendPolicy")}</Text>}
-            {reserveAmount > 0 ? (
-              <Text style={s.note}>
-                {t("quote.reserveNote", {
-                  minutes: t("quote.minuteCount", { count: Math.round(holdExtraHours * 60) }),
-                  amount: formatMoney(reserveAmount),
-                })}
-              </Text>
-            ) : null}
-
-            {cancelTerms ? (
-              <Text style={s.note}>
-                {t(whenChoice === "now" ? "quote.cancelTermsNow" : "quote.cancelTermsScheduled", {
-                  min: cancelTerms.freeMinutes,
-                  pct: Math.round(cancelTerms.feePct * 100),
-                  minimum: formatMoney(cancelTerms.feeMinimum),
-                })}
-              </Text>
-            ) : null}
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
             <View style={s.grow} />
-            <Button
-              label={riskLevel === "high" ? t("common.continue") : t("quote.toPay")}
-              loading={busy}
-              onPress={proceedFromQuote}
+            {isThreatAnswered(hasKnownThreat) ? null : (
+              <Text style={[s.note, local.centerText]}>{t("booking.threatUnanswered")}</Text>
+            )}
+            {/* One button, and it says what it does (G2): with a known
+                threat nothing is held and a dispatcher calls first. */}
+            <BookingFooter
+              label={
+                expectsReview
+                  ? t("booking.reviewSendCta")
+                  : fullPreview
+                    ? t("pay.holdCta", { amount: formatMoneyShort(fullPreview.hold) })
+                    : t("booking.reviewNoPriceCta")
+              }
+              busy={busy}
+              disabled={!isThreatAnswered(hasKnownThreat)}
+              onPress={() => goToQuote(expectsReview || !fullPreview ? null : fullPreview.hold)}
             />
-            {missionId && !busy ? <AbandonBooking missionId={missionId} onAbandoned={leaveAfterAbandon} /> : null}
+            <Text style={[s.note, local.centerText]}>
+              {t(
+                expectsReview
+                  ? "booking.reviewSendNote"
+                  : fullPreview
+                    ? "booking.reviewHoldNote"
+                    : "booking.reviewNoPriceNote"
+              )}
+            </Text>
           </>
         )}
 
         {step === "payment" && missionId && (
           <>
+            {/* The review said one amount and the server holds another,
+                or the review had no price to say: the server's offer is
+                shown in full before anything is held, and the card form
+                waits for a tap. */}
+            {priceChanged ? (
+              <Banner tone="info">
+                {t("pay.priceChanged", { amount: formatMoney(serverHold ?? 0) })}
+              </Banner>
+            ) : null}
+            {priceChanged || holdSaid === null ? (
+              <QuoteBox
+                eyebrow={`${t(SERVICE_TITLE_KEY[serviceKey])} · ${PILOT_CITY}`}
+                total={quoteTotal ?? 0}
+                currency="RON"
+                note={t(isRide ? "quote.fixedNote" : "quote.estimateNote")}
+                lines={quoteLines}
+                formatLineLabel={(label, line) =>
+                  formatQuoteLineLabel(label, t, {
+                    distanceKm,
+                    agentCount,
+                    hours: durationHours,
+                    city: PILOT_CITY,
+                    line,
+                    isNight: quoteIsNight,
+                  })
+                }
+                includedLabel={t("quote.included")}
+              />
+            ) : null}
             <PaymentStep
               missionId={missionId}
-              amount={quoteHold ?? quoteTotal}
+              amount={serverHold}
               reserveAmount={reserveAmount}
               reserveMinutes={Math.round(holdExtraHours * 60)}
+              autoStart={holdSaid !== null && !priceChanged}
               onPhaseChange={setPaymentPhase}
               onSuccess={(code) => {
                 setVerificationCode(code);
@@ -2245,6 +2418,20 @@ const local = StyleSheet.create({
     ...ui(700),
     color: tokens.color.base.goldHi,
     fontSize: tokens.typography.size.caption,
+  },
+  // A note that belongs to the chips right above it.
+  underQuestion: {
+    marginTop: tokens.spacing[2],
+  },
+  // The cancellation rule in one row that opens.
+  cancelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[2],
+    minHeight: 36,
+  },
+  cancelText: {
+    flex: 1,
   },
   // The night tariff, said in words under the offer.
   nightRow: {
