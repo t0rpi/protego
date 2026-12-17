@@ -19,7 +19,28 @@ export interface PickupMapProps {
   onMyLocationPress?: () => void;
   /** True once the real map is on screen; false when it cannot be shown. */
   onAvailabilityChange?: (available: boolean) => void;
-  labels: { satellite: string; map: string; zoomIn: string; zoomOut: string; myLocation: string; pin: string };
+  /**
+   * The way to the destination, shown on this same map in place of the
+   * pin once both ends are known. Null or left out: the map is for
+   * choosing the pickup. While a route is shown, moving the map says
+   * nothing about the pickup and no move is reported.
+   */
+  route?: { origin: LatLng; destination: LatLng; encodedPolyline?: string | null } | null;
+  /** "Move the pickup" was pressed while the route was shown. */
+  onAdjustPickupPress?: () => void;
+  labels: {
+    satellite: string;
+    map: string;
+    zoomIn: string;
+    zoomOut: string;
+    myLocation: string;
+    pin: string;
+    /** The button that goes back from the route to the pin. Needed with `route`. */
+    adjustPickup?: string;
+    /** What the two ends of the route are called, for screen readers. */
+    routeOrigin?: string;
+    routeDestination?: string;
+  };
 }
 
 /**
