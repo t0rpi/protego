@@ -7,6 +7,7 @@ import {
   decodePolyline,
   formatMoney,
   isCertificateRefusal,
+  isChildRelation,
   summarizeFunnel,
   type FunnelRow,
   projectToUnit,
@@ -26,6 +27,7 @@ import {
   dressCodeLabel,
   missionStatusLabel,
   mobilityLabel,
+  personRelationLabel,
   serviceLabel,
 } from "../../../../lib/labels";
 
@@ -559,6 +561,7 @@ interface QueueDetail {
   route_stop_requested: boolean;
   round_trip_requested: boolean;
   protected_person_name: string | null;
+  protected_person_relation: string | null;
   distance_km: number | null;
   scheduled_at: string | null;
   agent_preference: string | null;
@@ -654,7 +657,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
         .maybeSingle(),
       // Set only when the client booked for a saved person, not for themselves.
       m.protected_person_id
-        ? supabase.from("protected_persons").select("full_name").eq("id", m.protected_person_id).maybeSingle()
+        ? supabase.from("protected_persons").select("full_name, relation").eq("id", m.protected_person_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
     setDetail({
@@ -671,6 +674,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       route_stop_requested: m.route_stop_requested,
       round_trip_requested: m.round_trip_requested,
       protected_person_name: person?.full_name ?? null,
+      protected_person_relation: person?.relation ?? null,
       distance_km: m.distance_km,
       scheduled_at: m.scheduled_at,
       agent_preference: m.agent_preference,
@@ -1185,6 +1189,18 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                   <p>
                     <span className="text-[var(--text-secondary)]">Persoana protejată:</span>{" "}
                     {detail.protected_person_name}
+                    {detail.protected_person_relation && detail.protected_person_relation !== "self"
+                      ? ` (${personRelationLabel(detail.protected_person_relation)})`
+                      : ""}
+                  </p>
+                ) : null}
+                {/* The way to school entered the pilot on 2026-12-17:
+                    the dispatcher must see a child before choosing the
+                    agent. */}
+                {isChildRelation(detail.protected_person_relation) ? (
+                  <p className="font-semibold text-[var(--warn)]">
+                    Misiune pentru un copil. Trimite doar un agent desemnat pentru minori. În mașina PROTEGO, doar
+                    copii peste 135 cm. Un adult predă copilul și un adult îl primește.
                   </p>
                 ) : null}
                 <p>

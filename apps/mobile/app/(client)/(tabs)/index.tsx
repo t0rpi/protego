@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter, type Href } from "expo-router";
-import { bookingSituationPath, isNightPricingWindow } from "@protego/domain";
+import { PILOT_CITY } from "@protego/config";
+import { bookingServicePath, bookingSituationPath, isNightPricingWindow } from "@protego/domain";
 import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { ACTIVE_MISSION_STATUSES } from "../../../lib/mission-status";
+import { fetchServicePricing, homePrices, type ServicePricing } from "../../../lib/home-prices";
 import { HomeView } from "../../../screens/client/HomeView";
+
+/** How long Home waits for the price settings before showing itself without them. */
+const PRICES_WAIT_MS = 4000;
 
 /**
  * Client Home (design/HANDOFF.md §5 inventory: "home + 3 servicii +
  * trust bar", PRD §4-6). This file loads the data — profile, mission in
- * progress — and decides where taps go; what the screen LOOKS like is
- * screens/client/HomeView.tsx, built from the design's `s-home` screen
- * (design pass C, 2026-12-03).
+ * progress, the price settings, whether Shield is switched on — and
+ * decides where taps go; what the screen LOOKS like is
+ * screens/client/HomeView.tsx (design pass C, 2026-12-03; reordered
+ * around "Ce ai de făcut?" after the audit of 2026-12-11).
  */
 export default function ClientHomeScreen() {
   const router = useRouter();
@@ -23,6 +29,11 @@ export default function ClientHomeScreen() {
   >(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [activeMission, setActiveMission] = useState<{ id: string; status: string } | null>(null);
+  // undefined: not read yet. The prices on the cards come from these
+  // settings and from nowhere else; a card whose service has no usable
+  // row is shown without a price.
+  const [pricing, setPricing] = useState<ServicePricing | undefined>(undefined);
+  const [shieldAvailable, setShieldAvailable] = useState(false);
 
   const loadActiveMission = useCallback(async () => {
     if (!session) return;
@@ -65,6 +76,31 @@ export default function ClientHomeScreen() {
     loadProfile();
   }, [loadProfile]);
 
+  const loadPricing = useCallback(async () => {
+    if (!session) return;
+    await fetchServicePricing(PILOT_CITY).then((result) => setPricing(result));
+  }, [session]);
+
+  // The same switch the Shield tab reads. Off, or not answered: Home
+  // does not point to Shield.
+  const loadShield = useCallback(async () => {
+    if (!session) return;
+    await supabase.rpc("is_shield_public_enabled").then(
+      ({ data }) => setShieldAvailable(Boolean(data)),
+      () => setShieldAvailable(false)
+    );
+  }, [session]);
+
+  useEffect(() => {
+    loadPricing();
+    loadShield();
+    // The settings are worth a short wait, not a long one: on a slow
+    // connection Home is shown without prices after a few seconds, and
+    // they appear when the read comes back.
+    const giveUp = setTimeout(() => setPricing((current) => current ?? {}), PRICES_WAIT_MS);
+    return () => clearTimeout(giveUp);
+  }, [loadPricing, loadShield]);
+
   // Client-8 fix (2026-08-05): "a 'refresh' gesture at the top of the
   // screen makes the image jump/slide but nothing actually refreshes" —
   // this was the plain ScrollView's default overscroll bounce (no
@@ -73,7 +109,7 @@ export default function ClientHomeScreen() {
   // verification level).
   async function onRefresh() {
     setRefreshing(true);
-    await Promise.all([loadProfile(), loadActiveMission()]);
+    await Promise.all([loadProfile(), loadActiveMission(), loadPricing(), loadShield()]);
     setRefreshing(false);
   }
 
@@ -88,7 +124,9 @@ export default function ClientHomeScreen() {
   // "child already has a parent" crash. Do not reintroduce that check.
   if (!session) return null;
 
-  if (profile === undefined) {
+  // Waiting for the settings too, so the cards do not jump when their
+  // prices arrive a moment after the rest. Both reads start together.
+  if (profile === undefined || pricing === undefined) {
     // P2i QA fix: a bare spinner on an otherwise blank screen for up to
     // ~6s on a cold tab switch read as broken — these give the loading
     // state a shape instead of nothing.
@@ -106,13 +144,20 @@ export default function ClientHomeScreen() {
     return <Redirect href="/agent" />;
   }
 
+  const now = new Date();
+  const prices = homePrices(pricing, now);
+
   return (
     <HomeView
       fullName={profile?.full_name ?? null}
-      hour={new Date().getHours()}
-      nightTariff={isNightPricingWindow(new Date())}
+      hour={now.getHours()}
+      nightTariff={isNightPricingWindow(now)}
+      city={PILOT_CITY}
       activeMission={activeMission}
       needsIdentityCheck={Boolean(profile && profile.verification_level < 2)}
+      servicePrices={prices.services}
+      situationPrices={prices.situations}
+      shieldAvailable={shieldAvailable}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tokens.color.base.gold} />
       }
@@ -121,8 +166,9 @@ export default function ClientHomeScreen() {
         if (activeMission) router.push(`/mission/${activeMission.id}`);
       }}
       onVerifyIdentity={() => router.push("/verify-identity")}
-      onBookService={(service) => router.push(`/booking/${service}`)}
-      onBookSituation={(situation) => router.push(bookingSituationPath(situation) as Href)}
+      onBookService={(service, forOther) => router.push(bookingServicePath(service, { forOther }) as Href)}
+      onBookSituation={(situation, forOther) => router.push(bookingSituationPath(situation, { forOther }) as Href)}
+      onOpenShield={() => router.push("/shield")}
     />
   );
 }

@@ -32,6 +32,8 @@ export type {
   Mobility,
 } from "./pricing/types";
 export type { SegmentQuoteInput } from "./pricing/engine";
+export { pricingConfigFromRow, startingPrice } from "./pricing/starting-price";
+export type { PricingConfigRow, StartingPrice, StartingPriceMoment } from "./pricing/starting-price";
 
 export { computeRiskLevel, isThreatAnswered, THREAT_UNANSWERED_CODE } from "./risk/rules";
 export type { ContextKind, ContextQuestionnaireAnswers, RiskLevel, ThreatAnswer } from "./risk/rules";
@@ -90,7 +92,7 @@ export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tr
 export { agentNavigationLeg, navigationLinks } from "./tracking/navigation";
 export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tracking/navigation";
 
-export { formatMoney } from "./format/money";
+export { formatMoney, formatMoneyShort } from "./format/money";
 
 export { addressPrecision, pinAddress, withStreetNumber } from "./address/precision";
 export type { AddressPrecision, PinAddress, PinCandidate } from "./address/precision";
@@ -107,10 +109,21 @@ export type { DetailedPlace, PlaceDetails, PlaceKind } from "./address/details";
 export { summarizeFunnel } from "./reports/funnel";
 export type { FunnelLine, FunnelRow, FunnelSummary } from "./reports/funnel";
 
-export { asksContextKind, BOOKING_SITUATIONS, bookingSituationPath, parseBookingPreset } from "./missions/situations";
+export {
+  asksContextKind,
+  awaitsPersonChoice,
+  BOOKING_SITUATIONS,
+  BOOKING_SITUATIONS_FOR_OTHER,
+  bookingServicePath,
+  bookingSituationPath,
+  isChildRelation,
+  parseBookingPreset,
+} from "./missions/situations";
 export type {
   BookingContextKind,
+  BookingOpening,
   BookingPreset,
+  BookingService,
   BookingSituation,
   BookingSituationKey,
 } from "./missions/situations";
