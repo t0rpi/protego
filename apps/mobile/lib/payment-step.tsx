@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
@@ -42,9 +42,25 @@ interface PaymentStepProps {
   reserveMinutes?: number | null;
   onSuccess: (verificationCode: string | null) => void;
   onPhaseChange?: (phase: PaymentPhase) => void;
+  /**
+   * Opens the card form at once, without waiting for "Continuă la
+   * card". For a client who has just pressed "Blochează X lei pe card"
+   * on the review screen and was shown that very amount there (audit of
+   * 2026-12-11, proposal G2: one button). If the form is closed or does
+   * not open, this screen and its button are still here to try again.
+   */
+  autoStart?: boolean;
 }
 
-export function PaymentStep({ missionId, amount, reserveAmount, reserveMinutes, onSuccess, onPhaseChange }: PaymentStepProps) {
+export function PaymentStep({
+  missionId,
+  amount,
+  reserveAmount,
+  reserveMinutes,
+  onSuccess,
+  onPhaseChange,
+  autoStart,
+}: PaymentStepProps) {
   if (!hasStripePublishableKey()) {
     return <StripeKeyMissing />;
   }
@@ -59,13 +75,22 @@ export function PaymentStep({ missionId, amount, reserveAmount, reserveMinutes, 
           reserveMinutes={reserveMinutes}
           onSuccess={onSuccess}
           onPhaseChange={onPhaseChange}
+          autoStart={autoStart}
         />
       </StripeProvider>
     </PaymentErrorBoundary>
   );
 }
 
-function PaymentStepInner({ missionId, amount, reserveAmount, reserveMinutes, onSuccess, onPhaseChange }: PaymentStepProps) {
+function PaymentStepInner({
+  missionId,
+  amount,
+  reserveAmount,
+  reserveMinutes,
+  onSuccess,
+  onPhaseChange,
+  autoStart,
+}: PaymentStepProps) {
   const { t } = useTranslation();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [busy, setBusy] = useState(false);
@@ -136,6 +161,25 @@ function PaymentStepInner({ missionId, amount, reserveAmount, reserveMinutes, on
     settle("pending");
     setError(t("pay.processing"));
   }
+
+  // "Blochează X lei pe card" was pressed on the screen before: the card
+  // form opens by itself, once. The latest confirmPayment is reached
+  // through a ref, and a moment later, so that nothing is set while
+  // this screen is still being put together.
+  const startPayment = useRef<(() => void) | null>(null);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    startPayment.current = () => void confirmPayment();
+  });
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) return;
+    const timer = setTimeout(() => {
+      if (autoStarted.current) return;
+      autoStarted.current = true;
+      startPayment.current?.();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [autoStart]);
 
   // The hold can be larger than the offer: for services sold by time
   // one interval is held in reserve. It is said here, in lei, before the
