@@ -153,7 +153,15 @@
     "circleNotified": "{{n}} people notified",
     "cancelFalse": "Cancel — false alarm",
     "call112": "Call 112",
-    "cancelled": "Alert cancelled. The dispatcher will confirm by phone."
+    "cancelled": "Alert cancelled. The dispatcher will confirm by phone.",
+    "missionTitle": "The alert was sent to dispatch",
+    "missionBody": "The alert is with PROTEGO dispatch, along with your mission's details. Stay somewhere safe and keep your phone close.",
+    "ownLocationSent": "We also sent where you are now.",
+    "agentLocationSent": "We could not read where you are, so we sent your agent's last position.",
+    "someLocationSent": "The alert went out with a position on the map.",
+    "locationNotSent": "We could not read where you are. Dispatch sees the mission's addresses.",
+    "holdHint": "Hold for 3 seconds to send the alert to dispatch.",
+    "holdLabel": "SOS: hold for 3 seconds"
   },
   "wwm": {
     "intro": "Set how long your trip should take. If you don't check in on time, we contact your trusted circle; if no one answers, we alert dispatch.",
@@ -511,7 +519,6 @@
     "shareHint": "\"Share\" gives you a link for someone close: they see where you are on the way and, at the end, that you arrived safely. They do not need the app.",
     "shareMessage": "I am on a PROTEGO mission. Here you can see where I am and, at the end, that I arrived safely: {{url}}",
     "shareLinkReady": "Your link, to pass on:",
-    "maskedCall": "Masked call via dispatch — phone numbers stay hidden.",
     "tlConfirmed": "Mission confirmed",
     "tlPreauth": "Payment pre-authorized · {{amount}}",
     "tlEnroute": "Agent on the way",
@@ -580,7 +587,7 @@
     "stepsAssignedNote": "The agent is getting ready to leave. Once they set off, you see them on the map.",
     "codeLabel": "Mission code",
     "codeAsk": "Ask the agent for it on arrival.",
-    "codeAskNow": "The agent has arrived: ask for the code. If it does not match, do not leave with them.",
+    "codeAskNow": "The agent has arrived: ask for the code. If it does not match, do not leave with them, and hold SOS.",
     "chatTitle": "Mission conversation",
     "chatBack": "Back to the mission",
     "chatEmpty": "No messages yet. What you write here reaches dispatch and the mission's agent.",
@@ -599,7 +606,14 @@
     "actionsInfo": "What “Message” and “Share” do",
     "messageUnread_one": "Message, {{count}} unread message",
     "messageUnread_few": "Message, {{count}} unread messages",
-    "messageUnread_other": "Message, {{count}} unread messages"
+    "messageUnread_other": "Message, {{count}} unread messages",
+    "stepSending": "Dispatch is sending the offer to agents",
+    "stepOfferSent": "The offer has gone out to agents",
+    "stepWaitingAnswer": "Waiting for an agent to answer",
+    "callDispatch": "Call dispatch",
+    "callHint": "“Call” rings PROTEGO dispatch from your phone, as an ordinary call: dispatch sees your number, the agent does not.",
+    "callFailed": "This device cannot place calls. The dispatch number: {{phone}}",
+    "actionsInfoWithCall": "What “Call”, “Message” and “Share” do"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",

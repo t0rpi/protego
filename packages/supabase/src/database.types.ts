@@ -273,16 +273,19 @@ export type Database = {
       dispatch_settings: {
         Row: {
           city: string
+          client_call_phone: string | null
           offer_seconds: number
           updated_at: string
         }
         Insert: {
           city: string
+          client_call_phone?: string | null
           offer_seconds?: number
           updated_at?: string
         }
         Update: {
           city?: string
+          client_call_phone?: string | null
           offer_seconds?: number
           updated_at?: string
         }
@@ -2042,6 +2045,10 @@ export type Database = {
           missions_done: number
           rating: number
         }[]
+      }
+      client_mission_offer_sent: {
+        Args: { p_mission_id: string }
+        Returns: boolean
       }
       complete_mission: {
         Args: { p_mission_id: string; p_summary?: string }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -9,9 +9,13 @@ import {
   agentStillToMeet,
   arrivalMinutes,
   bookedTimeStatus,
+  clientCanRaiseSos,
+  dispatchCallUrl,
   formatMoney,
   metersBetween,
+  sosPositionToSend,
   type AgentSighting,
+  type SosPoint,
 } from "@protego/domain";
 import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
@@ -22,6 +26,7 @@ import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments
 import { useMissionRoute } from "../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
+import { getCurrentDevicePosition } from "../../../lib/gps-location";
 import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
@@ -69,6 +74,14 @@ type ChatMessage = MissionChatMessage;
 const seenByMission: Record<string, number> = {};
 
 const SOS_HOLD_MS = 3000;
+// After the hold, the alert waits at most this long for the phone's own
+// position (asked for when the hold began) before it goes without one.
+const SOS_POSITION_WAIT_MS = 1000;
+// What the screen knows about the position that went with an SOS: the
+// client's own, the agent's (during protection, when the client's could
+// not be read), none, or just that there was one (an alert found again
+// after the screen was reopened).
+type SosLocation = "own" | "agent" | "none" | "some";
 
 // While a mission is in one of these states it can change without the
 // client doing anything, so the screen refreshes itself.
@@ -148,6 +161,18 @@ export default function ClientMissionScreen() {
   const [messageBody, setMessageBody] = useState("");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [sosEventId, setSosEventId] = useState<string | null>(null);
+  const [sosLocation, setSosLocation] = useState<SosLocation>("none");
+  // The alert this screen already knows about (sent from here, or seen
+  // at an earlier refresh).
+  const knownSosEvent = useRef<string | null>(null);
+  // Asked of the phone when the SOS hold begins, so that it is usually
+  // there by the time the hold ends.
+  const ownPosition = useRef<Promise<SosPoint | null> | null>(null);
+  // While an agent is being found: has an offer gone out? null = the
+  // server could not be asked.
+  const [offerSent, setOfferSent] = useState<boolean | null>(null);
+  // The number the call button dials; none means no button.
+  const [dispatchPhone, setDispatchPhone] = useState<string | null>(null);
   const [holdProgress, setHoldProgress] = useState(0);
   // For the question "do you extend?": how many extensions are paid for,
   // and the clock as of the last refresh (every few seconds while live).
@@ -246,16 +271,33 @@ export default function ClientMissionScreen() {
       .order("created_at", { ascending: true });
     setMessages(chat ?? []);
 
+    if (m.status === "confirmed") {
+      const { data: sent, error: sentError } = await supabase.rpc("client_mission_offer_sent", {
+        p_mission_id: missionId,
+      });
+      setOfferSent(sentError || typeof sent !== "boolean" ? null : sent);
+    } else {
+      setOfferSent(null);
+    }
+
     const { data: openSos } = await supabase
       .from("shield_events")
-      .select("id")
+      .select("id, lat")
       .eq("mission_id", missionId)
       .eq("triggered_by", session.user.id)
       .in("status", ["open", "acknowledged"])
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    setSosEventId(openSos?.id ?? null);
+    // An alert this screen has just sent keeps what it knows about the
+    // position; one found again (the screen was reopened) says only
+    // whether a position went with it.
+    const foundSos = openSos?.id ?? null;
+    if (foundSos && foundSos !== knownSosEvent.current) {
+      setSosLocation(openSos?.lat === null ? "none" : "some");
+    }
+    knownSosEvent.current = foundSos;
+    setSosEventId(foundSos);
 
     if (m?.status === "done") {
       const { data: finalQuote } = await supabase
@@ -299,6 +341,23 @@ export default function ClientMissionScreen() {
       cancelled = true;
     };
   }, [missionServiceId, missionCity]);
+
+  // The dispatch number for this city, read once (dispatch_settings).
+  useEffect(() => {
+    if (!missionCity) return;
+    let cancelled = false;
+    supabase
+      .from("dispatch_settings")
+      .select("client_call_phone")
+      .eq("city", missionCity)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setDispatchPhone(data?.client_call_phone ?? null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missionCity]);
 
   useEffect(() => {
     // Simple fetch-on-mount/dependency-change pattern; no data-fetching
@@ -394,9 +453,33 @@ export default function ClientMissionScreen() {
     }
   }
 
+  /** An ordinary call to dispatch, from the client's own phone. */
+  async function callDispatch() {
+    const url = dispatchCallUrl(dispatchPhone);
+    if (!url || !missionId || !session) return;
+    // Noted on the mission, so dispatch knows the call belongs to it.
+    void supabase
+      .from("call_intents")
+      .insert({ mission_id: missionId, initiated_by: session.user.id, purpose: "mission_call" })
+      .then(() => undefined);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      // A device that cannot place calls: the number is said instead.
+      setError(t("tracking.callFailed", { phone: dispatchPhone }));
+    }
+  }
+
   function startSosHold() {
     holdStart.current = Date.now();
     setHoldProgress(0);
+    // Where the client is, asked for now so it is there when the hold
+    // ends. Only if location is already allowed: a permission question
+    // popping up under the finger would break the hold.
+    ownPosition.current = getCurrentDevicePosition({ fresh: true, quiet: true }).then(
+      (result) => (result.status === "ok" ? { lat: result.lat, lng: result.lng } : null),
+      () => null
+    );
     holdInterval.current = setInterval(() => {
       const elapsed = Date.now() - holdStart.current;
       setHoldProgress(Math.min(1, elapsed / SOS_HOLD_MS));
@@ -416,16 +499,28 @@ export default function ClientMissionScreen() {
   }
 
   async function triggerSos() {
-    if (!missionId) return;
+    if (!missionId || !mission) return;
+    // The alert does not wait long for a position: a second at most.
+    const own = await Promise.race([
+      ownPosition.current ?? Promise.resolve(null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), SOS_POSITION_WAIT_MS)),
+    ]);
+    const where = sosPositionToSend({
+      status: mission.status,
+      own,
+      agent: position ? { lat: position.lat, lng: position.lng } : null,
+    });
     const { data, error: sosError } = await supabase.rpc("trigger_sos", {
       p_mission_id: missionId,
-      p_lat: position?.lat ?? undefined,
-      p_lng: position?.lng ?? undefined,
+      p_lat: where?.lat ?? undefined,
+      p_lng: where?.lng ?? undefined,
     });
     if (sosError) {
       setError(sosError.message);
       return;
     }
+    knownSosEvent.current = data;
+    setSosLocation(where?.source ?? "none");
     setSosEventId(data);
   }
 
@@ -481,13 +576,25 @@ export default function ClientMissionScreen() {
     return (
       <View style={s.container}>
         <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={[s.title, { color: tokens.color.base.danger }]}>{t("sos.activePill")}</Text>
-          <Text style={s.intro}>{t("sos.body")}</Text>
-          <Text style={s.note}>{t("sos.locationSent")}</Text>
+          {/* Only what is true is said here: the alert went to
+              dispatch, and which position went with it. Nothing about
+              a call back or about anyone else being told. */}
+          <Text style={[s.title, { color: tokens.color.base.danger }]}>{t("sos.missionTitle")}</Text>
+          <Text style={s.intro}>{t("sos.missionBody")}</Text>
+          <Text style={s.note}>
+            {t(
+              sosLocation === "own"
+                ? "sos.ownLocationSent"
+                : sosLocation === "agent"
+                  ? "sos.agentLocationSent"
+                  : sosLocation === "some"
+                    ? "sos.someLocationSent"
+                    : "sos.locationNotSent"
+            )}
+          </Text>
           <Disclaimer112 text={t("legal.not112")} />
-          <Pressable style={s.button} onPress={cancelFalseAlarm}>
-            <Text style={s.buttonText}>{t("sos.cancelFalse")}</Text>
-          </Pressable>
+          <Button label={t("sos.call112")} onPress={() => void Linking.openURL("tel:112").catch(() => undefined)} />
+          <Button variant="ghost" label={t("sos.cancelFalse")} onPress={cancelFalseAlarm} />
         </ScrollView>
       </View>
     );
@@ -547,6 +654,7 @@ export default function ClientMissionScreen() {
 
   const over = OVER_STATUSES.includes(mission.status);
   const waiting = mission.status === "confirmed" || mission.status === "assigned";
+  const callUrl = dispatchCallUrl(dispatchPhone);
   // How far the agent is, while on the way: from the two positions the
   // screen already has, nothing asked of a map service.
   const pickupPoint = routeInfo?.origin ?? null;
@@ -708,7 +816,7 @@ export default function ClientMissionScreen() {
             steps, with no time promised (H3). */}
         {waiting ? (
           <Card style={{ gap: tokens.spacing[3] }}>
-            <MissionWaitSteps status={mission.status} />
+            <MissionWaitSteps status={mission.status} offerSent={offerSent} />
             <Text style={s.cardDesc}>
               {t(mission.status === "assigned" ? "tracking.stepsAssignedNote" : "tracking.stepsWaitingNote")}
             </Text>
@@ -767,13 +875,24 @@ export default function ClientMissionScreen() {
           </>
         ) : null}
 
-        {/* The conversation and the share link, equal, on one row (J2).
-            What they are sits behind the "i". There is no "Sună" here
-            for now: the app has no call to place yet, and a button that
-            only looked like one was worse than none. */}
+        {/* The actions, equal, on one row (J2); what they are sits
+            behind the "i". "Sună" is an ordinary call to dispatch and
+            is there only when dispatch has a number to call: a button
+            that only looked like a call was worse than none. */}
         {over ? null : (
           <>
             <View style={local.actions}>
+              {callUrl ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("tracking.callDispatch")}
+                  style={local.action}
+                  onPress={() => void callDispatch()}
+                >
+                  <Ionicons name="call-outline" size={18} color={tokens.color.base.goldHi} />
+                  <Text style={local.actionText}>{t("tracking.call")}</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -804,7 +923,7 @@ export default function ClientMissionScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("tracking.actionsInfo")}
+                accessibilityLabel={t(callUrl ? "tracking.actionsInfoWithCall" : "tracking.actionsInfo")}
                 // Both spellings: the web build reads only the aria-* one.
                 accessibilityState={{ expanded: infoOpen }}
                 aria-expanded={infoOpen}
@@ -816,6 +935,7 @@ export default function ClientMissionScreen() {
             </View>
             {infoOpen ? (
               <Card style={{ gap: tokens.spacing[2] }}>
+                {callUrl ? <Text style={s.cardDesc}>{t("tracking.callHint")}</Text> : null}
                 <Text style={s.cardDesc}>{t("chat.monitored")}</Text>
                 <Text style={s.cardDesc}>{t("tracking.shareHint")}</Text>
               </Card>
@@ -833,10 +953,14 @@ export default function ClientMissionScreen() {
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 
-        {mission.status === "active" ? (
+        {/* SOS from the moment the agent sets off until the end (J3),
+            always with the line about 112 next to it. */}
+        {clientCanRaiseSos(mission.status) ? (
           <>
             <Disclaimer112 text={t("legal.not112")} compact />
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("sos.holdLabel")}
               style={{
                 alignSelf: "center",
                 width: 140,
@@ -854,7 +978,12 @@ export default function ClientMissionScreen() {
             >
               <Text style={{ color: "#fff", fontWeight: "800", fontSize: 20 }}>SOS</Text>
             </Pressable>
+            <Text style={[s.note, local.sosHint]}>{t("sos.holdHint")}</Text>
+          </>
+        ) : null}
 
+        {mission.status === "active" ? (
+          <>
             {mission.service_key === "protect_ride" && mission.wait_at_destination_minutes ? (
               <ContinueRideButton
                 missionId={missionId}
@@ -1018,13 +1147,15 @@ const local = StyleSheet.create({
     flexDirection: "row",
     gap: tokens.spacing[2],
   },
+  // Icon above the label: three of them fit side by side on a phone.
   action: {
     flex: 1,
-    flexDirection: "row",
+    minWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    gap: tokens.spacing[2],
-    minHeight: 50,
+    gap: 4,
+    minHeight: 58,
+    paddingVertical: tokens.spacing[2],
     borderRadius: tokens.radius.md,
     borderWidth: tokens.border.width,
     borderColor: tokens.color.semantic.border,
@@ -1035,10 +1166,10 @@ const local = StyleSheet.create({
     fontSize: tokens.typography.size.small,
     color: tokens.color.semantic.textPrimary,
   },
-  // The "i": a square of its own beside the two buttons.
+  // The "i": a narrow button of its own beside the others.
   info: {
     width: 50,
-    minHeight: 50,
+    minHeight: 58,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.radius.md,
@@ -1046,7 +1177,13 @@ const local = StyleSheet.create({
     borderColor: tokens.color.semantic.border,
     backgroundColor: tokens.color.semantic.surfaceCard,
   },
+  sosHint: {
+    textAlign: "center",
+  },
   badge: {
+    position: "absolute",
+    top: 6,
+    right: 10,
     minWidth: 20,
     height: 20,
     paddingHorizontal: 5,
