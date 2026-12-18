@@ -121,10 +121,23 @@ interface MarkerOverlay {
   remove(): void;
 }
 
-function markerElement(kind: MapMarkerKind, label: string | undefined): HTMLDivElement {
+// The two ways an agent on the way is drawn: plain shapes of our own,
+// on a 24-unit grid, filled in the app's ink colour.
+const AGENT_GLYPH: Record<"car" | "person", string> = {
+  car:
+    '<path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11v6.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V17H8v.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/>',
+  person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7z"/>',
+};
+
+function markerElement(
+  kind: MapMarkerKind,
+  label: string | undefined,
+  icon?: "car" | "person"
+): HTMLDivElement {
   const live = kind === "agent" || kind === "sos";
   const color = kind === "sos" ? DANGER : kind === "agent" ? GOLD_HI : GOLD;
-  const size = live ? 18 : 14;
+  const glyph = kind === "agent" && icon ? AGENT_GLYPH[icon] : null;
+  const size = glyph ? 28 : live ? 18 : 14;
 
   const wrap = document.createElement("div");
   wrap.style.cssText = "position:absolute;width:0;height:0;";
@@ -145,6 +158,14 @@ function markerElement(kind: MapMarkerKind, label: string | undefined): HTMLDivE
     `position:absolute;left:${-size / 2}px;top:${-size / 2}px;width:${size}px;height:${size}px;` +
     `background:${color};border:2px solid ${INK};box-sizing:border-box;` +
     `border-radius:${kind === "destination" ? "3px" : "50%"};box-shadow:0 1px 4px rgba(0,0,0,.6);`;
+  if (glyph) {
+    // A car or a person inside the mark, so the client sees at a glance
+    // who is coming and how.
+    pin.style.display = "flex";
+    pin.style.alignItems = "center";
+    pin.style.justifyContent = "center";
+    pin.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="${INK}" aria-hidden="true">${glyph}</svg>`;
+  }
   wrap.appendChild(pin);
   return wrap;
 }
@@ -166,7 +187,7 @@ function htmlMarkers(
     constructor(marker: MapMarker) {
       super();
       this.position = new maps.LatLng(marker.lat, marker.lng);
-      this.element = markerElement(marker.kind, marker.label);
+      this.element = markerElement(marker.kind, marker.label, marker.icon);
       if (onMarkerPress) {
         this.element.style.cursor = "pointer";
         this.element.addEventListener("click", (event) => {
@@ -229,7 +250,7 @@ export function createProtegoMap(
 
   const addMarker = htmlMarkers(maps, map, options.onMarkerPress);
 
-  const overlays = new Map<string, { kind: MapMarkerKind; overlay: MarkerOverlay }>();
+  const overlays = new Map<string, { kind: string; overlay: MarkerOverlay }>();
   let route: google.maps.Polyline | null = null;
   let routeKey = "";
   let framedFor = "";
@@ -260,11 +281,12 @@ export function createProtegoMap(
       for (const marker of data.markers) {
         seen.add(marker.id);
         const existing = overlays.get(marker.id);
-        if (existing && existing.kind === marker.kind) {
+        const drawnAs = `${marker.kind}:${marker.icon ?? ""}`;
+        if (existing && existing.kind === drawnAs) {
           existing.overlay.setPosition(marker);
         } else {
           existing?.overlay.remove();
-          overlays.set(marker.id, { kind: marker.kind, overlay: addMarker(marker) });
+          overlays.set(marker.id, { kind: drawnAs, overlay: addMarker(marker) });
         }
       }
       for (const [id, entry] of overlays) {
