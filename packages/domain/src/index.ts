@@ -3,6 +3,8 @@ export type { MissionStatus } from "./missions/status";
 export { bookedTimeStatus, EXTENSION_PROMPT_MINUTES } from "./missions/booked-time";
 export type { BookedTimeInput, BookedTimePhase, BookedTimeStatus } from "./missions/booked-time";
 export { agentStillToMeet, assignedAgentFacts, showsAssignedAgent, waitOutcome } from "./missions/assigned-agent";
+export { clientCanRaiseSos, dispatchCallUrl, missionWaitSteps, sosPositionToSend } from "./missions/live-mission";
+export type { SosPoint, SosPosition, WaitStep, WaitStepKey, WaitStepState } from "./missions/live-mission";
 export type { AssignedAgentFacts, AssignedAgentInput, WaitOutcome } from "./missions/assigned-agent";
 
 export {

@@ -1,27 +1,31 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { missionWaitSteps, type WaitStepKey } from "@protego/domain";
 import { tokens, ui } from "@protego/ui";
 
-type StepState = "done" | "now" | "next";
+const STEP_TEXT: Record<WaitStepKey, string> = {
+  received: "tracking.stepReceived",
+  searching: "tracking.stepSearching",
+  sending: "tracking.stepSending",
+  offer_sent: "tracking.stepOfferSent",
+  waiting_answer: "tracking.stepWaitingAnswer",
+  agent_confirmed: "tracking.stepAgent",
+};
 
 /**
  * What is happening between payment and the agent's departure, as three
  * steps that light up in turn (audit of 2026-12-11, proposal H3): the
  * client is told what goes on, and no time is promised.
  *
- * The middle step is the search itself. Whether an offer has already
- * gone out to agents is not something the client's app can know yet;
- * the step says only what is true either way.
+ * `offerSent` is the server's answer to "has an offer gone out to
+ * agents?" (client_mission_offer_sent). Without an answer the middle
+ * step says only what is true either way. Which steps, in which state:
+ * `missionWaitSteps` in the domain.
  */
-export function MissionWaitSteps({ status }: { status: string }) {
+export function MissionWaitSteps({ status, offerSent }: { status: string; offerSent: boolean | null }) {
   const { t } = useTranslation();
-  const agentConfirmed = status === "assigned";
-  const steps: { key: string; label: string; state: StepState }[] = [
-    { key: "received", label: t("tracking.stepReceived"), state: "done" },
-    { key: "searching", label: t("tracking.stepSearching"), state: agentConfirmed ? "done" : "now" },
-    { key: "agent", label: t("tracking.stepAgent"), state: agentConfirmed ? "done" : "next" },
-  ];
+  const steps = missionWaitSteps(status, offerSent).map((step) => ({ ...step, label: t(STEP_TEXT[step.key]) }));
 
   return (
     <View style={styles.list} accessibilityRole="list">

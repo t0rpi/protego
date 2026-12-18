@@ -1353,6 +1353,7 @@ interface SosEventRow {
   source: string;
   event_type: string;
   status: string;
+  triggered_by: string | null;
   mission_id: string | null;
   lat: number | null;
   lng: number | null;
@@ -1360,6 +1361,33 @@ interface SosEventRow {
   journal: string | null;
   created_at: string;
 }
+
+/** Who raised an alert and, for a mission alert, which mission: what a
+ * dispatcher needs when the alert came without a position. */
+interface SosContext {
+  eventId: string;
+  raisedBy: string | null;
+  raisedByRole: string | null;
+  mission: {
+    status: string;
+    client_name: string | null;
+    agent_names: string[];
+    pickup_address: string | null;
+    pickup_details: string | null;
+    pickup_lat: number | null;
+    pickup_lng: number | null;
+    destination_address: string | null;
+  } | null;
+}
+
+const SOS_ROLE_LABEL: Record<string, string> = { client: "client", agent: "agent" };
+const SOS_MISSION_STATUS_LABEL: Record<string, string> = {
+  assigned: "agent confirmat, încă neplecat",
+  enroute: "agentul e pe drum spre client",
+  arrived: "agentul a ajuns la client",
+  active: "protecție activă",
+  done: "încheiată",
+};
 
 function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
   const supabase = createClient();
@@ -1370,6 +1398,7 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const knownEventIds = useRef<Set<string> | null>(null);
+  const [context, setContext] = useState<SosContext | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -1379,7 +1408,7 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
   async function load() {
     const { data } = await supabase
       .from("shield_events")
-      .select("id, source, event_type, status, mission_id, lat, lng, protocol_steps, journal, created_at")
+      .select("id, source, event_type, status, triggered_by, mission_id, lat, lng, protocol_steps, journal, created_at")
       .in("status", ["open", "acknowledged"])
       .order("created_at", { ascending: false });
     const rows = (data ?? []) as unknown as SosEventRow[];
@@ -1412,6 +1441,60 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
   }, []);
 
   const selected = events.find((e) => e.id === selectedId) ?? null;
+
+  // Who raised the selected alert and, for a mission alert, the mission
+  // itself: its stage, the meeting point and the people on it. A mission
+  // alert raised before client and agent have met often comes without a
+  // position (2026-12-18); the addresses are then what there is to go on.
+  const selectedEventId = selected?.id ?? null;
+  const selectedRaisedBy = selected?.triggered_by ?? null;
+  const selectedMissionId = selected?.mission_id ?? null;
+  useEffect(() => {
+    if (!selectedEventId) return;
+    let cancelled = false;
+    (async () => {
+      const { data: who } = selectedRaisedBy
+        ? await supabase.from("profiles").select("full_name, role").eq("id", selectedRaisedBy).maybeSingle()
+        : { data: null };
+      let mission: SosContext["mission"] = null;
+      if (selectedMissionId) {
+        const { data: m } = await supabase
+          .from("missions")
+          .select("status, client_id, pickup_address, pickup_details, pickup_lat, pickup_lng, destination_address")
+          .eq("id", selectedMissionId)
+          .maybeSingle();
+        if (m) {
+          const [{ data: client }, { data: agents }] = await Promise.all([
+            supabase.from("profiles").select("full_name").eq("id", m.client_id).maybeSingle(),
+            supabase.rpc("client_mission_agents", { p_mission_id: selectedMissionId }),
+          ]);
+          mission = {
+            status: m.status,
+            client_name: client?.full_name ?? null,
+            agent_names: (agents ?? []).map((agent) => agent.agent_name).filter((name): name is string => Boolean(name)),
+            pickup_address: m.pickup_address,
+            pickup_details: m.pickup_details,
+            pickup_lat: m.pickup_lat,
+            pickup_lng: m.pickup_lng,
+            destination_address: m.destination_address,
+          };
+        }
+      }
+      if (!cancelled) {
+        setContext({
+          eventId: selectedEventId,
+          raisedBy: who?.full_name ?? null,
+          raisedByRole: who?.role ?? null,
+          mission,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEventId, selectedRaisedBy, selectedMissionId]);
+  const selectedContext = context && context.eventId === selectedEventId ? context : null;
 
   async function acknowledge(id: string) {
     const { error } = await supabase.rpc("acknowledge_sos", { p_event_id: id });
@@ -1504,6 +1587,67 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
             <p className="text-xs text-[var(--text-secondary)]">
               Locație: {selected.lat ?? "—"}, {selected.lng ?? "—"}
             </p>
+
+            {/* Who and which mission. Without a position this is what
+                the dispatcher has to go on. */}
+            {selectedContext ? (
+              <div className="rounded-md border border-[var(--border)] p-3 text-sm">
+                <p>
+                  <span className="text-[var(--text-secondary)]">Alertă trimisă de:</span>{" "}
+                  {selectedContext.raisedBy ?? "nume necunoscut"}
+                  {selectedContext.raisedByRole && SOS_ROLE_LABEL[selectedContext.raisedByRole]
+                    ? ` (${SOS_ROLE_LABEL[selectedContext.raisedByRole]})`
+                    : ""}
+                </p>
+                {selectedContext.mission ? (
+                  <>
+                    <p>
+                      <span className="text-[var(--text-secondary)]">Misiunea:</span>{" "}
+                      {SOS_MISSION_STATUS_LABEL[selectedContext.mission.status] ?? selectedContext.mission.status}
+                    </p>
+                    <p>
+                      <span className="text-[var(--text-secondary)]">Client:</span>{" "}
+                      {selectedContext.mission.client_name ?? "—"}
+                      {" · "}
+                      <span className="text-[var(--text-secondary)]">Agent:</span>{" "}
+                      {selectedContext.mission.agent_names.length > 0
+                        ? selectedContext.mission.agent_names.join(", ")
+                        : "—"}
+                    </p>
+                    <p>
+                      <span className="text-[var(--text-secondary)]">Preluare:</span>{" "}
+                      {selectedContext.mission.pickup_address ?? "—"}
+                      {selectedContext.mission.pickup_details ? ` · ${selectedContext.mission.pickup_details}` : ""}
+                      {selectedContext.mission.pickup_lat !== null && selectedContext.mission.pickup_lng !== null ? (
+                        <>
+                          {" · "}
+                          <a
+                            className="underline text-[var(--gold)]"
+                            href={`https://www.google.com/maps/search/?api=1&query=${selectedContext.mission.pickup_lat}%2C${selectedContext.mission.pickup_lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            punctul exact pe hartă
+                          </a>
+                        </>
+                      ) : null}
+                    </p>
+                    {selectedContext.mission.destination_address ? (
+                      <p>
+                        <span className="text-[var(--text-secondary)]">Destinație:</span>{" "}
+                        {selectedContext.mission.destination_address}
+                      </p>
+                    ) : null}
+                    {selected.lat === null && ["enroute", "arrived"].includes(selectedContext.mission.status) ? (
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        Alerta a venit fără poziție: clientul și agentul nu s-au întâlnit încă, iar telefonul
+                        clientului nu și-a dat locația. Clientul ar trebui să fie la punctul de preluare.
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            ) : null}
 
             {message ? <p className="text-sm text-[var(--gold)]">{message}</p> : null}
 

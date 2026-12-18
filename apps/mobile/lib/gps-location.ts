@@ -95,8 +95,16 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  * than 15 seconds: by default it may hand back a position it already
  * had, which is fine for "where am I booking from" and wrong for a dot
  * that is supposed to move on someone's map.
+ *
+ * `quiet` never shows the permission question: the position is read
+ * only if the person has already allowed it, and "permission_denied" is
+ * returned otherwise. For moments when a question on screen would get
+ * in the way (the SOS hold).
  */
-export async function getCurrentDevicePosition(options?: { fresh?: boolean }): Promise<DevicePositionResult> {
+export async function getCurrentDevicePosition(options?: {
+  fresh?: boolean;
+  quiet?: boolean;
+}): Promise<DevicePositionResult> {
   const Location = loadLocationModule();
   if (!Location) {
     return { status: "unavailable" };
@@ -108,7 +116,9 @@ export async function getCurrentDevicePosition(options?: { fresh?: boolean }): P
       return { status: "services_disabled" };
     }
 
-    const { status } = await Location.requestForegroundPermissionsAsync();
+    const { status } = options?.quiet
+      ? await Location.getForegroundPermissionsAsync()
+      : await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") {
       return { status: "permission_denied" };
     }

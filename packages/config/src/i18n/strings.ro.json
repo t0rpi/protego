@@ -153,7 +153,15 @@
     "circleNotified": "{{n}} persoane notificate",
     "cancelFalse": "Anulează — alarmă falsă",
     "call112": "Sună 112",
-    "cancelled": "Alertă anulată. Dispecerul confirmă telefonic."
+    "cancelled": "Alertă anulată. Dispecerul confirmă telefonic.",
+    "missionTitle": "Alerta a fost trimisă dispeceratului",
+    "missionBody": "Alerta e la dispeceratul PROTEGO, cu datele misiunii tale. Rămâi într-un loc sigur și ține telefonul aproape.",
+    "ownLocationSent": "Am trimis și locul în care ești acum.",
+    "agentLocationSent": "Locul tău nu l-am putut citi, așa că am trimis ultima poziție a agentului tău.",
+    "someLocationSent": "Alerta a plecat cu o poziție pe hartă.",
+    "locationNotSent": "Nu am putut citi locul în care ești. Dispeceratul vede adresele misiunii.",
+    "holdHint": "Ține apăsat 3 secunde ca să trimiți alerta la dispecerat.",
+    "holdLabel": "SOS: ține apăsat 3 secunde"
   },
   "wwm": {
     "intro": "Setezi cât durează drumul. Dacă nu confirmi sosirea la timp, îți contactăm cercul de încredere; dacă nu răspunde nimeni, alertăm dispeceratul.",
@@ -511,7 +519,6 @@
     "shareHint": "„Partajează” îți dă un link pentru cineva apropiat: vede pe drum unde ești, iar la final că ai ajuns cu bine. Nu are nevoie de aplicație.",
     "shareMessage": "Sunt într-o misiune PROTEGO. Aici vezi unde sunt, iar la final că am ajuns cu bine: {{url}}",
     "shareLinkReady": "Linkul tău, de trimis mai departe:",
-    "maskedCall": "Apel mascat prin dispecerat — numerele nu se văd reciproc.",
     "tlConfirmed": "Misiune confirmată",
     "tlPreauth": "Plata preautorizată · {{amount}}",
     "tlEnroute": "Agentul e pe drum",
@@ -580,7 +587,7 @@
     "stepsAssignedNote": "Agentul se pregătește de plecare. Când pornește spre tine, îl vezi pe hartă.",
     "codeLabel": "Codul misiunii",
     "codeAsk": "Cere-l agentului la sosire.",
-    "codeAskNow": "Agentul a ajuns: cere-i codul. Dacă nu se potrivește, nu pleca cu el.",
+    "codeAskNow": "Agentul a ajuns: cere-i codul. Dacă nu se potrivește, nu pleca cu el și ține apăsat SOS.",
     "chatTitle": "Conversația misiunii",
     "chatBack": "Înapoi la misiune",
     "chatEmpty": "Niciun mesaj încă. Ce scrii aici ajunge la dispecerat și la agentul misiunii.",
@@ -599,7 +606,14 @@
     "actionsInfo": "Ce fac „Mesaj” și „Partajează”",
     "messageUnread_one": "Mesaj, {{count}} mesaj necitit",
     "messageUnread_few": "Mesaj, {{count}} mesaje necitite",
-    "messageUnread_other": "Mesaj, {{count}} de mesaje necitite"
+    "messageUnread_other": "Mesaj, {{count}} de mesaje necitite",
+    "stepSending": "Dispeceratul trimite oferta agenților",
+    "stepOfferSent": "Oferta a plecat la agenți",
+    "stepWaitingAnswer": "Așteptăm răspunsul unui agent",
+    "callDispatch": "Sună dispeceratul",
+    "callHint": "„Sună” apelează dispeceratul PROTEGO de pe telefonul tău, ca un apel obișnuit: dispeceratul îți vede numărul, agentul nu.",
+    "callFailed": "De pe acest dispozitiv nu se poate suna. Numărul dispeceratului: {{phone}}",
+    "actionsInfoWithCall": "Ce fac „Sună”, „Mesaj” și „Partajează”"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
