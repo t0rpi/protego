@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { bookedTimeStatus, formatMoney } from "@protego/domain";
-import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, type MissionDisplayStatus } from "@protego/ui";
+import { agentDistance, agentStillToMeet, bookedTimeStatus, formatMoney } from "@protego/domain";
+import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
 import { mapLabels } from "../../../lib/maps";
@@ -16,6 +18,8 @@ import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
 import { AssignedAgentCard, useMissionAgents } from "../../../lib/mission-agents";
+import { MissionChat, type MissionChatMessage } from "../../../lib/mission-chat";
+import { MissionWaitSteps } from "../../../lib/mission-wait-steps";
 
 interface MissionInfo {
   status: string;
@@ -49,12 +53,12 @@ interface ReceiptLine extends QuoteLineExtras {
   amount: number;
 }
 
-interface ChatMessage {
-  id: string;
-  sender_id: string;
-  body: string;
-  created_at: string;
-}
+type ChatMessage = MissionChatMessage;
+
+// How many of the other side's messages the client has already seen, per
+// mission, for as long as the app stays open: coming back to a mission
+// does not announce again what was read a minute ago.
+const seenByMission: Record<string, number> = {};
 
 const SOS_HOLD_MS = 3000;
 
@@ -68,22 +72,43 @@ const LIVE_REFRESH_MS = 6000;
 // ended; seen in the live test of 2026-12-05).
 const OVER_STATUSES = ["done", "cancelled_client", "cancelled_agent", "cancelled_dispatcher", "no_agent_available"];
 
-// What the screen says before an agent is on the way. From "enroute"
-// on, the status pill takes over (tracking.enroute … tracking.done).
-const PRE_DEPARTURE_TITLE_KEY: Record<string, string> = {
+// What the status over the map says, in a few words: it has to fit
+// beside the map's own button. What goes with it (the code to check,
+// what the agent is doing) is said right under the map.
+const STATUS_TEXT_KEY: Record<string, string> = {
   draft: "tracking.unfinished",
   quoted: "tracking.unfinished",
   review: "review.pill",
   confirmed: "tracking.confirmed",
-  assigned: "tracking.assigned",
+  assigned: "agentAssigned.title",
+  enroute: "tracking.enrouteNoEta",
+  arrived: "tracking.tlArrived",
+  active: "tracking.tlActive",
+  done: "tracking.done",
   cancelled_client: "tracking.cancelled",
   cancelled_dispatcher: "tracking.cancelled",
 };
 
+// The colour of the status: gold until protection starts, as in the
+// design; a booking that was never finished gets the neutral one.
+const STATUS_TONE: Record<string, MissionDisplayStatus> = {
+  review: "review",
+  confirmed: "confirmed",
+  assigned: "confirmed",
+  enroute: "enroute",
+  arrived: "arrived",
+  active: "active",
+  done: "done",
+};
+
 /**
  * Client's live mission screen (design `tracking.*`/`chat.*`/`sos.*`) —
- * reached from the booking wizard's result screen once a mission is
- * confirmed. Pass B (2026-08-07): now uses the real Map slot component
+ * one screen from the moment the card is held until the end (audit of
+ * 2026-12-11, proposals H1–H3, J1, J2, J4): the map on top with the
+ * status over it, what is happening while an agent is being found, who
+ * is coming and the mission code, the conversation and the share link
+ * one tap away. The booking leads straight here once the payment went
+ * through. Pass B (2026-08-07): now uses the real Map slot component
  * (design/HANDOFF.md §6) — pickup/destination pins + route line
  * (geocoded/computed once from the mission's stored addresses, since
  * missions only persist text addresses, not coordinates) plus the
@@ -127,6 +152,20 @@ export default function ClientMissionScreen() {
   const [extensionPrice, setExtensionPrice] = useState<number | null>(null);
   const [extensionPaid, setExtensionPaid] = useState<{ atMs: number; countBefore: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  // The conversation is a screen of its own, opened from "Mesaj". The
+  // count is how many of the other side's messages the client has seen:
+  // newer ones are announced on the button.
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenMessages, setSeenMessages] = useState(() => seenByMission[missionId ?? ""] ?? 0);
+  const markMessagesSeen = (count: number) => {
+    if (missionId) seenByMission[missionId] = count;
+    setSeenMessages(count);
+  };
+  // What "Partajează" and the conversation are, behind an "i".
+  const [infoOpen, setInfoOpen] = useState(false);
+  // "Anulează gratuit" asks once more before it cancels.
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStart = useRef<number>(0);
 
@@ -320,15 +359,6 @@ export default function ClientMissionScreen() {
     }
   }
 
-  async function logMaskedCall() {
-    if (!missionId || !session) return;
-    await supabase.from("call_intents").insert({
-      mission_id: missionId,
-      initiated_by: session.user.id,
-      purpose: "mission_call",
-    });
-  }
-
   /** One link per visit to this screen: a second tap shares the same one. */
   async function createShareLink() {
     if (!missionId || !session) return;
@@ -397,6 +427,7 @@ export default function ClientMissionScreen() {
    * server-side by cancel_mission_by_client(); this only reports it. */
   async function cancelMission() {
     if (!missionId) return;
+    setConfirmingCancel(false);
     setCancelBusy(true);
     setError(null);
     try {
@@ -482,26 +513,192 @@ export default function ClientMissionScreen() {
   const extensionPending =
     extensionPaid !== null && paidExtensions <= extensionPaid.countBefore && nowMs - extensionPaid.atMs < 60000;
 
+  const ownId = session?.user.id;
+  const othersMessages = messages.filter((message) => message.sender_id !== ownId).length;
+  const unread = Math.max(0, othersMessages - seenMessages);
+
+  if (chatOpen) {
+    return (
+      <MissionChat
+        messages={messages}
+        ownId={ownId}
+        draft={messageBody}
+        onDraftChange={setMessageBody}
+        onSend={sendMessage}
+        onBack={() => {
+          markMessagesSeen(othersMessages);
+          setChatOpen(false);
+        }}
+      />
+    );
+  }
+
+  const over = OVER_STATUSES.includes(mission.status);
+  const waiting = mission.status === "confirmed" || mission.status === "assigned";
+  // How far the agent is, while on the way: from the two positions the
+  // screen already has, nothing asked of a map service.
+  const pickupPoint = routeInfo?.origin ?? null;
+  const distance =
+    mission.status === "enroute" && position && pickupPoint ? agentDistance(position, pickupPoint) : null;
+  const distanceText = distance
+    ? distance.unit === "km"
+      ? t("tracking.distanceKm", { km: distance.value.toLocaleString(i18n.language) })
+      : distance.unit === "m"
+        ? t("tracking.distanceM", { m: distance.value })
+        : t("tracking.distanceSteps")
+    : null;
+  const statusText = t(STATUS_TEXT_KEY[mission.status] ?? "tracking.unfinished");
+
   return (
     <View style={s.container}>
-      <ScrollView contentContainerStyle={s.scroll}>
-        {["enroute", "arrived", "active", "done"].includes(mission.status) ? (
-          <StatusPill
-            status={mission.status as MissionDisplayStatus}
-            // No arrival time is worked out yet, so "on the way" is said
-            // without one (it used to end in a dash).
-            label={
-              mission.status === "enroute"
-                ? t("tracking.enrouteNoEta")
-                : t(`tracking.${mission.status}` as "tracking.arrived", { code: mission.verification_code ?? "" })
-            }
-          />
+      <ScrollView contentContainerStyle={[s.scroll, { paddingTop: insets.top + tokens.spacing[3] }]}>
+        {/* The map on top, the status over it (J1). A mission that was
+            called off has nothing left to show on a map. */}
+        {over && mission.status !== "done" ? (
+          <Text style={s.title}>{statusText}</Text>
         ) : (
-          <Text style={s.title}>{t(PRE_DEPARTURE_TITLE_KEY[mission.status] ?? "tracking.unfinished")}</Text>
+          <View>
+            {routeInfo?.origin || position ? (
+              <Map
+                height={300}
+                labels={mapLabels(t)}
+                markers={[
+                  ...(routeInfo?.origin
+                    ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
+                    : []),
+                  ...(routeInfo?.destination
+                    ? [
+                        {
+                          id: "destination",
+                          kind: "destination" as const,
+                          lat: routeInfo.destination.lat,
+                          lng: routeInfo.destination.lng,
+                        },
+                      ]
+                    : []),
+                  ...(position
+                    ? [
+                        {
+                          id: "agent",
+                          kind: "agent" as const,
+                          lat: position.lat,
+                          lng: position.lng,
+                          // A car when the agent comes with the PROTEGO
+                          // vehicle, a person otherwise.
+                          icon: mission.mobility === "protego_vehicle" ? ("car" as const) : ("person" as const),
+                          label: t("tracking.agentOnMap"),
+                        },
+                      ]
+                    : []),
+                ]}
+                encodedPolyline={routeInfo?.polyline ?? null}
+              />
+            ) : (
+              <View style={local.mapPending}>
+                <Text style={s.note}>{t("tracking.positionPending")}</Text>
+              </View>
+            )}
+            <View style={local.statusOver} pointerEvents="none">
+              <StatusPill status={STATUS_TONE[mission.status] ?? "done"} label={statusText} />
+            </View>
+          </View>
         )}
+
+        {/* While the agent is on the way: how far, and when the position
+            was last heard of. No time of arrival is promised. */}
+        {mission.status === "enroute" && (distanceText || position) ? (
+          <View style={local.liveLine}>
+            {distanceText ? <Text style={local.distance}>{distanceText}</Text> : null}
+            {position ? (
+              <Text style={s.note}>
+                {t("tracking.positionAt", { time: formatTime(position.recorded_at, { seconds: true }) })}
+              </Text>
+            ) : null}
+          </View>
+        ) : position && mission.status !== "done" ? (
+          <Text style={s.note}>
+            {t("tracking.positionAt", { time: formatTime(position.recorded_at, { seconds: true }) })}
+          </Text>
+        ) : null}
+
+        {/* What is booked, against the clock: the same card the agent
+            sees. After a paid extension it shows the new end, which is
+            how the client knows the extension went through. */}
+        {timeStatus && extensionStepHours ? (
+          <Card style={{ gap: tokens.spacing[1] }}>
+            <Text style={s.label}>{t("tracking.bookedTime")}</Text>
+            <Text style={s.cardTitle}>
+              {t("tracking.bookedUntil", {
+                duration: formatBooked(Number(mission.duration_hours ?? 0) + paidExtensions * extensionStepHours),
+                time: formatTime(timeStatus.endsAt),
+              })}
+            </Text>
+            {paidExtensions > 0 ? (
+              <Text style={s.cardDesc}>
+                {t("tracking.extended", { duration: formatBooked(paidExtensions * extensionStepHours) })}
+              </Text>
+            ) : null}
+            {extensionPending ? <Text style={s.cardDesc}>{t("tracking.extensionPending")}</Text> : null}
+          </Card>
+        ) : null}
+
+        {/* The question about extending goes high on the screen, where it
+            is seen without scrolling, with its own button. The same
+            button stays in its usual place further down. */}
+        {timeStatus && timeStatus.phase !== "running" && extensionStepHours ? (
+          <>
+            {timeStatus.phase === "ending" ? (
+              <Banner tone="info" title={t("tracking.endingSoonTitle")}>
+                {t("tracking.endingSoon", { minutes: t("quote.minuteCount", { count: timeStatus.minutesLeft }) })}
+              </Banner>
+            ) : (
+              <Banner tone="warn" title={t("tracking.timeOverTitle")}>
+                {t("tracking.timeOver")}
+              </Banner>
+            )}
+            <OverageButton
+              missionId={missionId}
+              hours={extensionStepHours}
+              label={extendLabel}
+              payLabelFor={payLabelFor}
+              onError={setError}
+              onPaid={onExtensionPaid}
+            />
+            <Text style={s.note}>{t("tracking.extendNote")}</Text>
+          </>
+        ) : null}
+
+        {/* Between payment and departure: what is happening, in three
+            steps, with no time promised (H3). */}
+        {waiting ? (
+          <Card style={{ gap: tokens.spacing[3] }}>
+            <MissionWaitSteps status={mission.status} />
+            <Text style={s.cardDesc}>
+              {t(mission.status === "assigned" ? "tracking.stepsAssignedNote" : "tracking.stepsWaitingNote")}
+            </Text>
+          </Card>
+        ) : null}
 
         {/* Who is coming, from the moment an agent accepts. */}
         <AssignedAgentCard agents={agents} status={mission.status} />
+
+        {/* The mission code, next to who is coming (J1): what the client
+            asks the agent for at the door. */}
+        {!over && mission.verification_code ? (
+          <Card style={local.codeCard}>
+            <View style={local.codeText}>
+              <Text style={local.codeLabel}>{t("tracking.codeLabel")}</Text>
+              {mission.status === "arrived" ? (
+                <Text style={s.cardDesc}>{t("tracking.codeAskNow")}</Text>
+              ) : agentStillToMeet(mission.status) || mission.status === "confirmed" ? (
+                <Text style={s.cardDesc}>{t("tracking.codeAsk")}</Text>
+              ) : null}
+            </View>
+            <Text style={local.code} accessibilityLabel={`${t("tracking.codeLabel")}: ${mission.verification_code}`}>
+              {mission.verification_code}
+            </Text>
+          </Card>
+        ) : null}
 
         {/* Round trip, while protection is active: where the mission stands. */}
         {mission.status === "active" && mission.round_trip_requested ? (
@@ -534,105 +731,59 @@ export default function ClientMissionScreen() {
           </>
         ) : null}
 
-        {/* What is booked, against the clock: the same card the agent
-            sees. After a paid extension it shows the new end, which is
-            how the client knows the extension went through. */}
-        {timeStatus && extensionStepHours ? (
-          <Card style={{ gap: tokens.spacing[1] }}>
-            <Text style={s.label}>{t("tracking.bookedTime")}</Text>
-            <Text style={s.cardTitle}>
-              {t("tracking.bookedUntil", {
-                duration: formatBooked(Number(mission.duration_hours ?? 0) + paidExtensions * extensionStepHours),
-                time: formatTime(timeStatus.endsAt),
-              })}
-            </Text>
-            {paidExtensions > 0 ? (
-              <Text style={s.cardDesc}>
-                {t("tracking.extended", { duration: formatBooked(paidExtensions * extensionStepHours) })}
-              </Text>
-            ) : null}
-            {extensionPending ? <Text style={s.cardDesc}>{t("tracking.extensionPending")}</Text> : null}
-          </Card>
-        ) : null}
-
-        {/* The question about extending goes first on the screen, where it
-            is seen without scrolling, with its own button. The same
-            button stays in its usual place further down. */}
-        {timeStatus && timeStatus.phase !== "running" && extensionStepHours ? (
+        {/* The conversation and the share link, equal, on one row (J2).
+            What they are sits behind the "i". There is no "Sună" here
+            for now: the app has no call to place yet, and a button that
+            only looked like one was worse than none. */}
+        {over ? null : (
           <>
-            {timeStatus.phase === "ending" ? (
-              <Banner tone="info" title={t("tracking.endingSoonTitle")}>
-                {t("tracking.endingSoon", { minutes: t("quote.minuteCount", { count: timeStatus.minutesLeft }) })}
-              </Banner>
-            ) : (
-              <Banner tone="warn" title={t("tracking.timeOverTitle")}>
-                {t("tracking.timeOver")}
-              </Banner>
-            )}
-            <OverageButton
-              missionId={missionId}
-              hours={extensionStepHours}
-              label={extendLabel}
-              payLabelFor={payLabelFor}
-              onError={setError}
-              onPaid={onExtensionPaid}
-            />
-            <Text style={s.note}>{t("tracking.extendNote")}</Text>
-          </>
-        ) : null}
-
-        {routeInfo?.origin || position ? (
-          <>
-            <Map
-              height={240}
-              labels={mapLabels(t)}
-              markers={[
-                ...(routeInfo?.origin
-                  ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
-                  : []),
-                ...(routeInfo?.destination
-                  ? [
-                      {
-                        id: "destination",
-                        kind: "destination" as const,
-                        lat: routeInfo.destination.lat,
-                        lng: routeInfo.destination.lng,
-                      },
-                    ]
-                  : []),
-                ...(position
-                  ? [{ id: "agent", kind: "agent" as const, lat: position.lat, lng: position.lng }]
-                  : []),
-              ]}
-              encodedPolyline={routeInfo?.polyline ?? null}
-            />
-            {position ? (
-              <Text style={s.note}>{formatTime(position.recorded_at, { seconds: true })}</Text>
-            ) : null}
-          </>
-        ) : (
-          <View style={[s.card, { backgroundColor: "#101216", alignItems: "center", minHeight: 140, justifyContent: "center" }]}>
-            <Text style={s.note}>{t("tracking.positionPending")}</Text>
-          </View>
-        )}
-
-        {OVER_STATUSES.includes(mission.status) ? null : (
-          <>
-            {mission.verification_code ? (
-              <View>
-                <Text style={s.label}>{t("agentAssigned.code")}</Text>
-                <Text style={s.quoteTotal}>{mission.verification_code}</Text>
-              </View>
-            ) : null}
-
-            <View style={s.row}>
-              <Pressable style={s.chip} onPress={logMaskedCall}>
-                <Text style={s.chipText}>{t("tracking.call")}</Text>
+            <View style={local.actions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  unread > 0 ? t("tracking.messageUnread", { count: unread }) : t("tracking.message")
+                }
+                style={local.action}
+                onPress={() => {
+                  markMessagesSeen(othersMessages);
+                  setChatOpen(true);
+                }}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={18} color={tokens.color.base.goldHi} />
+                <Text style={local.actionText}>{t("tracking.message")}</Text>
+                {unread > 0 ? (
+                  <View style={local.badge}>
+                    <Text style={local.badgeText}>{unread}</Text>
+                  </View>
+                ) : null}
               </Pressable>
-              <Pressable style={s.chip} onPress={createShareLink}>
-                <Text style={s.chipText}>{t("tracking.share")}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("tracking.share")}
+                style={local.action}
+                onPress={createShareLink}
+              >
+                <Ionicons name="share-social-outline" size={18} color={tokens.color.base.goldHi} />
+                <Text style={local.actionText}>{t("tracking.share")}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("tracking.actionsInfo")}
+                // Both spellings: the web build reads only the aria-* one.
+                accessibilityState={{ expanded: infoOpen }}
+                aria-expanded={infoOpen}
+                style={local.info}
+                onPress={() => setInfoOpen((open) => !open)}
+              >
+                <Ionicons name="information-circle-outline" size={20} color={tokens.color.semantic.textSecondary} />
               </Pressable>
             </View>
+            {infoOpen ? (
+              <Card style={{ gap: tokens.spacing[2] }}>
+                <Text style={s.cardDesc}>{t("chat.monitored")}</Text>
+                <Text style={s.cardDesc}>{t("tracking.shareHint")}</Text>
+              </Card>
+            ) : null}
             {shareUrl ? (
               <>
                 <Text style={s.note}>{t("tracking.shareLinkReady")}</Text>
@@ -641,33 +792,6 @@ export default function ClientMissionScreen() {
                 </Text>
               </>
             ) : null}
-            <Text style={s.note}>{t("tracking.shareHint")}</Text>
-            <Text style={s.note}>{t("tracking.maskedCall")}</Text>
-
-            <Text style={s.label}>{t("chat.monitored")}</Text>
-            <View style={{ gap: tokens.spacing[2] }}>
-              {messages.map((message) => (
-                <View
-                  key={message.id}
-                  style={[
-                    s.card,
-                    message.sender_id === session?.user.id ? s.cardSelected : null,
-                  ]}
-                >
-                  <Text style={s.cardDesc}>{message.body}</Text>
-                </View>
-              ))}
-            </View>
-            <TextInput
-              style={s.input}
-              placeholder={t("chat.placeholder")}
-              placeholderTextColor="#6B7178"
-              value={messageBody}
-              onChangeText={setMessageBody}
-            />
-            <Pressable style={s.button} onPress={sendMessage}>
-              <Text style={s.buttonText}>{t("chat.send")}</Text>
-            </Pressable>
           </>
         )}
 
@@ -729,12 +853,32 @@ export default function ClientMissionScreen() {
         ) : null}
 
         {/* The app cancels a mission only until an agent accepts it, and
-            until then it costs nothing (cancel_mission_by_client()). */}
+            until then it costs nothing (cancel_mission_by_client()). The
+            button says so (H2) and asks once more before it cancels: a
+            mission is not called off by a slip of the finger. */}
         {["draft", "quoted", "review", "confirmed"].includes(mission.status) ? (
-          <>
-            <Text style={s.note}>{t("quote.cancelFreeNow")}</Text>
-            <Button label={t("common.cancel")} variant="ghost" loading={cancelBusy} onPress={cancelMission} />
-          </>
+          confirmingCancel ? (
+            <Card style={{ gap: tokens.spacing[3] }}>
+              <Text style={s.cardTitle}>{t("tracking.cancelConfirmTitle")}</Text>
+              <Text style={s.cardDesc}>{t("quote.cancelFreeNow")}</Text>
+              <View style={local.confirmRow}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label={t("tracking.cancelConfirmNo")}
+                  onPress={() => setConfirmingCancel(false)}
+                />
+                <Button variant="ghost" size="sm" label={t("tracking.cancelConfirmYes")} onPress={cancelMission} />
+              </View>
+            </Card>
+          ) : (
+            <Button
+              label={t("tracking.cancelFree")}
+              variant="ghost"
+              loading={cancelBusy}
+              onPress={() => setConfirmingCancel(true)}
+            />
+          )
         ) : null}
 
         {/* After that a dispatcher closes it, and the fee rule applies:
@@ -781,3 +925,103 @@ export default function ClientMissionScreen() {
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  // Where the map will be, before there is a point to show on it.
+  mapPending: {
+    minHeight: 300,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.radius.lg,
+    backgroundColor: "#101216",
+  },
+  // The status, laid over the top of the map. On the right, clear of
+  // the map's own "Satelit" button on the left.
+  statusOver: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    left: 100,
+    alignItems: "flex-end",
+  },
+  liveLine: {
+    gap: 2,
+  },
+  distance: {
+    ...ui(800),
+    fontSize: tokens.typography.size.h3,
+    color: tokens.color.semantic.textPrimary,
+  },
+  codeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[3],
+  },
+  codeText: {
+    flex: 1,
+    gap: 2,
+  },
+  codeLabel: {
+    ...ui(700),
+    fontSize: tokens.typography.size.small,
+    color: tokens.color.semantic.textPrimary,
+  },
+  // The mission code: gold, widely spaced digits.
+  code: {
+    ...ui(800),
+    fontSize: tokens.typography.size.h2,
+    letterSpacing: 3,
+    color: tokens.color.base.goldHi,
+  },
+  actions: {
+    flexDirection: "row",
+    gap: tokens.spacing[2],
+  },
+  action: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: tokens.spacing[2],
+    minHeight: 50,
+    borderRadius: tokens.radius.md,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    backgroundColor: tokens.color.semantic.surfaceCard,
+  },
+  actionText: {
+    ...ui(700),
+    fontSize: tokens.typography.size.small,
+    color: tokens.color.semantic.textPrimary,
+  },
+  // The "i": a square of its own beside the two buttons.
+  info: {
+    width: 50,
+    minHeight: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.radius.md,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    backgroundColor: tokens.color.semantic.surfaceCard,
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: tokens.color.base.gold,
+  },
+  badgeText: {
+    ...ui(800),
+    fontSize: 11,
+    color: tokens.color.semantic.textOnGold,
+  },
+  confirmRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: tokens.spacing[2],
+  },
+});

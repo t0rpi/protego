@@ -92,6 +92,8 @@ export { decodePolyline, computeMapBounds, projectToUnit } from "./tracking/map"
 export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tracking/map";
 
 export { agentNavigationLeg, navigationLinks } from "./tracking/navigation";
+export { agentDistance, metersBetween } from "./tracking/distance";
+export type { AgentDistance } from "./tracking/distance";
 export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tracking/navigation";
 
 export { formatMoney, formatMoneyShort } from "./format/money";

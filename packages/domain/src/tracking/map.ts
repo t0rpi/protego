@@ -16,6 +16,12 @@ export interface MapMarker {
   lat: number;
   lng: number;
   label?: string;
+  /**
+   * How an agent on the way is drawn on the real map: a car when they
+   * come with the PROTEGO vehicle, a person otherwise. Left out, the
+   * plain mark. The schematic map has only the plain mark.
+   */
+  icon?: "car" | "person";
 }
 
 export interface LatLng {

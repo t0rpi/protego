@@ -1,3 +1,5 @@
+import { metersBetween } from "../tracking/distance";
+
 /**
  * The part of an address no map knows: which entrance, which staircase,
  * which flat. The client fills it in after the point is confirmed, and
@@ -93,13 +95,4 @@ export function keepsPlaceDetails(previous: DetailedPlace, next: DetailedPlace):
   if (previous.address.trim() === next.address.trim()) return true;
   if (!previous.point || !next.point) return false;
   return metersBetween(previous.point, next.point) <= SAME_PLACE_RADIUS_METERS;
-}
-
-function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }

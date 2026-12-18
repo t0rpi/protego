@@ -39,7 +39,6 @@ import {
   pricingConfigFromRow,
   pricingZoneFor,
   THREAT_UNANSWERED_CODE,
-  waitOutcome,
   type AddressPrecision,
   type BookingStep,
   type DetailedPlace,
@@ -429,7 +428,6 @@ export default function BookingWizardScreen() {
   const [holdSaid, setHoldSaid] = useState<number | null>(null);
   // The whole cancellation rule, opened from its one-line form.
   const [cancelTermsOpen, setCancelTermsOpen] = useState(false);
-  const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [reviewDeclined, setReviewDeclined] = useState(false);
 
   // Dispatcher-1 fix (2026-08-05): a high-risk mission sits on this
@@ -457,31 +455,11 @@ export default function BookingWizardScreen() {
     return () => clearInterval(interval);
   }, [step, riskLevel, missionId, router]);
 
-  // After payment a normal-risk mission waits for an agent to accept.
-  // This screen used to stay on "looking for an agent" whatever happened
-  // next: the client learned that someone had accepted only by tapping
-  // "follow live" (founder, live test of 2026-12-10). It now reads the
-  // status every few seconds while it is in front and gives way to the
-  // mission screen, which says who is coming, or what happened if the
-  // mission was called off. Only while in front: once the client has
-  // tapped through, the mission screen keeps itself current.
-  useFocusEffect(
-    useCallback(() => {
-      if (step !== "result" || riskLevel === "high" || !missionId) return;
-      let stopped = false;
-      const interval = setInterval(async () => {
-        const { data } = await supabase.from("missions").select("status").eq("id", missionId).single();
-        if (stopped || waitOutcome(data?.status) === "waiting") return;
-        stopped = true;
-        clearInterval(interval);
-        router.replace(`/mission/${missionId}`);
-      }, 4000);
-      return () => {
-        stopped = true;
-        clearInterval(interval);
-      };
-    }, [step, riskLevel, missionId, router])
-  );
+  // After payment a normal-risk mission has no screen of its own here
+  // any more (audit of 2026-12-11, proposal H1): the booking hands over
+  // to the mission screen, which says what is happening while an agent
+  // is found, who is coming, and what happened if the mission was
+  // called off. The "result" step is left for a mission in review.
 
   useEffect(() => {
     if (!session || missionId) return;
@@ -1432,17 +1410,18 @@ export default function BookingWizardScreen() {
 
   const stepPosition = bookingStepPosition(serviceKey, step);
 
+  // Only a mission sent to a dispatcher ends on this step (see above).
   if (step === "result") {
-    const inReview = riskLevel === "high" && !reviewDeclined;
+    const inReview = !reviewDeclined;
     return (
       <View style={s.container}>
         <ScrollView contentContainerStyle={[s.scroll, s.scrollStep, { paddingTop: insets.top + tokens.spacing[5] }]}>
-          {riskLevel === "high" && reviewDeclined ? (
+          {reviewDeclined ? (
             <>
               <Text style={s.title}>{t("review.declinedTitle")}</Text>
               <Text style={s.intro}>{t("review.declinedBody")}</Text>
             </>
-          ) : inReview ? (
+          ) : (
             // Design `s-review`: high risk is "în verificare" — calm
             // gold, a person confirms, never an error treatment.
             <>
@@ -1458,26 +1437,8 @@ export default function BookingWizardScreen() {
                 <RowLine label={t("pay.title")} value={t("review.nothingCharged")} last />
               </Card>
             </>
-          ) : (
-            <>
-              <View style={local.disc}>
-                <Ionicons name="checkmark" size={34} color={tokens.color.base.goldHi} />
-              </View>
-              <Text style={[s.title, local.centerText]}>{t("pay.done")}</Text>
-              <Text style={[s.note, local.centerText]}>{t("pay.waitingNote")}</Text>
-              {verificationCode ? (
-                <Card style={local.codeCard}>
-                  <Text style={local.codeLabel}>{t("agentAssigned.code")}</Text>
-                  <Text style={local.code}>{verificationCode}</Text>
-                </Card>
-              ) : null}
-              <Text style={s.note}>{t("agentAssigned.codeHint")}</Text>
-            </>
           )}
           <View style={s.grow} />
-          {riskLevel !== "high" && missionId ? (
-            <Button label={t("agentAssigned.track")} onPress={() => router.push(`/mission/${missionId}`)} />
-          ) : null}
           <Button
             variant="ghost"
             label={inReview ? t("review.backHome") : t("common.close")}
@@ -2367,10 +2328,10 @@ export default function BookingWizardScreen() {
               reserveMinutes={Math.round(holdExtraHours * 60)}
               autoStart={holdSaid !== null && !priceChanged}
               onPhaseChange={setPaymentPhase}
-              onSuccess={(code) => {
-                setVerificationCode(code);
-                setStep("result");
-              }}
+              // The card is held and the mission confirmed: from here
+              // on it is followed on its own screen. "replace", so that
+              // "back" does not return to a finished payment.
+              onSuccess={() => router.replace(`/mission/${missionId}`)}
             />
             {/* Offered only while no payment is in flight and nothing can
                 be held on the card (see PaymentPhase). */}
@@ -2486,23 +2447,5 @@ const local = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     gap: tokens.spacing[2],
-  },
-  codeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  codeLabel: {
-    ...ui(400),
-    flexShrink: 1,
-    fontSize: 14.5,
-    color: tokens.color.semantic.textSecondary,
-  },
-  // The mission verification code: gold, widely spaced digits (`--ls-code`).
-  code: {
-    ...ui(800),
-    fontSize: tokens.typography.size.h3,
-    letterSpacing: 3,
-    color: tokens.color.base.goldHi,
   },
 });
