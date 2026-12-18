@@ -11,10 +11,11 @@ export function metersBetween(a: LatLng, b: LatLng): number {
 }
 
 /**
- * How far the agent is from the client, as the mission screen says it
- * while the agent is on the way ("La 1,2 km de tine", audit of
- * 2026-12-11, proposal J4). Worked out from the two positions the app
- * already has: nothing is asked of a map service for it.
+ * How far the agent is from the meeting point, as the client's mission
+ * screen says it while the agent is on the way ("La 1,2 km de locul de
+ * întâlnire", audit of 2026-12-11, proposal J4). Worked out from the
+ * two positions the app already has: nothing is asked of a map service
+ * for it.
  *
  * It is the straight-line distance, so it is said in round figures and
  * never as if it were measured along the streets: kilometres to one
