@@ -4,7 +4,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { agentDistance, agentStillToMeet, bookedTimeStatus, formatMoney } from "@protego/domain";
+import {
+  agentDistance,
+  agentStillToMeet,
+  arrivalMinutes,
+  bookedTimeStatus,
+  formatMoney,
+  metersBetween,
+  type AgentSighting,
+} from "@protego/domain";
 import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
@@ -166,6 +174,10 @@ export default function ClientMissionScreen() {
   const [infoOpen, setInfoOpen] = useState(false);
   // "Anulează gratuit" asks once more before it cancels.
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // Where the agent was when this screen first saw them on the way: the
+  // time of arrival is worked out from how fast they have come closer
+  // since.
+  const [firstSighting, setFirstSighting] = useState<AgentSighting | null>(null);
   const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStart = useRef<number>(0);
 
@@ -540,6 +552,26 @@ export default function ClientMissionScreen() {
   const pickupPoint = routeInfo?.origin ?? null;
   const distance =
     mission.status === "enroute" && position && pickupPoint ? agentDistance(position, pickupPoint) : null;
+  // In how many minutes they arrive, from their own pace so far. Kept
+  // from one refresh to the next while they are on the way; forgotten
+  // once they are not.
+  const sighting: AgentSighting | null =
+    mission.status === "enroute" && position && pickupPoint
+      ? { meters: metersBetween(position, pickupPoint), atMs: new Date(position.recorded_at).getTime() }
+      : null;
+  if (sighting && !firstSighting) setFirstSighting(sighting);
+  if (firstSighting && mission.status !== "enroute") setFirstSighting(null);
+  const minutesToArrival =
+    sighting && firstSighting
+      ? arrivalMinutes({
+          first: firstSighting,
+          latest: sighting,
+          // With the PROTEGO vehicle the agent drives; otherwise how
+          // they come is not known, and nothing is assumed.
+          travel: mission.mobility === "protego_vehicle" ? "car" : "unknown",
+          nowMs,
+        })
+      : null;
   const distanceText = distance
     ? distance.unit === "km"
       ? t("tracking.distanceKm", { km: distance.value.toLocaleString(i18n.language) })
@@ -604,11 +636,15 @@ export default function ClientMissionScreen() {
           </View>
         )}
 
-        {/* While the agent is on the way: how far, and when the position
-            was last heard of. No time of arrival is promised. */}
+        {/* While the agent is on the way: how far, in about how many
+            minutes they arrive, and when the position was last heard
+            of. The time is an estimate and is worded as one. */}
         {mission.status === "enroute" && (distanceText || position) ? (
           <View style={local.liveLine}>
             {distanceText ? <Text style={local.distance}>{distanceText}</Text> : null}
+            {minutesToArrival !== null ? (
+              <Text style={local.arrival}>{t("tracking.arrivalIn", { count: minutesToArrival })}</Text>
+            ) : null}
             {position ? (
               <Text style={s.note}>
                 {t("tracking.positionAt", { time: formatTime(position.recorded_at, { seconds: true }) })}
@@ -950,6 +986,11 @@ const local = StyleSheet.create({
   distance: {
     ...ui(800),
     fontSize: tokens.typography.size.h3,
+    color: tokens.color.semantic.textPrimary,
+  },
+  arrival: {
+    ...ui(600),
+    fontSize: tokens.typography.size.body,
     color: tokens.color.semantic.textPrimary,
   },
   codeCard: {

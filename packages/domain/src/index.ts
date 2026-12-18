@@ -94,6 +94,8 @@ export type { MapMarker, MapMarkerKind, MapProps, LatLng, MapBounds } from "./tr
 export { agentNavigationLeg, navigationLinks } from "./tracking/navigation";
 export { agentDistance, metersBetween } from "./tracking/distance";
 export type { AgentDistance } from "./tracking/distance";
+export { arrivalMinutes } from "./tracking/arrival";
+export type { AgentSighting, ArrivalInput } from "./tracking/arrival";
 export type { AgentNavigationLeg, NavigationLinks, NavigationTarget } from "./tracking/navigation";
 
 export { formatMoney, formatMoneyShort } from "./format/money";
