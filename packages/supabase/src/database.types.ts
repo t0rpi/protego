@@ -468,6 +468,58 @@ export type Database = {
           },
         ]
       }
+      mission_feedback: {
+        Row: {
+          body: string
+          client_id: string
+          created_at: string
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          mission_id: string
+        }
+        Insert: {
+          body: string
+          client_id: string
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          mission_id: string
+        }
+        Update: {
+          body?: string
+          client_id?: string
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          mission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_feedback_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_feedback_handled_by_fkey"
+            columns: ["handled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_feedback_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "missions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_offers: {
         Row: {
           agent_id: string
@@ -511,6 +563,42 @@ export type Database = {
             foreignKeyName: "mission_offers_mission_id_fkey"
             columns: ["mission_id"]
             isOneToOne: false
+            referencedRelation: "missions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_ratings: {
+        Row: {
+          client_id: string
+          created_at: string
+          mission_id: string
+          stars: number
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          mission_id: string
+          stars: number
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          mission_id?: string
+          stars?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_ratings_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_ratings_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: true
             referencedRelation: "missions"
             referencedColumns: ["id"]
           },
@@ -2139,6 +2227,10 @@ export type Database = {
       }
       get_shared_mission_status: { Args: { p_token: string }; Returns: Json }
       get_shared_shield_status: { Args: { p_token: string }; Returns: Json }
+      handle_mission_feedback: {
+        Args: { p_feedback_id: string }
+        Returns: boolean
+      }
       is_shield_public_enabled: { Args: never; Returns: boolean }
       is_vehicle_photo_checklist_complete: {
         Args: { p_photos: Json }
@@ -2173,6 +2265,7 @@ export type Database = {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json
       }
+      mission_feedback_waiting: { Args: never; Returns: number }
       mission_has_valid_hold: {
         Args: { p_mission_id: string }
         Returns: boolean
@@ -2212,6 +2305,10 @@ export type Database = {
       preview_mission_overage: {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json
+      }
+      rate_mission: {
+        Args: { p_mission_id: string; p_stars: number }
+        Returns: boolean
       }
       record_mission_location: {
         Args: { p_lat: number; p_lng: number; p_mission_id: string }
@@ -2263,6 +2360,10 @@ export type Database = {
           p_verification_id: string
         }
         Returns: undefined
+      }
+      send_mission_feedback: {
+        Args: { p_body: string; p_mission_id: string }
+        Returns: string
       }
       set_user_role: {
         Args: {

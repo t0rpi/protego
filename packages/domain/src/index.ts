@@ -5,7 +5,18 @@ export type { BookedTimeInput, BookedTimePhase, BookedTimeStatus } from "./missi
 export { agentStillToMeet, assignedAgentFacts, showsAssignedAgent, waitOutcome } from "./missions/assigned-agent";
 export { clientCanRaiseSos, dispatchCallUrl, missionWaitSteps, sosPositionToSend } from "./missions/live-mission";
 export type { SosPoint, SosPosition, WaitStep, WaitStepKey, WaitStepState } from "./missions/live-mission";
-export { chargedTotal, isUnfinishedBooking, rebookedAddress, rebookHref } from "./missions/mission-end";
+export {
+  acceptsFeedback,
+  chargedTotal,
+  FEEDBACK_MAX_LENGTH,
+  FEEDBACK_MAX_MESSAGES,
+  feedbackLeft,
+  feedbackText,
+  isRating,
+  isUnfinishedBooking,
+  rebookedAddress,
+  rebookHref,
+} from "./missions/mission-end";
 export type { AddressLookup, PaymentRow, RebookedAddress } from "./missions/mission-end";
 export type { AssignedAgentFacts, AssignedAgentInput, WaitOutcome } from "./missions/assigned-agent";
 
