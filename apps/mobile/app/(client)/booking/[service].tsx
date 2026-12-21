@@ -35,6 +35,7 @@ import {
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
+  rebookedAddress,
   previousBookingStep,
   pricingConfigFromRow,
   pricingZoneFor,
@@ -46,6 +47,7 @@ import {
   type PlaceDetails,
   type PricingConfig,
   type PricingZone,
+  type RebookedAddress,
   type ThreatAnswer,
 } from "@protego/domain";
 import type { Database } from "@protego/supabase";
@@ -155,12 +157,14 @@ export default function BookingWizardScreen() {
     context,
     for: forWhom,
     vehicle,
+    again,
   } = useLocalSearchParams<{
     service: string;
     duration?: string;
     context?: string;
     for?: string;
     vehicle?: string;
+    again?: string;
   }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
     ? (service as ServiceKey)
@@ -275,6 +279,19 @@ export default function BookingWizardScreen() {
   // place confirmed by hand; the position arrives in an effect above
   // it, which reaches it through this.
   const takeOwnPosition = useRef<((point: LatLng) => void) | null>(null);
+  // "Rezervă din nou" (audit of 2026-12-11: K2): the booking opens with
+  // the places of an earlier mission of this client, looked up again on
+  // the map — one lookup per place, as for a place confirmed by hand.
+  // "loading" until then; "partial" when one of them was not found and
+  // has to be typed. While it loads, the client's own position is not
+  // taken as the pickup behind its back.
+  const againMissionId = typeof again === "string" && again.length > 0 ? again : null;
+  const [rebook, setRebook] = useState<"none" | "loading" | "done" | "partial">(againMissionId ? "loading" : "none");
+  const rebooking = useRef(againMissionId !== null);
+  const rebookStarted = useRef(false);
+  const applyRebook = useRef<
+    ((places: { pickup: RebookedAddress | null; destination: RebookedAddress | null; durationHours: number | null }) => void) | null
+  >(null);
   const jumpCount = useRef(0);
   function jumpPickerTo(point: LatLng) {
     jumpCount.current += 1;
@@ -595,7 +612,7 @@ export default function BookingWizardScreen() {
         // A position good to a doorway becomes the pickup by itself, and
         // its address is looked up — once, as for a place confirmed by
         // hand. A rougher one only moves the map there.
-        if (isPositionGoodForPickup(position.accuracy) && !ownPickupTried.current) {
+        if (isPositionGoodForPickup(position.accuracy) && !ownPickupTried.current && !rebooking.current) {
           ownPickupTried.current = true;
           takeOwnPosition.current?.({ lat: position.lat, lng: position.lng });
         }
@@ -1075,6 +1092,72 @@ export default function BookingWizardScreen() {
       destinationDetailsFor.current = place;
     }
   }
+
+  // The places of the earlier mission, once they are looked up. Whatever
+  // the client has typed meanwhile stays: only an empty field is filled.
+  useEffect(() => {
+    applyRebook.current = (places) => {
+      if (places.pickup && !pickupAddress && !pickupPlaceId) {
+        setPinInfo(null);
+        setPickup(places.pickup);
+        setPickerMoved(false);
+        if (!pickerTouched.current) jumpPickerTo(places.pickup.point);
+      }
+      if (isRide && places.destination && !destinationAddress && !destinationPlaceId) {
+        setDestination(places.destination);
+      }
+      if (places.durationHours !== null) setDurationHours(places.durationHours);
+    };
+  });
+
+  const clientId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!againMissionId || !clientId || rebookStarted.current) return;
+    rebookStarted.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data: earlier } = await supabase
+          .from("missions")
+          .select("pickup_address, destination_address, duration_hours")
+          .eq("id", againMissionId)
+          .eq("client_id", clientId)
+          .maybeSingle();
+        if (cancelled) return;
+        if (!earlier) {
+          setRebook("none");
+          return;
+        }
+        const pickupText = earlier.pickup_address ?? "";
+        const destinationText = isRide ? (earlier.destination_address ?? "") : "";
+        const [pickupLookup, destinationLookup] = await Promise.all([
+          pickupText ? geocodeAddress(pickupText).catch(() => null) : Promise.resolve(null),
+          destinationText ? geocodeAddress(destinationText).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        const pickupAgain = rebookedAddress(pickupText, pickupLookup);
+        const destinationAgain = rebookedAddress(destinationText, destinationLookup);
+        const earlierHours = Number(earlier.duration_hours);
+        const durationAgain =
+          serviceKey === "escort"
+            ? (ESCORT_DURATIONS.find((hours) => hours === earlierHours) ?? null)
+            : serviceKey === "hourly" && Number.isInteger(earlierHours) && earlierHours >= MIN_DURATION.hourly
+              ? earlierHours
+              : null;
+        applyRebook.current?.({ pickup: pickupAgain, destination: destinationAgain, durationHours: durationAgain });
+        const missing = (pickupText && !pickupAgain) || (destinationText && !destinationAgain);
+        setRebook(missing ? "partial" : "done");
+      } catch {
+        if (!cancelled) setRebook("none");
+      } finally {
+        rebooking.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [againMissionId, clientId, isRide, serviceKey]);
+
   const routeKm = Number.parseFloat(distanceKm);
   const routeMeasured = isRide && zones !== null && Number.isFinite(routeKm) && routeKm > 0;
   const routeZone = routeMeasured ? pricingZoneFor(zones, routeKm) : null;
@@ -1468,6 +1551,17 @@ export default function BookingWizardScreen() {
         {step === "where" && (
           <>
             <Text style={s.label}>{t("booking.route")}</Text>
+            {rebook !== "none" ? (
+              <Text style={s.note} accessibilityLiveRegion="polite">
+                {t(
+                  rebook === "loading"
+                    ? "booking.againLoading"
+                    : rebook === "done"
+                      ? "booking.againDone"
+                      : "booking.againPartial"
+                )}
+              </Text>
+            ) : null}
             {/* A ride starts from where the client is going (audit of
                 2026-12-11: B1): the pickup below fills in by itself
                 when their position is known well enough. Always in this

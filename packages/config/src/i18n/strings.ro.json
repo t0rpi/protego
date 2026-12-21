@@ -417,7 +417,10 @@
     "numberNotFound": "Nu găsim acest număr pe hartă. Calculăm distanța până la stradă, iar agentul primește numărul.",
     "numberSkipped": "Fără număr, calculăm distanța până la stradă.",
     "numberLookupError": "Nu am putut verifica numărul. Încearcă din nou.",
-    "addressTooVague": "Adresa e prea generală. Alege o stradă sau un loc anume, de exemplu un hotel sau gara."
+    "addressTooVague": "Adresa e prea generală. Alege o stradă sau un loc anume, de exemplu un hotel sau gara.",
+    "againLoading": "Aducem datele rezervării trecute…",
+    "againDone": "Am completat din rezervarea trecută. Poți schimba orice.",
+    "againPartial": "Nu am regăsit pe hartă o adresă din rezervarea trecută. Scrie-o din nou."
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",
@@ -613,7 +616,11 @@
     "callDispatch": "Sună dispeceratul",
     "callHint": "„Sună” apelează dispeceratul PROTEGO de pe telefonul tău, ca un apel obișnuit: dispeceratul îți vede numărul, agentul nu.",
     "callFailed": "De pe acest dispozitiv nu se poate suna. Numărul dispeceratului: {{phone}}",
-    "actionsInfoWithCall": "Ce fac „Sună”, „Mesaj” și „Partajează”"
+    "actionsInfoWithCall": "Ce fac „Sună”, „Mesaj” și „Partajează”",
+    "unfinishedTitle": "Rezervarea nu a fost terminată",
+    "unfinishedBody": "Nu a fost căutat niciun agent. Poți relua rezervarea cu aceleași adrese sau poți renunța la ea.",
+    "unfinishedResume": "Reia rezervarea",
+    "unfinishedDropNote": "Rezervarea nu a fost confirmată: dacă renunți, nu plătești nimic."
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -636,7 +643,9 @@
     "tagCalmDriving": "Condus atent",
     "submit": "Trimite evaluarea",
     "thanks": "Mulțumim pentru evaluare!",
-    "total": "Total"
+    "total": "Total",
+    "bookAgain": "Rezervă din nou",
+    "noteCharged": "Suma a fost încasată de pe cardul folosit la rezervare. Ce a mai rămas blocat pe card (rezerva sau o prelungire nefolosită) se deblochează; în cât timp, depinde de banca ta. Găsești misiunea oricând în Istoric."
   },
   "history": {
     "title": "Istoric misiuni",

@@ -9,10 +9,13 @@ import {
   agentStillToMeet,
   arrivalMinutes,
   bookedTimeStatus,
+  chargedTotal,
   clientCanRaiseSos,
   dispatchCallUrl,
   formatMoney,
+  isUnfinishedBooking,
   metersBetween,
+  rebookHref,
   sosPositionToSend,
   type AgentSighting,
   type SosPoint,
@@ -150,6 +153,11 @@ export default function ClientMissionScreen() {
   const [mission, setMission] = useState<MissionInfo | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ lines: ReceiptLine[]; total: number; isNight: boolean } | null>(null);
+  // What the bank confirmed as taken from the card, once the mission is
+  // over (K4). Null until the confirmation has reached the server.
+  const [charged, setCharged] = useState<number | null>(null);
+  // "Reia rezervarea" is giving up the unfinished one first.
+  const [resumeBusy, setResumeBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
   // The cancellation terms (closed decision 22) for this service and
   // city, from pricing_config: said next to the cancel button.
@@ -315,6 +323,11 @@ export default function ClientMissionScreen() {
           isNight: finalQuote.is_night,
         });
       }
+      const { data: paymentRows } = await supabase
+        .from("payments")
+        .select("stripe_payment_intent_id, type, status, amount")
+        .eq("mission_id", missionId);
+      setCharged(chargedTotal(paymentRows ?? []));
     }
   }, [missionId, session]);
 
@@ -542,13 +555,33 @@ export default function ClientMissionScreen() {
       setError(
         result.fee > 0
           ? t("quote.cancelFeeCharged", { amount: result.fee })
-          : t("quote.cancelReleased")
+          : mission && isUnfinishedBooking(mission.status)
+            ? t("booking.abandonedTitle")
+            : t("quote.cancelReleased")
       );
       await load();
     } catch (cancelError) {
       setError(cancelError instanceof Error ? cancelError.message : "eroare la anulare");
     }
     setCancelBusy(false);
+  }
+
+  // "Reia rezervarea": the unfinished booking is given up (free: nothing
+  // was confirmed) and the booking opens again with its places. If the
+  // old one cannot be cancelled the new booking still opens; the old one
+  // stays where it was, unfinished.
+  async function resumeBooking() {
+    if (!missionId || !mission) return;
+    const href = rebookHref({ id: missionId, service_key: mission.service_key });
+    if (!href) return;
+    setResumeBusy(true);
+    try {
+      await cancelMissionPayment(missionId);
+    } catch {
+      // Opened all the same.
+    }
+    setResumeBusy(false);
+    router.replace(href as never);
   }
 
   if (mission === undefined) {
@@ -653,6 +686,10 @@ export default function ClientMissionScreen() {
   }
 
   const over = OVER_STATUSES.includes(mission.status);
+  // Started and left before the card step: no agent, no code, nothing
+  // to write to or share. The screen says so and offers the two ways on.
+  const unfinished = isUnfinishedBooking(mission.status);
+  const againHref = rebookHref({ id: missionId ?? "", service_key: mission.service_key });
   const waiting = mission.status === "confirmed" || mission.status === "assigned";
   const callUrl = dispatchCallUrl(dispatchPhone);
   // How far the agent is, while on the way: from the two positions the
@@ -828,7 +865,7 @@ export default function ClientMissionScreen() {
 
         {/* The mission code, next to who is coming (J1): what the client
             asks the agent for at the door. */}
-        {!over && mission.verification_code ? (
+        {!over && !unfinished && mission.verification_code ? (
           <Card style={local.codeCard}>
             <View style={local.codeText}>
               <Text style={local.codeLabel}>{t("tracking.codeLabel")}</Text>
@@ -879,7 +916,7 @@ export default function ClientMissionScreen() {
             behind the "i". "Sună" is an ordinary call to dispatch and
             is there only when dispatch has a number to call: a button
             that only looked like a call was worse than none. */}
-        {over ? null : (
+        {over || unfinished ? null : (
           <>
             <View style={local.actions}>
               {callUrl ? (
@@ -1017,6 +1054,16 @@ export default function ClientMissionScreen() {
           </>
         ) : null}
 
+        {unfinished ? (
+          <Card style={{ gap: tokens.spacing[3] }}>
+            <Text style={s.cardTitle}>{t("tracking.unfinishedTitle")}</Text>
+            <Text style={s.cardDesc}>{t("tracking.unfinishedBody")}</Text>
+            {againHref ? (
+              <Button label={t("tracking.unfinishedResume")} loading={resumeBusy} onPress={resumeBooking} />
+            ) : null}
+          </Card>
+        ) : null}
+
         {/* The app cancels a mission only until an agent accepts it, and
             until then it costs nothing (cancel_mission_by_client()). The
             button says so (H2) and asks once more before it cancels: a
@@ -1024,8 +1071,8 @@ export default function ClientMissionScreen() {
         {["draft", "quoted", "review", "confirmed"].includes(mission.status) ? (
           confirmingCancel ? (
             <Card style={{ gap: tokens.spacing[3] }}>
-              <Text style={s.cardTitle}>{t("tracking.cancelConfirmTitle")}</Text>
-              <Text style={s.cardDesc}>{t("quote.cancelFreeNow")}</Text>
+              <Text style={s.cardTitle}>{t(unfinished ? "booking.abandonConfirm" : "tracking.cancelConfirmTitle")}</Text>
+              <Text style={s.cardDesc}>{t(unfinished ? "tracking.unfinishedDropNote" : "quote.cancelFreeNow")}</Text>
               <View style={local.confirmRow}>
                 <Button
                   variant="ghost"
@@ -1038,7 +1085,7 @@ export default function ClientMissionScreen() {
             </Card>
           ) : (
             <Button
-              label={t("tracking.cancelFree")}
+              label={t(unfinished ? "booking.abandon" : "tracking.cancelFree")}
               variant="ghost"
               loading={cancelBusy}
               onPress={() => setConfirmingCancel(true)}
@@ -1079,11 +1126,31 @@ export default function ClientMissionScreen() {
                     value={line.amount === 0 ? t("quote.included") : `${formatMoney(line.amount)} lei`}
                   />
                 ))}
-                <RowLine label={t("summary.total")} value={`${formatMoney(receipt.total)} lei`} strong gold last />
+                <RowLine
+                  label={t("summary.total")}
+                  value={`${formatMoney(receipt.total)} lei`}
+                  strong
+                  gold
+                  last={charged === null}
+                />
+                {charged !== null ? (
+                  <RowLine label={t("summary.charged")} value={`${formatMoney(charged)} lei`} strong last />
+                ) : null}
+              </Card>
+            ) : charged !== null ? (
+              <Card style={{ gap: tokens.spacing[2] }}>
+                <RowLine label={t("summary.charged")} value={`${formatMoney(charged)} lei`} strong last />
               </Card>
             ) : null}
-            <Text style={s.note}>{t("summary.note")}</Text>
-            <Button label={t("tracking.finish")} onPress={() => router.replace("/")} />
+            <Text style={s.note}>{t(charged === null ? "summary.note" : "summary.noteCharged")}</Text>
+            {againHref ? (
+              <Button label={t("summary.bookAgain")} onPress={() => router.push(againHref as never)} />
+            ) : null}
+            <Button
+              label={t("tracking.finish")}
+              variant={againHref ? "ghost" : "primary"}
+              onPress={() => router.replace("/")}
+            />
           </>
         ) : null}
       </ScrollView>
