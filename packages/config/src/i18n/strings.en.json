@@ -417,7 +417,10 @@
     "numberNotFound": "We can't find this number on the map. The distance is calculated to the street, and the agent gets the number.",
     "numberSkipped": "Without a number, the distance is calculated to the street.",
     "numberLookupError": "We couldn't check the number. Please try again.",
-    "addressTooVague": "This address is too general. Choose a street or a specific place, such as a hotel or the station."
+    "addressTooVague": "This address is too general. Choose a street or a specific place, such as a hotel or the station.",
+    "againLoading": "Bringing in your earlier booking…",
+    "againDone": "Filled in from your earlier booking. You can change anything.",
+    "againPartial": "We could not find an address from your earlier booking on the map. Please type it again."
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",
@@ -613,7 +616,11 @@
     "callDispatch": "Call dispatch",
     "callHint": "“Call” rings PROTEGO dispatch from your phone, as an ordinary call: dispatch sees your number, the agent does not.",
     "callFailed": "This device cannot place calls. The dispatch number: {{phone}}",
-    "actionsInfoWithCall": "What “Call”, “Message” and “Share” do"
+    "actionsInfoWithCall": "What “Call”, “Message” and “Share” do",
+    "unfinishedTitle": "The booking was not finished",
+    "unfinishedBody": "No agent was looked for. You can resume the booking with the same addresses or give it up.",
+    "unfinishedResume": "Resume the booking",
+    "unfinishedDropNote": "The booking was not confirmed: if you give it up, you pay nothing."
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -636,7 +643,9 @@
     "tagCalmDriving": "Careful driving",
     "submit": "Submit rating",
     "thanks": "Thank you for your rating!",
-    "total": "Total"
+    "total": "Total",
+    "bookAgain": "Book again",
+    "noteCharged": "The amount was charged to the card used for the booking. Anything still held on the card (the reserve or an unused extension) is released; how fast depends on your bank. You can find the mission in History at any time."
   },
   "history": {
     "title": "Mission history",
