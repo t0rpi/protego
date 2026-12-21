@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { chargedTotal, isUnfinishedBooking, rebookHref, rebookedAddress, type PaymentRow } from "./mission-end";
+import {
+  acceptsFeedback,
+  chargedTotal,
+  feedbackLeft,
+  feedbackText,
+  isRating,
+  isUnfinishedBooking,
+  rebookHref,
+  rebookedAddress,
+  type PaymentRow,
+} from "./mission-end";
 
 function row(partial: Partial<PaymentRow>): PaymentRow {
   return { stripe_payment_intent_id: "pi_1", type: "auth", status: "requires_capture", amount: 99, ...partial };
@@ -162,5 +172,45 @@ describe("rebookedAddress", () => {
       types: ["train_station", "point_of_interest", "establishment"],
     };
     expect(rebookedAddress("Gara Oradea", station)?.precision).toBe("exact");
+  });
+});
+
+describe("isRating", () => {
+  it("is a whole number from one to five", () => {
+    for (const stars of [1, 2, 3, 4, 5]) expect(isRating(stars)).toBe(true);
+    for (const stars of [0, 6, -1, 2.5, Number.NaN]) expect(isRating(stars)).toBe(false);
+  });
+});
+
+describe("feedbackText", () => {
+  it("is the text without the spaces around it", () => {
+    expect(feedbackText("  Agentul a întârziat.  ")).toBe("Agentul a întârziat.");
+  });
+
+  it("is null for nothing, and for more than the server takes", () => {
+    expect(feedbackText("")).toBeNull();
+    expect(feedbackText("   \n ")).toBeNull();
+    expect(feedbackText("a".repeat(1001))).toBeNull();
+    expect(feedbackText("a".repeat(1000))).toHaveLength(1000);
+  });
+});
+
+describe("feedbackLeft", () => {
+  it("counts down from three and never below zero", () => {
+    expect(feedbackLeft(0)).toBe(3);
+    expect(feedbackLeft(2)).toBe(1);
+    expect(feedbackLeft(3)).toBe(0);
+    expect(feedbackLeft(7)).toBe(0);
+  });
+});
+
+describe("acceptsFeedback", () => {
+  it("is for a mission that is over, however it ended", () => {
+    for (const status of ["done", "cancelled_client", "cancelled_agent", "cancelled_dispatcher", "no_agent_available"]) {
+      expect(acceptsFeedback(status)).toBe(true);
+    }
+    for (const status of ["draft", "quoted", "review", "confirmed", "assigned", "enroute", "arrived", "active"]) {
+      expect(acceptsFeedback(status)).toBe(false);
+    }
   });
 });

@@ -645,7 +645,21 @@
     "thanks": "Mulțumim pentru evaluare!",
     "total": "Total",
     "bookAgain": "Rezervă din nou",
-    "noteCharged": "Suma a fost încasată de pe cardul folosit la rezervare. Ce a mai rămas blocat pe card (rezerva sau o prelungire nefolosită) se deblochează; în cât timp, depinde de banca ta. Găsești misiunea oricând în Istoric."
+    "noteCharged": "Suma a fost încasată de pe cardul folosit la rezervare. Ce a mai rămas blocat pe card (rezerva sau o prelungire nefolosită) se deblochează; în cât timp, depinde de banca ta. Găsești misiunea oricând în Istoric.",
+    "rateTitle": "Cum a fost misiunea?",
+    "rateHint": "Nota intră în media agentului, pe care o văd clienții. Agentul nu vede cine a dat-o. Odată trimisă, nu se mai poate schimba.",
+    "rateStar": "Nota {{stars}} din 5",
+    "rated": "Nota ta pentru această misiune",
+    "ratedValue": "Nota {{stars}} din 5",
+    "rateError": "Evaluarea nu a putut fi trimisă. Încearcă din nou.",
+    "problemLink": "Ceva n-a fost în regulă?",
+    "problemTitle": "Scrie dispeceratului",
+    "problemNote": "Mesajul ajunge la dispecerat, legat de această misiune. Agentul nu îl vede în aplicație. Nu e o alarmă: pentru o urgență sună la 112.",
+    "problemPlaceholder": "Ce s-a întâmplat?",
+    "problemSend": "Trimite dispeceratului",
+    "problemSentAt": "Trimis pe {{date}}, la {{time}}",
+    "problemError": "Mesajul nu a putut fi trimis. Încearcă din nou.",
+    "problemLimit": "Ai trimis trei mesaje despre această misiune; atâtea se pot trimite."
   },
   "history": {
     "title": "Istoric misiuni",

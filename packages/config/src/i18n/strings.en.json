@@ -645,7 +645,21 @@
     "thanks": "Thank you for your rating!",
     "total": "Total",
     "bookAgain": "Book again",
-    "noteCharged": "The amount was charged to the card used for the booking. Anything still held on the card (the reserve or an unused extension) is released; how fast depends on your bank. You can find the mission in History at any time."
+    "noteCharged": "The amount was charged to the card used for the booking. Anything still held on the card (the reserve or an unused extension) is released; how fast depends on your bank. You can find the mission in History at any time.",
+    "rateTitle": "How was the mission?",
+    "rateHint": "Your rating enters the agent's average, which clients see. The agent does not see who gave it. Once sent, it cannot be changed.",
+    "rateStar": "{{stars}} out of 5",
+    "rated": "Your rating for this mission",
+    "ratedValue": "{{stars}} out of 5",
+    "rateError": "The rating could not be sent. Please try again.",
+    "problemLink": "Was something not right?",
+    "problemTitle": "Write to dispatch",
+    "problemNote": "The message reaches dispatch, tied to this mission. The agent does not see it in the app. It is not an alarm: in an emergency call 112.",
+    "problemPlaceholder": "What happened?",
+    "problemSend": "Send to dispatch",
+    "problemSentAt": "Sent on {{date}}, at {{time}}",
+    "problemError": "The message could not be sent. Please try again.",
+    "problemLimit": "You have sent three messages about this mission; that is as many as can be sent."
   },
   "history": {
     "title": "Mission history",

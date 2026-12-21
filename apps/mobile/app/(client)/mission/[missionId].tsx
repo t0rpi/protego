@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
+  acceptsFeedback,
   agentDistance,
   agentStillToMeet,
   arrivalMinutes,
@@ -29,6 +30,7 @@ import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments
 import { useMissionRoute } from "../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
+import { MissionProblem, MissionRating } from "../../../lib/mission-feedback";
 import { getCurrentDevicePosition } from "../../../lib/gps-location";
 import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
@@ -1143,6 +1145,8 @@ export default function ClientMissionScreen() {
               </Card>
             ) : null}
             <Text style={s.note}>{t(charged === null ? "summary.note" : "summary.noteCharged")}</Text>
+            {/* The rating, given once (K1). */}
+            {missionId ? <MissionRating missionId={missionId} /> : null}
             {againHref ? (
               <Button label={t("summary.bookAgain")} onPress={() => router.push(againHref as never)} />
             ) : null}
@@ -1153,6 +1157,10 @@ export default function ClientMissionScreen() {
             />
           </>
         ) : null}
+
+        {/* A mission that is over, however it ended: a written message
+            to dispatch about it (K3). Last on the screen, and quiet. */}
+        {missionId && acceptsFeedback(mission.status) ? <MissionProblem missionId={missionId} /> : null}
       </ScrollView>
     </View>
   );

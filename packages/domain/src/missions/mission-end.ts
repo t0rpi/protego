@@ -135,3 +135,43 @@ export function rebookedAddress(storedText: string, lookup: AddressLookup | null
     point,
   };
 }
+
+// ---------------------------------------------------------------------
+// The rating and the message to dispatch (audit of 2026-12-11: K1, K3)
+// ---------------------------------------------------------------------
+
+/** The server keeps the same limits (migration 20261222100001). */
+export const FEEDBACK_MAX_LENGTH = 1000;
+export const FEEDBACK_MAX_MESSAGES = 3;
+
+/** A rating is a whole number of stars from one to five. */
+export function isRating(stars: number): boolean {
+  return Number.isInteger(stars) && stars >= 1 && stars <= 5;
+}
+
+/**
+ * What goes to dispatch from what the client typed: the text without the
+ * spaces around it, or null when there is nothing to send or it is too
+ * long to be sent.
+ */
+export function feedbackText(raw: string): string | null {
+  const text = raw.trim();
+  if (text.length < 1 || text.length > FEEDBACK_MAX_LENGTH) return null;
+  return text;
+}
+
+/** How many more messages the client may send about a mission. */
+export function feedbackLeft(sentCount: number): number {
+  return Math.max(0, FEEDBACK_MAX_MESSAGES - Math.max(0, Math.floor(sentCount)));
+}
+
+/** Whether a mission is over, which is when a message to dispatch can be written. */
+export function acceptsFeedback(status: string): boolean {
+  return (
+    status === "done" ||
+    status === "cancelled_client" ||
+    status === "cancelled_agent" ||
+    status === "cancelled_dispatcher" ||
+    status === "no_agent_available"
+  );
+}

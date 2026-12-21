@@ -20,6 +20,7 @@ import { BrandMark } from "../../../../lib/brand/brand-mark";
 import { RealMap } from "../../../../lib/maps/real-map";
 import { createClient } from "../../../../lib/supabase/client";
 import { AgentsTab } from "./agents-panel";
+import { FeedbackTab } from "./feedback-panel";
 import {
   agentDisplayName,
   agentPreferenceLabel,
@@ -31,13 +32,14 @@ import {
   serviceLabel,
 } from "../../../../lib/labels";
 
-type Tab = "map" | "sos" | "risk" | "agents" | "handover" | "reports";
+type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports";
 
 const TAB_LABEL: Record<Tab, string> = {
   map: "Hartă & cozi",
   sos: "Consolă SOS",
   risk: "Risc ridicat",
   agents: "Agenți",
+  messages: "Mesaje clienți",
   handover: "Predare tură",
   reports: "Rapoarte",
 };
@@ -52,6 +54,8 @@ const TAB_SUBTITLE: Record<Tab, string> = {
   risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
   agents:
     "Un agent primește oferte doar după ce i-ai verificat atestatul profesional după original. Seria și numărul înregistrate aici sunt arătate clientului la care merge agentul.",
+  messages:
+    "Ce scriu clienții despre o misiune încheiată sau anulată. Citește, sună clientul dacă e nevoie, apoi marchează mesajul ca preluat.",
   handover: "Lasă un sumar scris pentru dispecerul care preia tura după tine.",
   reports: "Câți oameni văd o ofertă și câți o plătesc, pe servicii și pe prețuri.",
 };
@@ -325,6 +329,23 @@ export function ConsoleClient() {
   // one old failure kept the warning on for good. It now counts what
   // needs doing: finished missions with money still to be charged
   // (missions_awaiting_charge(), migration 20261205140001).
+  // Client messages nobody has taken up yet ("Mesaje clienți"). Asked
+  // every half minute, like the count below; on a server that does not
+  // have the function yet the answer is an error and the count stays 0.
+  const [waitingMessages, setWaitingMessages] = useState(0);
+  const checkWaitingMessages = useCallback(async () => {
+    const { data } = await createClient().rpc("mission_feedback_waiting");
+    setWaitingMessages(typeof data === "number" ? data : 0);
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(checkWaitingMessages, 0);
+    const interval = setInterval(checkWaitingMessages, 30000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
+  }, [checkWaitingMessages]);
+
   const [failedPayments, setFailedPayments] = useState(0);
   useEffect(() => {
     const supabase = createClient();
@@ -352,6 +373,14 @@ export function ConsoleClient() {
               title="Alertă nouă — click pentru a marca drept văzută"
             >
               🔴 {unreadAlerts} {unreadAlerts === 1 ? "alertă nouă" : "alerte noi"}
+            </button>
+          ) : null}
+          {waitingMessages > 0 ? (
+            <button
+              onClick={() => selectTab("messages")}
+              className="rounded-full border border-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--gold)]"
+            >
+              {waitingMessages === 1 ? "1 mesaj de la un client" : `${waitingMessages} mesaje de la clienți`}
             </button>
           ) : null}
           {failedPayments > 0 ? (
@@ -387,6 +416,7 @@ export function ConsoleClient() {
       {tab === "sos" ? <SosTab notify={notify} /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "agents" ? <AgentsTab /> : null}
+      {tab === "messages" ? <FeedbackTab onChanged={checkWaitingMessages} /> : null}
       {tab === "handover" ? <HandoverTab /> : null}
       {tab === "reports" ? <ReportsTab /> : null}
     </main>
