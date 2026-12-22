@@ -122,7 +122,8 @@
       "enroute": "agent în drum",
       "arrived": "agent a ajuns",
       "active": "în desfășurare"
-    }
+    },
+    "accompanyInsideMeta": "{{service}} · agentul intră cu tine"
   },
   "tabs": {
     "home": "Acasă",
@@ -287,7 +288,7 @@
     "durationRide": "Durată estimată",
     "durationEscort": "Cât durează însoțirea?",
     "durationHourly": "Durată (minim 2 ore)",
-    "durationNoteEscort": "Se plătește pe intervale de 30 de minute. Dacă se termină mai devreme, plătești doar intervalele începute.",
+    "durationNoteEscort": "Se plătește pe intervale de 30 de minute. Dacă se termină mai devreme, plătești intervalele începute, dar nu mai puțin decât cea mai scurtă durată de aici.",
     "durationNoteHourly": "De la 2 ore. Peste 8 ore, tariful pe oră scade.",
     "outsideServiceArea": "Adresa e în afara zonei în care lucrăm acum: Oradea și împrejurimile.",
     "childSeatNote": "Mașinile nu au încă scaun pentru copii: în mașină pot urca doar persoane peste 135 cm.",
@@ -434,7 +435,9 @@
     "placeSaved": "Adresa e salvată ca {{place}}. O vede doar contul tău și o poți șterge oricând.",
     "placeRemove": "Șterge adresa salvată: {{place}}",
     "placeRemoved": "Adresa salvată ca {{place}} a fost ștearsă.",
-    "placeSaveError": "Nu am putut face asta acum. Încearcă din nou."
+    "placeSaveError": "Nu am putut face asta acum. Încearcă din nou.",
+    "durationLonger": "2 ore sau mai mult: Agent dedicat",
+    "optionMaxNote": "Cel mult {{max}} de minute ca opțiune la drum. Pentru mai mult timp, alege Însoțire."
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",

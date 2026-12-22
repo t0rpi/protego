@@ -61,7 +61,11 @@ export function homePrices(pricing: ServicePricing, now: Date): HomePrices {
   for (const situation of [...BOOKING_SITUATIONS, ...BOOKING_SITUATIONS_FOR_OTHER]) {
     const config = pricing[situation.service];
     const price = config
-      ? startingPrice(situation.service, config, { ...moment, hours: situation.durationHours ?? undefined })
+      ? startingPrice(situation.service, config, {
+          ...moment,
+          hours: situation.durationHours ?? undefined,
+          accompanyInside: situation.accompanyInside,
+        })
       : null;
     if (price) prices.situations[situation.key] = price;
   }

@@ -122,7 +122,8 @@
       "arrived": "agent has arrived",
       "active": "in progress"
     },
-    "trust": "All agents are <b>IGPR-certified</b>, vetted and insured. Every mission is monitored by the <b>PROTEGO dispatch center</b> from start to finish."
+    "trust": "All agents are <b>IGPR-certified</b>, vetted and insured. Every mission is monitored by the <b>PROTEGO dispatch center</b> from start to finish.",
+    "accompanyInsideMeta": "{{service}} · the agent comes in with you"
   },
   "tabs": {
     "home": "Home",
@@ -287,7 +288,7 @@
     "durationRide": "Estimated duration",
     "durationEscort": "How long is the accompaniment?",
     "durationHourly": "Duration (2 hours minimum)",
-    "durationNoteEscort": "Billed in 30-minute steps. If it ends early, you pay only for the steps that started.",
+    "durationNoteEscort": "Paid in 30-minute intervals. If it ends early you pay the intervals started, but no less than the shortest duration here.",
     "durationNoteHourly": "From 2 hours. Over 8 hours the hourly rate goes down.",
     "outsideServiceArea": "This address is outside the area we currently serve: Oradea and its surroundings.",
     "childSeatNote": "The vehicles have no child seat yet: only passengers taller than 135 cm can ride.",
@@ -434,7 +435,9 @@
     "placeSaved": "The address is saved as {{place}}. Only your account sees it, and you can delete it at any time.",
     "placeRemove": "Delete the saved address: {{place}}",
     "placeRemoved": "The address saved as {{place}} was deleted.",
-    "placeSaveError": "We could not do that just now. Please try again."
+    "placeSaveError": "We could not do that just now. Please try again.",
+    "durationLonger": "2 hours or more: Dedicated agent",
+    "optionMaxNote": "At most {{max}} minutes as an option on a ride. For longer, choose Escort."
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",

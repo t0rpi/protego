@@ -174,3 +174,4 @@ export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audie
 export type { Audience, EntranceVerdict } from "./entrance/audience";
 export { agentTeamRole, isNotTeamLeadRefusal, isTeamMission, teamProgress } from "./missions/team";
 export type { AgentTeamRole, TeamProgress } from "./missions/team";
+export { blockDurationChoices } from "./pricing/duration-choices";

@@ -64,6 +64,12 @@ export interface BookingSituation {
    * Hourly only; the client can still change it.
    */
   ownVehicle?: boolean;
+  /**
+   * The card is about going inside somewhere: the Protect Ride opens
+   * with "the agent comes in with you" already switched on. The client
+   * can still switch it off.
+   */
+  accompanyInside?: boolean;
 }
 
 /** In the order Home shows them, two to a row. */
@@ -71,7 +77,10 @@ export const BOOKING_SITUATIONS: readonly BookingSituation[] = [
   { key: "club", service: "protect_ride", durationHours: null, contextKind: "club" },
   { key: "late", service: "protect_ride", durationHours: null, contextKind: "usual" },
   { key: "station", service: "protect_ride", durationHours: null, contextKind: "usual" },
-  { key: "atm", service: "escort", durationHours: 0.5, contextKind: "atm" },
+  // Price steps (audit P13, 2026-12-22): nothing under an hour is sold
+  // as an Escort, so "I take out money" is a ride there with the agent
+  // coming in, not half an hour of Escort.
+  { key: "atm", service: "protect_ride", durationHours: null, contextKind: "atm", accompanyInside: true },
   { key: "stranger", service: "escort", durationHours: 1, contextKind: "stranger" },
   { key: "event", service: "hourly", durationHours: null, contextKind: "usual" },
 ];
@@ -88,7 +97,7 @@ export const BOOKING_SITUATIONS_FOR_OTHER: readonly BookingSituation[] = [
   { key: "school", service: "protect_ride", durationHours: null, contextKind: "usual" },
   { key: "late", service: "protect_ride", durationHours: null, contextKind: "usual" },
   { key: "station", service: "protect_ride", durationHours: null, contextKind: "usual" },
-  { key: "kindergarten", service: "escort", durationHours: 0.5, contextKind: "usual", ownVehicle: true },
+  { key: "kindergarten", service: "escort", durationHours: 1, contextKind: "usual", ownVehicle: true },
   { key: "errand", service: "escort", durationHours: 1, contextKind: "usual" },
   { key: "event", service: "hourly", durationHours: null, contextKind: "usual" },
 ];
@@ -115,6 +124,7 @@ export function bookingSituationPath(situation: BookingSituation, opening: Booki
   if (situation.durationHours !== null) query.push(`duration=${situation.durationHours}`);
   if (opening.forOther) query.push("for=other");
   if (situation.ownVehicle) query.push("vehicle=own");
+  if (situation.accompanyInside) query.push("inside=1");
   return `/booking/${situation.service}?${query.join("&")}`;
 }
 
@@ -130,6 +140,8 @@ export interface BookingPreset {
   forOther: boolean;
   /** True: the booking was opened as "with my own car" (Escort and Hourly). */
   ownVehicle: boolean;
+  /** True: the booking was opened with "the agent comes in with you" on (Protect Ride). */
+  accompanyInside: boolean;
 }
 
 function single(value: string | string[] | undefined): string | undefined {
@@ -150,6 +162,7 @@ export function parseBookingPreset(
     context?: string | string[];
     for?: string | string[];
     vehicle?: string | string[];
+    inside?: string | string[];
   },
   allowedDurations: readonly number[]
 ): BookingPreset {
@@ -164,6 +177,7 @@ export function parseBookingPreset(
     contextKind,
     forOther: single(params.for) === "other",
     ownVehicle: single(params.vehicle) === "own",
+    accompanyInside: single(params.inside) === "1",
   };
 }
 

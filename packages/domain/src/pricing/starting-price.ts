@@ -114,6 +114,8 @@ export interface StartingPriceMoment {
   isWeekend?: boolean;
   /** Hours asked for; left out, the shortest booking the service sells. */
   hours?: number;
+  /** Protect Ride opened with "the agent comes in with you" on: its included minutes are in the price. */
+  accompanyInside?: boolean;
 }
 
 /**
@@ -139,7 +141,15 @@ export function startingPrice(
         : undefined;
       if (config.priceIncludesVat && !nearest) return null;
       const quote = computeQuote(
-        { serviceKey, agentCount: 1, hours: 0, km: nearest?.maxKm, mobility: "protego_vehicle", ...when },
+        {
+          serviceKey,
+          agentCount: 1,
+          hours: 0,
+          km: nearest?.maxKm,
+          mobility: "protego_vehicle",
+          accompanyMinutes: moment.accompanyInside ? Math.max(config.accompanyInsideIncludedMinutes, 1) : undefined,
+          ...when,
+        },
         config
       );
       return usable(quote.total) ? { amount: quote.total, minutes: null } : null;

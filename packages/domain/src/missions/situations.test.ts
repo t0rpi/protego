@@ -12,7 +12,7 @@ import {
   type BookingSituationKey,
 } from "./situations";
 
-const ESCORT_DURATIONS = [0.5, 1, 1.5, 2];
+const ESCORT_DURATIONS = [1, 1.5];
 
 function situation(key: BookingSituationKey): BookingSituation {
   const found = BOOKING_SITUATIONS.find((item) => item.key === key);
@@ -27,10 +27,12 @@ describe("booking situations", () => {
     }
   });
 
-  it("gives every service at least one situation: three, two and one", () => {
+  it("gives every service at least one situation: four, one and one", () => {
+    // Since the price steps (2026-12-22) "I take out money" is a ride
+    // with the agent coming in, not half an hour of Escort.
     const count = (service: string) => BOOKING_SITUATIONS.filter((item) => item.service === service).length;
-    expect(count("protect_ride")).toBe(3);
-    expect(count("escort")).toBe(2);
+    expect(count("protect_ride")).toBe(4);
+    expect(count("escort")).toBe(1);
     expect(count("hourly")).toBe(1);
   });
 
@@ -40,7 +42,7 @@ describe("booking situations", () => {
   });
 
   it("builds the booking address with the preset in the query", () => {
-    expect(bookingSituationPath(situation("atm"))).toBe("/booking/escort?context=atm&duration=0.5");
+    expect(bookingSituationPath(situation("atm"))).toBe("/booking/protect_ride?context=atm&inside=1");
     expect(bookingSituationPath(situation("stranger"))).toBe("/booking/escort?context=stranger&duration=1");
     expect(bookingSituationPath(situation("club"))).toBe("/booking/protect_ride?context=club");
     expect(bookingSituationPath(situation("late"))).toBe("/booking/protect_ride?context=usual");
@@ -50,7 +52,7 @@ describe("booking situations", () => {
 
   it("any situation can be opened for someone else", () => {
     expect(bookingSituationPath(situation("atm"), { forOther: true })).toBe(
-      "/booking/escort?context=atm&duration=0.5&for=other"
+      "/booking/protect_ride?context=atm&for=other&inside=1"
     );
     expect(bookingSituationPath(situation("event"), { forOther: true })).toBe(
       "/booking/hourly?context=usual&for=other"
@@ -83,6 +85,7 @@ describe("booking situations", () => {
           durationHours: item.durationHours,
           forOther,
           ownVehicle: false,
+          accompanyInside: Boolean(item.accompanyInside),
         });
       }
     }
@@ -127,12 +130,13 @@ describe("booking situations for someone dear", () => {
   it("the small child's way to kindergarten opens Escort with the family's own car", () => {
     const kindergarten = BOOKING_SITUATIONS_FOR_OTHER.find((item) => item.key === "kindergarten");
     const path = bookingSituationPath(kindergarten!, { forOther: true });
-    expect(path).toBe("/booking/escort?context=usual&duration=0.5&for=other&vehicle=own");
-    expect(parseBookingPreset({ context: "usual", duration: "0.5", for: "other", vehicle: "own" }, ESCORT_DURATIONS)).toEqual({
+    expect(path).toBe("/booking/escort?context=usual&duration=1&for=other&vehicle=own");
+    expect(parseBookingPreset({ context: "usual", duration: "1", for: "other", vehicle: "own" }, ESCORT_DURATIONS)).toEqual({
       contextKind: "usual",
-      durationHours: 0.5,
+      durationHours: 1,
       forOther: true,
       ownVehicle: true,
+      accompanyInside: false,
     });
   });
 
@@ -166,12 +170,20 @@ describe("isChildRelation", () => {
 
 describe("parseBookingPreset", () => {
   it("reads a known context and an offered duration", () => {
-    expect(parseBookingPreset({ context: "atm", duration: "0.5" }, ESCORT_DURATIONS)).toEqual({
-      contextKind: "atm",
-      durationHours: 0.5,
+    expect(parseBookingPreset({ context: "stranger", duration: "1" }, ESCORT_DURATIONS)).toEqual({
+      contextKind: "stranger",
+      durationHours: 1,
       forOther: false,
       ownVehicle: false,
+      accompanyInside: false,
     });
+  });
+
+  it("reads 'the agent comes in' only from the exact value, and half an hour is no longer offered", () => {
+    expect(parseBookingPreset({ context: "atm", inside: "1" }, []).accompanyInside).toBe(true);
+    expect(parseBookingPreset({ inside: "yes" }, []).accompanyInside).toBe(false);
+    expect(parseBookingPreset({ duration: "0.5" }, ESCORT_DURATIONS).durationHours).toBeNull();
+    expect(parseBookingPreset({ duration: "2" }, ESCORT_DURATIONS).durationHours).toBeNull();
   });
 
   it("with no parameters changes nothing", () => {
@@ -180,6 +192,7 @@ describe("parseBookingPreset", () => {
       durationHours: null,
       forOther: false,
       ownVehicle: false,
+      accompanyInside: false,
     });
   });
 
@@ -200,6 +213,7 @@ describe("parseBookingPreset", () => {
       durationHours: 1,
       forOther: false,
       ownVehicle: false,
+      accompanyInside: false,
     });
   });
 

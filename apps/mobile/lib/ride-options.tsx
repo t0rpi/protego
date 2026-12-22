@@ -42,7 +42,17 @@ export interface RideOptionRates {
   accompanyHourlyThresholdMinutes: number;
   routeStopFee: number | null;
   routeStopMaxMinutes: number | null;
+  /**
+   * The longest wait and the longest stay inside that can be booked as
+   * an option (pricing_config; null = no ceiling). Past it the client
+   * needs an Escort, whose price is by the hour (price audit P13).
+   */
+  waitMaxMinutes: number | null;
+  accompanyMaxMinutes: number | null;
 }
+
+/** With no ceiling set the counters still stop somewhere. */
+const NO_CEILING_MINUTES = 600;
 
 interface RideOptionsProps {
   value: RideOptionsValue;
@@ -133,15 +143,18 @@ export function RideOptions({ value, onChange, rates, open, onToggle }: RideOpti
           </Option>
           {value.wait ? (
             <Counter
-              value={value.waitMinutes}
+              value={Math.min(value.waitMinutes, rates.waitMaxMinutes ?? NO_CEILING_MINUTES)}
               min={0}
-              max={600}
+              max={rates.waitMaxMinutes ?? NO_CEILING_MINUTES}
               step={5}
               onChange={(minutes) => onChange({ ...value, waitMinutes: minutes })}
               formatValue={(minutes) => `${minutes} min`}
               decrementLabel={t("common.decrease")}
               incrementLabel={t("common.increase")}
             />
+          ) : null}
+          {value.wait && rates.waitMaxMinutes !== null && value.waitMinutes >= rates.waitMaxMinutes ? (
+            <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.waitMaxMinutes })}</Text>
           ) : null}
 
           <Option
@@ -163,16 +176,18 @@ export function RideOptions({ value, onChange, rates, open, onToggle }: RideOpti
           {value.accompany ? (
             <>
               <Counter
-                value={value.accompanyMinutes}
+                value={Math.min(value.accompanyMinutes, rates.accompanyMaxMinutes ?? NO_CEILING_MINUTES)}
                 min={5}
-                max={600}
+                max={rates.accompanyMaxMinutes ?? NO_CEILING_MINUTES}
                 step={5}
                 onChange={(minutes) => onChange({ ...value, accompanyMinutes: minutes })}
                 formatValue={(minutes) => `${minutes} min`}
                 decrementLabel={t("common.decrease")}
                 incrementLabel={t("common.increase")}
               />
-              {value.accompanyMinutes >= rates.accompanyHourlyThresholdMinutes ? (
+              {rates.accompanyMaxMinutes !== null && value.accompanyMinutes >= rates.accompanyMaxMinutes ? (
+                <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.accompanyMaxMinutes })}</Text>
+              ) : value.accompanyMinutes >= rates.accompanyHourlyThresholdMinutes ? (
                 <Text style={s.note}>
                   {t("booking.accompanyHourlySuggestion", { min: rates.accompanyHourlyThresholdMinutes })}
                 </Text>

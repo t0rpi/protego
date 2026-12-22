@@ -126,6 +126,15 @@ describe("startingPrice — Protect Ride", () => {
     expect(startingPrice("protect_ride", config, { isNight: true })).toEqual({ amount: 99, minutes: null });
   });
 
+  it("with the agent coming in, the price includes that option's first minutes", () => {
+    // "I take out money" on Home: the ride (79) and the agent coming in (30).
+    expect(startingPrice("protect_ride", config, { accompanyInside: true })).toEqual({ amount: 109, minutes: null });
+    expect(startingPrice("protect_ride", config, { accompanyInside: true, isNight: true })).toEqual({
+      amount: 129,
+      minutes: null,
+    });
+  });
+
   it("follows the settings, not a number of its own", () => {
     const dearer = pricingConfigFromRow({
       ...rideRow,
