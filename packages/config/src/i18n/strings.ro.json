@@ -906,13 +906,13 @@
     "offerTeam": "Misiune în echipă: {{count}} agenți"
   },
   "dispatcher": {
-    "navMap": "Hartă & cozi",
-    "navSos": "Consolă SOS",
+    "navMap": "Misiuni",
+    "navSos": "Alerte SOS",
     "navRisk": "Risc ridicat",
     "navAgents": "Verificare agenți",
     "navPay": "Plăți",
     "navReports": "Rapoarte",
-    "queueTitle": "Coada de asignare · {{n}} neasignate",
+    "queueTitle": "Misiuni care așteaptă un agent · {{n}}",
     "requeued": "revenită în coadă",
     "elevated": "Prioritate ridicată",
     "assign": "Asignează manual",

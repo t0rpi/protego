@@ -906,13 +906,13 @@
     "offerTeam": "Team mission: {{count}} agents"
   },
   "dispatcher": {
-    "navMap": "Map & queues",
-    "navSos": "SOS console",
+    "navMap": "Missions",
+    "navSos": "SOS alerts",
     "navRisk": "High risk",
     "navAgents": "Agent verification",
     "navPay": "Payments",
     "navReports": "Reports",
-    "queueTitle": "Assignment queue · {{n}} unassigned",
+    "queueTitle": "Missions waiting for an agent · {{n}}",
     "requeued": "returned to queue",
     "elevated": "Elevated priority",
     "assign": "Assign manually",
