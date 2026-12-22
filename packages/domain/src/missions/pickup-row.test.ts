@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { pickupRowState, type PickupRowInput } from "./pickup-row";
 
 const base: PickupRowInput = {
-  isRide: true,
   editing: false,
   pickupReady: false,
   pickupFromOwnPosition: false,
@@ -34,11 +33,6 @@ describe("pickupRowState", () => {
   it("keeps the field open while the client is changing the pickup", () => {
     expect(pickupRowState({ ...base, editing: true })).toBe("field");
     expect(pickupRowState({ ...base, editing: true, pickupReady: true, pickupFromOwnPosition: true })).toBe("field");
-  });
-
-  it("has no row outside a ride", () => {
-    expect(pickupRowState({ ...base, isRide: false })).toBe("field");
-    expect(pickupRowState({ ...base, isRide: false, pickupReady: true, pickupFromOwnPosition: true })).toBe("field");
   });
 
   it("a position that comes late still becomes the row", () => {

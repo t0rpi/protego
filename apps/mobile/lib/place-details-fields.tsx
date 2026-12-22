@@ -35,18 +35,22 @@ export function PlaceDetailsFields({
   // "Altceva" put them away. Nothing is stored about a block until one of
   // its boxes is filled in (composePlaceDetails).
   const shownKind: PlaceKind = value.kind ?? "block";
+  // Each box keeps its name above it: a name written inside the box is
+  // gone the moment something is typed, and "B" and "23" then say nothing
+  // about which is the staircase and which the intercom (2026-12-22).
   const small = (field: "block" | "stair" | "floor" | "flat" | "intercom", labelKey: string, numeric = false) => (
-    <TextInput
-      style={[s.input, styles.small]}
-      placeholder={t(labelKey)}
-      placeholderTextColor={tokens.color.semantic.textTertiary}
-      accessibilityLabel={t(labelKey)}
-      value={value[field]}
-      onChangeText={(text) => set({ [field]: text })}
-      maxLength={12}
-      keyboardType={numeric ? "number-pad" : "default"}
-      autoCapitalize="characters"
-    />
+    <View style={styles.small}>
+      <Text style={styles.boxLabel}>{t(labelKey)}</Text>
+      <TextInput
+        style={s.input}
+        accessibilityLabel={t(labelKey)}
+        value={value[field]}
+        onChangeText={(text) => set({ [field]: text })}
+        maxLength={12}
+        keyboardType={numeric ? "number-pad" : "default"}
+        autoCapitalize="characters"
+      />
+    </View>
   );
 
   return (
@@ -198,5 +202,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 96,
     minWidth: 0,
+    gap: 4,
+  },
+  boxLabel: {
+    ...ui(600),
+    fontSize: tokens.typography.size.caption,
+    color: tokens.color.semantic.textTertiary,
+    paddingHorizontal: tokens.spacing[1],
   },
 });

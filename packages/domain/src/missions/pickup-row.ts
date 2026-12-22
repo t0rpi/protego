@@ -1,7 +1,9 @@
 /**
- * How a ride's pickup is shown on the first screen of the booking: on
- * one row ("we pick you up from where you are"), or as the address field
- * with the map under it.
+ * How the pickup is shown on the first screen of a booking: on one row
+ * ("we pick you up from where you are"), or as the address field with
+ * the map under it. First built for a ride (2026-12-22), then given to
+ * Escort and Dedicated agent the same day: the place the agent comes to
+ * is asked the same way whatever is booked.
  *
  * The row stands for the phone's own position only. A place typed, put
  * on the map by hand or carried over from an earlier booking keeps its
@@ -14,8 +16,6 @@
  * field or "try again", must not take the field away from under them.
  */
 export interface PickupRowInput {
-  /** Only a ride has the row; the other services ask for one place. */
-  isRide: boolean;
   /** The client asked to change the pickup: the field stays open. */
   editing: boolean;
   /** A confirmed pickup address is set. */
@@ -29,7 +29,7 @@ export interface PickupRowInput {
 export type PickupRowState = "own-position" | "looking" | "field";
 
 export function pickupRowState(input: PickupRowInput): PickupRowState {
-  if (!input.isRide || input.editing) return "field";
+  if (input.editing) return "field";
   if (input.pickupReady) return input.pickupFromOwnPosition ? "own-position" : "field";
   return input.firstLookPending ? "looking" : "field";
 }
