@@ -25,6 +25,15 @@ export const MOBILITY_KEY: Record<string, string> = {
   on_foot: "booking.onFoot",
 };
 
+// The same three, as the agent reads them: "Vehiculul meu" is the
+// client's word for their own car, and on the agent's screens it read
+// as the agent's (agent pass, 2026-12-22).
+export const AGENT_MOBILITY_KEY: Record<string, string> = {
+  protego_vehicle: "agentApp.mobilityProtego",
+  client_vehicle: "agentApp.mobilityClient",
+  on_foot: "agentApp.mobilityOnFoot",
+};
+
 // Whom a saved person is to the client. "self" has no label: it is the
 // client's own entry, never shown as a relation.
 export const PERSON_RELATION_KEY: Record<string, string> = {

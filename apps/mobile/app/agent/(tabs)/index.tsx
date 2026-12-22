@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { formatMoney } from "@protego/domain";
-import { CardSkeleton } from "@protego/ui";
+import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { BrandHeader } from "../../../lib/brand-lockup";
 import { useAuth } from "../../../lib/auth-context";
 import { fetchOwnCertificate, type OwnCertificate } from "../../../lib/agent-certificate";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { formatDayLabel, formatTime } from "../../../lib/format";
 import { AGENT_MISSION_STATUS_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 interface AgentRow {
@@ -23,16 +24,22 @@ interface OfferBanner {
   expires_at: string;
 }
 
+/** The agent has left for the client, is with them, or is protecting them. */
+const UNDER_WAY = ["enroute", "arrived", "active"];
+
 interface MissionBanner {
   mission_id: string;
   mission_status: string;
+  service_key: string;
+  /** When the client wants it to start; null means now. */
+  scheduled_at: string | null;
 }
 
 /**
  * Agent home ("/agent"). M3: availability toggle, basic stats, and
  * entry points into whatever is currently active for this agent — a
  * pending offer (agentApp.offerTitle) or an already-assigned mission
- * (agentApp.nextMission). A documents-management screen (upload/renew)
+ * (agentApp.missionNow / agentApp.missionNext). A documents-management screen (upload/renew)
  * is out of scope here — M3's brief lists availability/offer/brief/
  * status/checklist/incident/completion/earnings only; the docExpiry
  * banner below is read-only, sourced from the same agent_documents
@@ -121,7 +128,7 @@ export default function AgentHomeScreen() {
 
     const { data: activeMission } = await supabase
       .from("agent_mission_briefs")
-      .select("mission_id, mission_status")
+      .select("mission_id, mission_status, service_key, scheduled_at")
       .eq("offer_status", "accepted")
       // "confirmed" with an accepted offer: a team that is still filling.
       .in("mission_status", ["confirmed", "assigned", "enroute", "arrived", "active"])
@@ -130,7 +137,12 @@ export default function AgentHomeScreen() {
       .maybeSingle();
     setMissionBanner(
       activeMission?.mission_id
-        ? { mission_id: activeMission.mission_id, mission_status: activeMission.mission_status ?? "" }
+        ? {
+            mission_id: activeMission.mission_id,
+            mission_status: activeMission.mission_status ?? "",
+            service_key: activeMission.service_key ?? "",
+            scheduled_at: activeMission.scheduled_at ?? null,
+          }
         : null
     );
   }, [session]);
@@ -211,6 +223,36 @@ export default function AgentHomeScreen() {
     );
   }
 
+  // The agent's own mission, said by where it stands: one under way
+  // ("pe drum", "ai ajuns", "protecție în desfășurare") is the first
+  // card on the screen and is called what it is; one accepted and not
+  // started yet is the next one, with its day and hour when it has them.
+  const missionUnderWay = missionBanner !== null && UNDER_WAY.includes(missionBanner.mission_status);
+  const missionService =
+    missionBanner && SERVICE_TITLE_KEY[missionBanner.service_key] ? t(SERVICE_TITLE_KEY[missionBanner.service_key]) : null;
+  const missionCard = missionBanner ? (
+    <Pressable
+      style={[s.card, missionUnderWay && s.cardSelected]}
+      onPress={() => router.push(`/agent/mission/${missionBanner.mission_id}`)}
+    >
+      <Text style={s.cardTitle}>{t(missionUnderWay ? "agentApp.missionNow" : "agentApp.missionNext")}</Text>
+      <Text style={s.cardDesc}>
+        {[
+          missionService,
+          t(AGENT_MISSION_STATUS_KEY[missionBanner.mission_status] ?? "agentApp.missionStatus.assigned"),
+          !missionUnderWay && missionBanner.scheduled_at
+            ? t("agentApp.whenAt", {
+                day: formatDayLabel(missionBanner.scheduled_at),
+                time: formatTime(missionBanner.scheduled_at),
+              })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Text>
+    </Pressable>
+  ) : null;
+
   return (
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
@@ -225,6 +267,9 @@ export default function AgentHomeScreen() {
 
         {agent ? (
           <>
+            {/* A mission under way is the first thing on the screen. */}
+            {missionCard && missionUnderWay ? missionCard : null}
+
             <View style={s.card}>
               <Text style={s.cardTitle}>
                 {agent.rating ? `★ ${agent.rating}` : "—"} {t("agentApp.rating")} · {missionsCount} {t("agentApp.missions")}
@@ -238,20 +283,32 @@ export default function AgentHomeScreen() {
               <Text style={s.note}>{t("agentApp.blockedNote")}</Text>
             ) : (
               <Pressable
-                style={[s.card, agent.is_available && s.cardSelected]}
+                // A switch that looks like one: a card with no control on
+                // it did not say it could be tapped (agent pass, 2026-12-22).
+                accessibilityRole="switch"
+                accessibilityLabel={t("agentApp.availabilityLabel")}
+                accessibilityState={{ checked: agent.is_available, disabled: toggling }}
+                // Both spellings: the web build reads only the aria-* one.
+                aria-checked={agent.is_available}
+                style={[s.card, local.switchCard, agent.is_available && s.cardSelected]}
                 onPress={toggleAvailability}
                 disabled={toggling}
               >
-                <Text style={s.cardTitle}>
-                  {agent.is_available ? t("agentApp.available") : t("agentApp.unavailable")}
-                </Text>
-                <Text style={s.cardDesc}>
-                  {/* "You receive offers" would be untrue while the
-                      certificate is not verified. */}
-                  {agent.is_available
-                    ? t(certificate.state === "missing" ? "agentApp.availableSubNoCertificate" : "agentApp.availableSub")
-                    : t("agentApp.unavailableSub")}
-                </Text>
+                <View style={local.switchTexts}>
+                  <Text style={s.cardTitle}>
+                    {agent.is_available ? t("agentApp.available") : t("agentApp.unavailable")}
+                  </Text>
+                  <Text style={s.cardDesc}>
+                    {/* "You receive offers" would be untrue while the
+                        certificate is not verified. */}
+                    {agent.is_available
+                      ? t(certificate.state === "missing" ? "agentApp.availableSubNoCertificate" : "agentApp.availableSub")
+                      : t("agentApp.unavailableSub")}
+                  </Text>
+                </View>
+                <View style={[local.switchTrack, agent.is_available && local.switchTrackOn]}>
+                  <View style={[local.switchKnob, agent.is_available && local.switchKnobOn]} />
+                </View>
               </Pressable>
             )}
 
@@ -282,14 +339,7 @@ export default function AgentHomeScreen() {
               </Pressable>
             ) : null}
 
-            {missionBanner ? (
-              <Pressable style={s.card} onPress={() => router.push(`/agent/mission/${missionBanner.mission_id}`)}>
-                <Text style={s.cardTitle}>{t("agentApp.nextMission")}</Text>
-                <Text style={s.cardDesc}>
-                  {t(AGENT_MISSION_STATUS_KEY[missionBanner.mission_status] ?? "agentApp.missionStatus.assigned")}
-                </Text>
-              </Pressable>
-            ) : null}
+            {missionCard && !missionUnderWay ? missionCard : null}
           </>
         ) : (
           <Text style={s.note}>{t("agentApp.blockedNote")}</Text>
@@ -298,3 +348,35 @@ export default function AgentHomeScreen() {
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  switchCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[3],
+  },
+  switchTexts: {
+    flex: 1,
+    minWidth: 0,
+  },
+  switchTrack: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    padding: 3,
+    backgroundColor: tokens.color.semantic.border,
+  },
+  switchTrackOn: {
+    backgroundColor: tokens.color.base.gold,
+  },
+  switchKnob: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: tokens.color.semantic.textTertiary,
+  },
+  switchKnobOn: {
+    marginLeft: 18,
+    backgroundColor: tokens.color.semantic.textOnGold,
+  },
+});
