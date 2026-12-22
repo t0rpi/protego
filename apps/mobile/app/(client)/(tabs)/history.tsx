@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { formatMoney } from "@protego/domain";
+import { formatMoney, isRating, rebookHref } from "@protego/domain";
 import { Button, Card, CardSkeleton, StatusPill, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
@@ -18,6 +18,8 @@ interface HistoryMission {
   created_at: string;
   service_key: string;
   total: number | null;
+  /** The rating the client gave this mission; null when none was given (or it could not be read). */
+  stars: number | null;
 }
 
 interface ActiveMission {
@@ -101,6 +103,18 @@ export default function HistoryScreen() {
           totalsByMission.set(quote.mission_id, quote.total_estimate);
         }
       }
+      // Which of them the client has rated: said on the card, so that
+      // the ones still waiting for a rating can be told apart.
+      const starsByMission = new Map<string, number>();
+      if (missionIds.length > 0) {
+        const { data: ratingRows } = await supabase
+          .from("mission_ratings")
+          .select("mission_id, stars")
+          .in("mission_id", missionIds);
+        for (const rating of ratingRows ?? []) {
+          if (isRating(rating.stars)) starsByMission.set(rating.mission_id, rating.stars);
+        }
+      }
 
       setMissions(
         (rows ?? []).map((row) => ({
@@ -110,6 +124,7 @@ export default function HistoryScreen() {
           created_at: row.created_at,
           service_key: (row as unknown as { services: { key: string } | null }).services?.key ?? "",
           total: totalsByMission.get(row.id) ?? null,
+          stars: starsByMission.get(row.id) ?? null,
         }))
       );
     } catch {
@@ -220,12 +235,27 @@ export default function HistoryScreen() {
               <Text style={styles.address}>{mission.destination_address ?? mission.pickup_address ?? ""}</Text>
               <Text style={styles.date}>{formatDate(mission.created_at)}</Text>
               {mission.total !== null ? <Text style={styles.total}>{formatMoney(mission.total)} lei</Text> : null}
+              <Text style={styles.date}>
+                {mission.stars !== null ? t("history.rated", { stars: mission.stars }) : t("history.notRated")}
+              </Text>
+              {/* A finished mission opens: its receipt, the rating and the
+                  message to dispatch are on its own screen. Until now the
+                  card only offered "Repetă", so a client who had closed
+                  the app at the end could never rate the mission (found
+                  by the founder on 2026-12-22). "Rezervă din nou" opens
+                  the booking with the places of this mission. */}
               <View style={styles.actions}>
+                <Button label={t("history.open")} size="sm" onPress={() => router.push(`/mission/${mission.id}`)} />
                 <Button
-                  label={t("history.repeat")}
+                  label={t("summary.bookAgain")}
                   size="sm"
                   variant="ghost"
-                  onPress={() => router.push(`/booking/${mission.service_key || "protect_ride"}`)}
+                  onPress={() =>
+                    router.push(
+                      (rebookHref({ id: mission.id, service_key: mission.service_key }) ??
+                        `/booking/${mission.service_key || "protect_ride"}`) as never
+                    )
+                  }
                 />
               </View>
             </Card>
@@ -292,6 +322,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: tokens.spacing[2],
   },
 });
