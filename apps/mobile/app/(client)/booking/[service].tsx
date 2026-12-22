@@ -933,6 +933,10 @@ export default function BookingWizardScreen() {
   }, [serviceId]);
 
   const isRide = serviceKey === "protect_ride";
+  // Where a ride starts is a pickup; where an Escort or a Dedicated
+  // agent starts is a meeting place. The map's texts that name it have
+  // a second wording, under the same key with "Meet" at the end.
+  const placeKey = (key: string) => (isRide ? key : `${key}Meet`);
   const waitsForPerson = awaitsPersonChoice(presetForOther, personChosen);
   const selectedPerson = protectedPersons.find((person) => person.id === selectedPersonId) ?? null;
   const selectedRelation = selectedPerson?.relation ?? null;
@@ -2136,8 +2140,8 @@ export default function BookingWizardScreen() {
                             {t(
                               pickupFromLocation
                                 ? pinInfo?.near
-                                  ? "booking.mapOwnPlaceNearHint"
-                                  : "booking.mapOwnPlaceHint"
+                                  ? placeKey("booking.mapOwnPlaceNearHint")
+                                  : placeKey("booking.mapOwnPlaceHint")
                                 : pickupPinned && pinInfo?.near
                                   ? "booking.mapConfirmedNearHint"
                                   : "booking.mapConfirmedHint",
@@ -2154,10 +2158,10 @@ export default function BookingWizardScreen() {
                               pickerMoved
                                 ? "booking.mapPinHint"
                                 : locatingAddress || gpsStatus === "idle"
-                                  ? "booking.mapMoveHint"
+                                  ? placeKey("booking.mapMoveHint")
                                   : ownPosition
-                                    ? "booking.mapApproxHint"
-                                    : "booking.mapNoLocation"
+                                    ? placeKey("booking.mapApproxHint")
+                                    : placeKey("booking.mapNoLocation")
                             )}
                           </Text>
                         )}
@@ -2179,7 +2183,7 @@ export default function BookingWizardScreen() {
                                 ? "booking.mapConfirming"
                                 : pickupPlaceId
                                   ? "booking.mapConfirmNew"
-                                  : "booking.mapConfirm"
+                                  : placeKey("booking.mapConfirm")
                             )}
                             loading={confirmingPlace}
                             disabled={!pickerCenter || confirmingPlace}
