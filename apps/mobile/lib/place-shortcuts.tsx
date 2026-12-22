@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   isSavedAs,
   placeToSave,
+  quickPlaceFromSuggestions,
   quickPlacesFor,
   rebookedAddress,
   recentDestinations,
@@ -17,7 +18,7 @@ import {
 import { Chip, tokens, ui } from "@protego/ui";
 import { supabase } from "./supabase";
 import { useAuth } from "./auth-context";
-import { geocodeAddress } from "./places";
+import { autocompletePlaces, geocodeAddress } from "./places";
 import { isAddressReady, type ConfirmedAddress } from "./address-field";
 import { bookingStyles as s } from "./booking-styles";
 
@@ -27,6 +28,11 @@ interface PlaceShortcutsProps {
   destination: ConfirmedAddress;
   /** A shortcut was chosen: the booking takes it as its destination. */
   onPick: (address: ConfirmedAddress) => void;
+}
+
+/** One address search, one token: what the search service bills by. */
+function searchToken(): string {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 const KIND_LABEL: Record<SavedPlaceKind, string> = {
@@ -40,9 +46,10 @@ const KIND_LABEL: Record<SavedPlaceKind, string> = {
  * While no destination is set: the client's saved places (home, work),
  * the city's station and airport, and the destinations of their latest
  * missions. A saved place is used as it was saved, with nothing looked
- * up; the others are looked up on the map once, when tapped, like an
- * address typed by hand (the founder's rule: one lookup per confirmed
- * place, none for browsing).
+ * up; the others are looked up on the map once, when tapped (the
+ * founder's rule: one lookup per confirmed place, none for browsing): a
+ * recent destination like an address typed by hand, the station and the
+ * airport through the address search, by name.
  *
  * Once a destination is confirmed: "Salvează ca Acasă / Serviciu", for
  * next time. A saved place is kept only because the client asked for
@@ -95,6 +102,25 @@ export function PlaceShortcuts({ city, destination, onPick }: PlaceShortcutsProp
     setNote(null);
     try {
       const found = rebookedAddress(query, await geocodeAddress(query));
+      if (found) onPick(found);
+      else setNote(t("booking.placeNotFound"));
+    } catch {
+      setNote(t("booking.placeNotFound"));
+    }
+    setBusy(null);
+  }
+
+  // The station and the airport are names, not addresses: the address
+  // search is asked for the name and its first place is taken, as if
+  // the client had typed it and tapped the first suggestion. One
+  // request, when tapped. (The plain lookup answered "Gara Oradea" with
+  // the name of the district around it: seen on the real map.)
+  async function lookUpNamed(key: string, query: string) {
+    if (busy) return;
+    setBusy(key);
+    setNote(null);
+    try {
+      const found = quickPlaceFromSuggestions(await autocompletePlaces(query, searchToken()));
       if (found) onPick(found);
       else setNote(t("booking.placeNotFound"));
     } catch {
@@ -167,7 +193,7 @@ export function PlaceShortcuts({ city, destination, onPick }: PlaceShortcutsProp
               key={place.key}
               label={t(place.key === "station" ? "booking.placeStation" : "booking.placeAirport")}
               disabled={busy !== null && busy !== `quick-${place.key}`}
-              onPress={() => lookUp(`quick-${place.key}`, place.query)}
+              onPress={() => lookUpNamed(`quick-${place.key}`, place.query)}
             />
           ))}
         </View>

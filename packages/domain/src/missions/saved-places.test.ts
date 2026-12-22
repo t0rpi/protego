@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isSavedAs,
   placeToSave,
+  quickPlaceFromSuggestions,
   quickPlacesFor,
   recentDestinations,
   savedPlaceAsAddress,
@@ -122,5 +123,31 @@ describe("recentDestinations", () => {
 
   it("is empty for a client with no missions", () => {
     expect(recentDestinations([], [home])).toEqual([]);
+  });
+});
+
+describe("quickPlaceFromSuggestions", () => {
+  const station = { place_id: "p-station", description: "Gara Oradea, Piața București, Oradea, România", types: ["train_station", "transit_station", "point_of_interest", "establishment"] };
+  const district = { place_id: "p-district", description: "Olosig, Oradea, România", types: ["neighborhood", "political"] };
+  const street = { place_id: "p-street", description: "Strada Gării, Oradea, România", types: ["route"] };
+
+  it("takes the first suggestion, under the name the search gives it", () => {
+    expect(quickPlaceFromSuggestions([station, { ...station, place_id: "p-west", description: "Gara Oradea Vest, Oradea, România" }])).toEqual({
+      address: "Gara Oradea, Piața București, Oradea, România",
+      placeId: "p-station",
+      precision: "exact",
+      numberStatus: null,
+      point: null,
+    });
+  });
+
+  it("skips a district and a bare street for the first place an agent can be sent to", () => {
+    expect(quickPlaceFromSuggestions([district, street, station])?.placeId).toBe("p-station");
+  });
+
+  it("is null when nothing suggested is such a place", () => {
+    expect(quickPlaceFromSuggestions([district, street])).toBeNull();
+    expect(quickPlaceFromSuggestions([])).toBeNull();
+    expect(quickPlaceFromSuggestions([{ place_id: "", description: "Gara" }])).toBeNull();
   });
 });
