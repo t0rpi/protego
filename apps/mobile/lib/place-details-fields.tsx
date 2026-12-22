@@ -141,7 +141,7 @@ export function PlaceDetailsOnRequest({
       >
         <Ionicons name={line ? "create-outline" : "add"} size={16} color={tokens.color.base.goldHi} />
         <Text style={[styles.requestText, line ? styles.requestFilled : null]} numberOfLines={2}>
-          {line || prompt}
+          {line ? t(mode === "note" ? "booking.placeNoteFilled" : "booking.placeDetailsFilled", { details: line }) : prompt}
         </Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={14} color={tokens.color.semantic.textTertiary} />
       </Pressable>
