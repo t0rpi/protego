@@ -35,8 +35,8 @@ import {
 type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports";
 
 const TAB_LABEL: Record<Tab, string> = {
-  map: "Hartă & cozi",
-  sos: "Consolă SOS",
+  map: "Misiuni",
+  sos: "Alerte SOS",
   risk: "Risc ridicat",
   agents: "Agenți",
   messages: "Mesaje clienți",
@@ -44,12 +44,52 @@ const TAB_LABEL: Record<Tab, string> = {
   reports: "Rapoarte",
 };
 
+// What an alert is and where it stands, as a dispatcher says it: the
+// list showed the database's own words ("wwm_expired · open").
+const SOS_KIND_LABEL: Record<string, string> = {
+  sos: "SOS apăsat",
+  wwm_expired: "Walk With Me neconfirmat la timp",
+  circle_share: "Poziție trimisă cercului de încredere",
+  fake_call: "Apel fals folosit",
+};
+const SOS_STATUS_LABEL: Record<string, string> = {
+  open: "nepreluată",
+  acknowledged: "preluată, în lucru",
+  resolved: "rezolvată",
+  cancelled_false_alarm: "alarmă falsă",
+};
+
+/** What is waiting for the dispatcher, counted by the shell every few seconds. */
+interface WaitingCounts {
+  sos: number;
+  risk: number;
+  queue: number;
+  active: number;
+}
+
+/** The three lists whose new arrivals are announced, on any tab. */
+type ArrivalKind = "sos" | "risk" | "queue";
+const NO_ARRIVALS: Record<ArrivalKind, number> = { sos: 0, risk: 0, queue: 0 };
+const ARRIVAL_TAB: Record<ArrivalKind, Tab> = { sos: "sos", risk: "risk", queue: "map" };
+
+/** What the blinking title and the pill in the header say about them: the alert first. */
+function arrivalsLine(arrived: Record<ArrivalKind, number>): string | null {
+  if (arrived.sos > 0) return arrived.sos === 1 ? "Alertă SOS nouă" : `${arrived.sos} alerte SOS noi`;
+  if (arrived.risk > 0) {
+    return arrived.risk === 1 ? "Misiune nouă cu risc ridicat" : `${arrived.risk} misiuni noi cu risc ridicat`;
+  }
+  if (arrived.queue > 0) {
+    return arrived.queue === 1 ? "Misiune nouă de trimis unui agent" : `${arrived.queue} misiuni noi de trimis unui agent`;
+  }
+  return null;
+}
+
 // P3 QA fix (founder): "it's confusing — notifications arrive but it's
 // unclear what to DO... any new dispatcher understands the job without
 // training." A one-line subtitle under the tab nav, naming the actual
 // task on that tab, not just its title.
 const TAB_SUBTITLE: Record<Tab, string> = {
-  map: "Atribuie manual misiunile neasignate unui agent disponibil — alege agentul, trimite oferta.",
+  map: "Fiecare misiune plătită ajunge aici. O trimiți agenților, apoi o urmărești până se încheie.",
   sos: "Preia alerta, sună imediat, bifează pașii protocolului, apoi închide cu jurnal completat.",
   risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
   agents:
@@ -243,7 +283,9 @@ export function ConsoleClient() {
   const [now, setNow] = useState(() => new Date());
   const [dispatcherName, setDispatcherName] = useState<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const [unreadAlerts, setUnreadAlerts] = useState(0);
+  // What arrived since the dispatcher last looked at that list.
+  const [arrived, setArrived] = useState<Record<ArrivalKind, number>>(NO_ARRIVALS);
+  const arrivedLine = arrivalsLine(arrived);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -279,38 +321,40 @@ export function ConsoleClient() {
   // F8 fix: title-blink + unread-count visual fallback — guaranteed to
   // work even when sound never gets unlocked (or the tab is muted).
   useEffect(() => {
-    if (unreadAlerts === 0) {
+    if (arrivedLine === null) {
       document.title = DEFAULT_TITLE;
       return;
     }
     let flipped = false;
     const interval = setInterval(() => {
-      document.title = flipped
-        ? DEFAULT_TITLE
-        : `🔴 ${unreadAlerts} ${unreadAlerts === 1 ? "alertă nouă" : "alerte noi"}`;
+      document.title = flipped ? DEFAULT_TITLE : `🔴 ${arrivedLine}`;
       flipped = !flipped;
     }, 1000);
     return () => {
       clearInterval(interval);
       document.title = DEFAULT_TITLE;
     };
-  }, [unreadAlerts]);
+  }, [arrivedLine]);
 
-  const notify = useCallback((urgent: boolean) => {
-    setUnreadAlerts((n) => n + 1);
+  const announce = useCallback((kind: ArrivalKind, howMany: number) => {
+    setArrived((prev) => ({ ...prev, [kind]: prev[kind] + howMany }));
     const ctx = audioCtxRef.current;
     if (ctx && ctx.state === "running") {
-      beepOn(ctx, urgent);
+      beepOn(ctx, kind === "sos");
     }
     // If sound isn't unlocked yet, it's silently skipped here — the
-    // title blink + badge above are the guaranteed-to-work fallback.
+    // title blink + the tile marked "nou" are the guaranteed-to-work fallback.
   }, []);
 
   function selectTab(key: Tab) {
     setTab(key);
-    // Switching to the tab that actually shows the new arrival is a
-    // clear enough "I've seen it" signal to clear the badge/title.
-    if (key === "map" || key === "sos") setUnreadAlerts(0);
+    // Opening the tab that shows the new arrival is a clear enough
+    // "I've seen it": its tile and the title stop calling.
+    setArrived((prev) => ({
+      sos: key === "sos" ? 0 : prev.sos,
+      risk: key === "risk" ? 0 : prev.risk,
+      queue: key === "map" ? 0 : prev.queue,
+    }));
   }
 
   useEffect(() => {
@@ -346,6 +390,77 @@ export function ConsoleClient() {
     };
   }, [checkWaitingMessages]);
 
+  // What is waiting, asked for here, in the shell, every five seconds,
+  // whichever tab is open (dispatcher pass, 2026-12-23). Until now each
+  // tab watched only its own list: an SOS rang only for a dispatcher who
+  // already had the SOS tab open, a new paid mission only on the first
+  // tab, and two alerts stayed open for hours with nothing on the first
+  // screen saying so. These are the lists the tabs themselves read: open
+  // alerts, high-risk missions to confirm, paid missions with no agent,
+  // and a count of the missions that have one.
+  const [waiting, setWaiting] = useState<WaitingCounts | null>(null);
+  const [waitingAsOf, setWaitingAsOf] = useState<Date | null>(null);
+  // Checks in a row that brought no answer. Three of them (a quarter of
+  // a minute) and the strip says its numbers are old: a console showing
+  // a calm zero while it hears nothing is the worst failure it can have.
+  const [missedChecks, setMissedChecks] = useState(0);
+  const knownWaiting = useRef<Record<ArrivalKind, Set<string>> | null>(null);
+  const checkingWaiting = useRef(false);
+  const checkWaiting = useCallback(async () => {
+    if (checkingWaiting.current) {
+      // The check before this one has not answered yet.
+      setMissedChecks((n) => n + 1);
+      return;
+    }
+    checkingWaiting.current = true;
+    try {
+      const supabase = createClient();
+      const [sos, risk, queue, active] = await Promise.all([
+        supabase.from("shield_events").select("id").in("status", ["open", "acknowledged"]),
+        supabase.from("missions").select("id").eq("status", "review"),
+        supabase.from("missions").select("id").eq("status", "confirmed"),
+        supabase
+          .from("missions")
+          .select("id", { count: "exact", head: true })
+          .in("status", ["assigned", "enroute", "arrived", "active"]),
+      ]);
+      if (sos.error || risk.error || queue.error || active.error) {
+        setMissedChecks((n) => n + 1);
+        return;
+      }
+      const seen: Record<ArrivalKind, Set<string>> = {
+        sos: new Set((sos.data ?? []).map((row) => row.id)),
+        risk: new Set((risk.data ?? []).map((row) => row.id)),
+        queue: new Set((queue.data ?? []).map((row) => row.id)),
+      };
+      // The sound and the "nou" mark are for what arrived since the last
+      // check, never for what was already there when the console opened.
+      const before = knownWaiting.current;
+      if (before) {
+        for (const kind of ["sos", "risk", "queue"] as const) {
+          const fresh = Array.from(seen[kind]).filter((id) => !before[kind].has(id)).length;
+          if (fresh > 0) announce(kind, fresh);
+        }
+      }
+      knownWaiting.current = seen;
+      setWaiting({ sos: seen.sos.size, risk: seen.risk.size, queue: seen.queue.size, active: active.count ?? 0 });
+      setWaitingAsOf(new Date());
+      setMissedChecks(0);
+    } catch {
+      setMissedChecks((n) => n + 1);
+    } finally {
+      checkingWaiting.current = false;
+    }
+  }, [announce]);
+  useEffect(() => {
+    const first = setTimeout(checkWaiting, 0);
+    const interval = setInterval(checkWaiting, 5000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
+  }, [checkWaiting]);
+
   const [failedPayments, setFailedPayments] = useState(0);
   useEffect(() => {
     const supabase = createClient();
@@ -358,6 +473,49 @@ export function ConsoleClient() {
     return () => clearInterval(interval);
   }, []);
 
+  // The tiles of "Ce te așteaptă acum", in the order a dispatcher takes
+  // them: a person in danger, a client waiting for a call, a paid
+  // mission with no agent, missions to watch, messages to answer.
+  const waitingTiles: {
+    key: string;
+    tab: Tab;
+    label: string;
+    count: number | null;
+    fresh: number;
+    urgent?: boolean;
+  }[] = [
+    { key: "sos", tab: "sos", label: "Alerte SOS deschise", count: waiting?.sos ?? null, fresh: arrived.sos, urgent: true },
+    {
+      key: "risk",
+      tab: "risk",
+      label: "Risc ridicat: de sunat clientul",
+      count: waiting?.risk ?? null,
+      fresh: arrived.risk,
+    },
+    {
+      key: "queue",
+      tab: "map",
+      label: "Misiuni care așteaptă un agent",
+      count: waiting?.queue ?? null,
+      fresh: arrived.queue,
+    },
+    { key: "active", tab: "map", label: "Misiuni cu agent, de urmărit", count: waiting?.active ?? null, fresh: 0 },
+    {
+      key: "messages",
+      tab: "messages",
+      label: "Mesaje de la clienți",
+      count: waiting === null ? null : waitingMessages,
+      fresh: 0,
+    },
+  ];
+  // The number each tab's name carries, when there is one.
+  const tabCount: Partial<Record<Tab, number>> = {
+    map: (waiting?.queue ?? 0) + (waiting?.active ?? 0),
+    sos: waiting?.sos ?? 0,
+    risk: waiting?.risk ?? 0,
+    messages: waitingMessages,
+  };
+
   return (
     <main className="min-h-screen p-6 text-[var(--text-primary)]">
       <div className="mb-3 flex items-center justify-between text-sm text-[var(--text-secondary)]">
@@ -366,21 +524,15 @@ export function ConsoleClient() {
           <span>{dispatcherName ? `Dispecer: ${dispatcherName}` : null}</span>
         </div>
         <div className="flex items-center gap-3">
-          {unreadAlerts > 0 ? (
+          {arrivedLine !== null ? (
             <button
-              onClick={() => setUnreadAlerts(0)}
+              onClick={() =>
+                selectTab(ARRIVAL_TAB[arrived.sos > 0 ? "sos" : arrived.risk > 0 ? "risk" : "queue"])
+              }
               className="animate-pulse rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white"
-              title="Alertă nouă — click pentru a marca drept văzută"
+              title="Apasă ca să o vezi"
             >
-              🔴 {unreadAlerts} {unreadAlerts === 1 ? "alertă nouă" : "alerte noi"}
-            </button>
-          ) : null}
-          {waitingMessages > 0 ? (
-            <button
-              onClick={() => selectTab("messages")}
-              className="rounded-full border border-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--gold)]"
-            >
-              {waitingMessages === 1 ? "1 mesaj de la un client" : `${waitingMessages} mesaje de la clienți`}
+              🔴 {arrivedLine}
             </button>
           ) : null}
           {failedPayments > 0 ? (
@@ -396,7 +548,62 @@ export function ConsoleClient() {
           </span>
         </div>
       </div>
-      <nav className="mb-6 flex gap-2 border-b border-[var(--border)] pb-3">
+      {/* What needs the dispatcher now, most urgent first. Each tile is
+          a number and what it counts, and leads to where the work is. */}
+      <section aria-label="Ce te așteaptă acum" className="mb-4">
+        <h1 className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
+          Ce te așteaptă acum
+        </h1>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          {waitingTiles.map((tile) => (
+            <button
+              key={tile.key}
+              onClick={() => selectTab(tile.tab)}
+              aria-label={`${tile.label}: ${tile.count ?? "se numără"}${tile.fresh > 0 ? ", nou" : ""}`}
+              className={`rounded-md border px-3 py-2 text-left ${
+                tile.count
+                  ? tile.urgent
+                    ? "border-[var(--danger)] bg-[var(--danger)]/10"
+                    : "border-[var(--gold)]"
+                  : "border-[var(--border)]"
+              }`}
+            >
+              <span
+                className={`block font-mono text-2xl font-semibold ${
+                  tile.count
+                    ? tile.urgent
+                      ? "text-[var(--danger)]"
+                      : "text-[var(--gold)]"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                {tile.count ?? "–"}
+                {tile.fresh > 0 ? (
+                  <span className="ml-2 inline-block animate-pulse rounded-full bg-[var(--danger)] px-2 py-0.5 align-middle font-sans text-xs text-white">
+                    nou
+                  </span>
+                ) : null}
+              </span>
+              <span className="block text-xs text-[var(--text-secondary)]">{tile.label}</span>
+            </button>
+          ))}
+        </div>
+        {missedChecks >= 3 ? (
+          <p role="alert" className="mt-2 rounded-md bg-[var(--danger)] px-3 py-2 text-sm font-semibold text-white">
+            {waitingAsOf
+              ? `Numerele de mai sus sunt de la ${waitingAsOf.toLocaleTimeString("ro-RO", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                })}. De atunci consola nu a mai primit date: verifică internetul.`
+              : "Consola nu primește date: verifică internetul, apoi reîncarcă pagina."}
+          </p>
+        ) : waiting !== null && waitingTiles.every((tile) => !tile.count) ? (
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">Nimic nu te așteaptă acum.</p>
+        ) : null}
+      </section>
+
+      <nav className="mb-6 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
         {(Object.keys(TAB_LABEL) as Tab[]).map((key) => (
           <button
             key={key}
@@ -406,14 +613,15 @@ export function ConsoleClient() {
             }`}
           >
             {TAB_LABEL[key]}
+            {tabCount[key] ? ` · ${tabCount[key]}` : ""}
           </button>
         ))}
       </nav>
 
       <p className="mb-6 text-sm text-[var(--text-secondary)]">{TAB_SUBTITLE[tab]}</p>
 
-      {tab === "map" ? <MapQueueTab notify={notify} /> : null}
-      {tab === "sos" ? <SosTab notify={notify} /> : null}
+      {tab === "map" ? <MapQueueTab /> : null}
+      {tab === "sos" ? <SosTab /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "agents" ? <AgentsTab /> : null}
       {tab === "messages" ? <FeedbackTab onChanged={checkWaitingMessages} /> : null}
@@ -623,10 +831,15 @@ interface QueueDetail {
   status: string;
 }
 
-function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
+function MapQueueTab() {
   const supabase = createClient();
   const [active, setActive] = useState<ActiveMissionRow[]>([]);
   const [queue, setQueue] = useState<QueueRow[]>([]);
+  // Whether each list has been read at least once. "No mission" is said
+  // only about a list the server has answered for; when an answer does
+  // not arrive, what is on screen stays (the strip above says since when).
+  const [activeRead, setActiveRead] = useState(false);
+  const [queueRead, setQueueRead] = useState(false);
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -646,7 +859,6 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   const [closePreview, setClosePreview] = useState<(ClosePreview & { missionId: string }) | null>(null);
   const [closeBusy, setCloseBusy] = useState(false);
   const [closeMessage, setCloseMessage] = useState<string | null>(null);
-  const knownQueueIds = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -864,10 +1076,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   }
 
   async function load() {
-    const { data: activeMissions } = await supabase
+    const { data: activeMissions, error: activeError } = await supabase
       .from("missions")
       .select("id, status, city, started_at, duration_hours, services(key)")
       .in("status", ["assigned", "enroute", "arrived", "active"]);
+    if (activeError) return;
 
     const rows: ActiveMissionRow[] = [];
     for (const m of activeMissions ?? []) {
@@ -908,13 +1121,15 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       });
     }
     setActive(rows);
+    setActiveRead(true);
 
-    const { data: missions } = await supabase
+    const { data: missions, error: queueError } = await supabase
       .from("missions")
       .select("id, city, elevated_priority, created_at, agent_count, services(key)")
       .eq("status", "confirmed")
       .order("elevated_priority", { ascending: false })
       .order("created_at", { ascending: true });
+    if (queueError) return;
 
     const { data: pendingOffers } = await supabase
       .from("mission_offers")
@@ -955,15 +1170,9 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       // An answer that failed to arrive is not treated as "no money held".
       has_valid_hold: holdChecks[index]?.data !== false,
     }));
-    // Dispatcher-5: alert on a genuinely NEW queue arrival, never on the
-    // first load of this tab (knownQueueIds starts null specifically so
-    // that first load can be distinguished from "queue really is empty").
-    if (knownQueueIds.current !== null) {
-      const isNew = newQueue.some((row) => !knownQueueIds.current!.has(row.id));
-      if (isNew) notify(false);
-    }
-    knownQueueIds.current = new Set(newQueue.map((row) => row.id));
+    // A new arrival is announced by the console's shell, on any tab.
     setQueue(newQueue);
+    setQueueRead(true);
 
     const { data: settings } = await supabase.from("dispatch_settings").select("city, offer_seconds");
     setOfferSeconds(Object.fromEntries((settings ?? []).map((row) => [row.city, row.offer_seconds])));
@@ -995,9 +1204,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
   useEffect(() => {
     load();
     // Dispatcher-2/5: the console had no periodic refresh at all before —
-    // "waiting since" timestamps need fresh data to stay meaningful, and
-    // the audible-alert diff above only has something to compare against
-    // if the queue actually gets re-fetched.
+    // "waiting since" timestamps need fresh data to stay meaningful.
     const interval = setInterval(load, 8000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1056,81 +1263,55 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <section>
-        <h2 className="mb-2 text-lg font-semibold">Hartă — agenți și misiuni active</h2>
-        <DispatcherMap
-          height={260}
-          markers={active
-            .filter((m): m is ActiveMissionRow & { position: { lat: number; lng: number } } => m.position !== null)
-            .map((m) => ({
-              id: m.id,
-              kind: "agent",
-              lat: m.position.lat,
-              lng: m.position.lng,
-              label: `${m.agent_name ?? "agent"} · ${missionStatusLabel(m.status)}`,
-            }))}
-        />
-      </section>
+      {/* The road of a mission through this console, for whoever sits
+          down at it the first time. Closed until asked for. */}
+      <details className="rounded-md border border-[var(--border)] px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-semibold">Cum merge o misiune, pas cu pas</summary>
+        <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-[var(--text-secondary)]">
+          <li>
+            Clientul rezervă și suma se blochează pe cardul lui. Misiunea apare mai jos, la „Misiuni care așteaptă un
+            agent”.
+          </li>
+          <li>
+            Trimiți oferta agenților disponibili sau unuia anume. Primul care acceptă ia misiunea; la o echipă, primii
+            care acceptă, până e completă.
+          </li>
+          <li>
+            Misiunea trece la „Misiuni cu agent” și merge prin: agent alocat, agent în drum, agent a ajuns, în
+            desfășurare. Pe hartă vezi unde e agentul.
+          </li>
+          <li>
+            Agentul încheie misiunea și abia atunci se încasează banii. Dacă misiunea se blochează, apeși pe rândul ei
+            și o închizi tu, cu motivul scris.
+          </li>
+          <li>
+            O misiune cu risc ridicat nu ajunge aici până nu suni clientul și nu o confirmi tu, din „Risc ridicat”.
+          </li>
+        </ol>
+      </details>
 
       <section>
-        <h2 className="mb-2 text-lg font-semibold">Misiuni active · {active.length}</h2>
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-[var(--border)] text-left">
-              <th className="py-2">Status</th>
-              <th className="py-2">Oraș</th>
-              <th className="py-2">Agent</th>
-              <th className="py-2">Timp rezervat</th>
-            </tr>
-          </thead>
-          <tbody>
-            {active.map((m) => (
-              <tr
-                key={m.id}
-                className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
-                onClick={() => openDetail(m.id)}
-              >
-                <td className="py-2">{missionStatusLabel(m.status)}</td>
-                <td className="py-2">{m.city}</td>
-                <td className="py-2">{m.agent_name ?? "—"}</td>
-                <td className="py-2">
-                  {m.minutes_over !== null ? (
-                    <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
-                      depășit cu {m.minutes_over} min
-                    </span>
-                  ) : m.ends_at !== null ? (
-                    <span>
-                      până la {m.ends_at} · {m.minutes_left === 1 ? "mai e un minut" : `mai sunt ${m.minutes_left} min`}
-                    </span>
-                  ) : (
-                    <span className="text-[var(--text-secondary)]">protecția nu a început</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          Atinge un rând pentru detalii. De acolo poți închide o misiune care nu mai poate continua sau o poți încheia
-          în locul agentului.
-        </p>
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-lg font-semibold">Coada de asignare · {queue.length} neasignate</h2>
+        <h2 className="mb-2 text-lg font-semibold">Misiuni care așteaptă un agent · {queue.length}</h2>
         {message ? <p className="mb-2 text-sm text-[var(--gold)]">{message}</p> : null}
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] text-left">
               <th className="py-2">Serviciu</th>
               <th className="py-2">Oraș</th>
-              <th className="py-2">Așteaptă de la</th>
+              <th className="py-2">Așteaptă de</th>
               <th className="py-2">Prioritate</th>
-              <th className="py-2">Sugestii ordonate — distanță · rating · badge · vehicul</th>
-              <th className="py-2">Acțiune</th>
+              <th className="py-2">Agent anume (dacă vrei)</th>
+              <th className="py-2">Trimite oferta</th>
             </tr>
           </thead>
           <tbody>
+            {queue.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-3 text-[var(--text-secondary)]">
+                  {queueRead ? "Nicio misiune plătită nu așteaptă un agent." : "Se citește lista…"}
+                </td>
+              </tr>
+            ) : null}
             {queue.map((row) => (
               <tr
                 key={row.id}
@@ -1176,8 +1357,8 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                           !a.is_available || !a.has_verified_certificate || row.accepted_agent_ids.includes(a.agentId)
                         }
                       >
-                        {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} badge-uri
-                        {a.hasVehicle ? " · vehicul" : ""} ·{" "}
+                        {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} insigne
+                        {a.hasVehicle ? " · cu mașină" : ""} ·{" "}
                         {row.accepted_agent_ids.includes(a.agentId)
                           ? "a acceptat, e în echipă"
                           : !a.has_verified_certificate
@@ -1225,9 +1406,76 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          Distanța nu este încă disponibilă (nicio poziție agent înainte de asignare) — sugestiile se bazează pe
-          rating, badge-uri și vehicul. Atinge un rând pentru detalii complete ale misiunii.
+          Apasă pe un rând ca să vezi toată misiunea. Lista de agenți e ordonată după notă, insigne și mașină; cât de
+          departe e fiecare de client nu se știe înainte să accepte.
         </p>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">Misiuni cu agent · {active.length}</h2>
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-[var(--border)] text-left">
+              <th className="py-2">Unde a ajuns</th>
+              <th className="py-2">Oraș</th>
+              <th className="py-2">Agent</th>
+              <th className="py-2">Timp rezervat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {active.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-3 text-[var(--text-secondary)]">
+                  {activeRead ? "Nicio misiune nu are agent acum." : "Se citește lista…"}
+                </td>
+              </tr>
+            ) : null}
+            {active.map((m) => (
+              <tr
+                key={m.id}
+                className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
+                onClick={() => openDetail(m.id)}
+              >
+                <td className="py-2">{missionStatusLabel(m.status)}</td>
+                <td className="py-2">{m.city}</td>
+                <td className="py-2">{m.agent_name ?? "—"}</td>
+                <td className="py-2">
+                  {m.minutes_over !== null ? (
+                    <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
+                      depășit cu {m.minutes_over} min
+                    </span>
+                  ) : m.ends_at !== null ? (
+                    <span>
+                      până la {m.ends_at} · {m.minutes_left === 1 ? "mai e un minut" : `mai sunt ${m.minutes_left} min`}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--text-secondary)]">protecția nu a început</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+          Apasă pe un rând pentru detalii. De acolo poți închide o misiune care nu mai poate continua sau o poți
+          încheia în locul agentului.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">Harta: unde sunt agenții aflați în misiune</h2>
+        <DispatcherMap
+          height={260}
+          markers={active
+            .filter((m): m is ActiveMissionRow & { position: { lat: number; lng: number } } => m.position !== null)
+            .map((m) => ({
+              id: m.id,
+              kind: "agent",
+              lat: m.position.lat,
+              lng: m.position.lng,
+              label: `${m.agent_name ?? "agent"} · ${missionStatusLabel(m.status)}`,
+            }))}
+        />
       </section>
 
       {detailId ? (
@@ -1466,16 +1714,25 @@ const SOS_MISSION_STATUS_LABEL: Record<string, string> = {
   done: "încheiată",
 };
 
-function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
+function SosTab() {
   const supabase = createClient();
   const [events, setEvents] = useState<SosEventRow[]>([]);
+  // "No open alert" is said only once the server has answered; an
+  // answer that does not arrive leaves the list as it was.
+  const [eventsRead, setEventsRead] = useState(false);
   const [resolvedToday, setResolvedToday] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [journalDraft, setJournalDraft] = useState("");
+  // The journal being written, kept with the alert it is for: one text
+  // box used to serve every alert, so a journal begun for one alert
+  // showed under the next one picked.
+  const [journalDrafts, setJournalDrafts] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const knownEventIds = useRef<Set<string> | null>(null);
   const [context, setContext] = useState<SosContext | null>(null);
+  // Who raised each alert, for the list: the name was shown only after
+  // an alert had been opened. Asked once per person.
+  const [raisedByNames, setRaisedByNames] = useState<Record<string, string | null>>({});
+  const askedNames = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -1483,21 +1740,32 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
   }, []);
 
   async function load() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("shield_events")
       .select("id, source, event_type, status, triggered_by, mission_id, lat, lng, protocol_steps, journal, created_at")
       .in("status", ["open", "acknowledged"])
       .order("created_at", { ascending: false });
+    if (error) return;
     const rows = (data ?? []) as unknown as SosEventRow[];
-    // Dispatcher-5: SOS is the one place a dispatcher must never miss a
-    // new arrival — same first-load guard as the queue tab, plus a
-    // louder/urgent tone.
-    if (knownEventIds.current !== null) {
-      const isNew = rows.some((row) => !knownEventIds.current!.has(row.id));
-      if (isNew) notify(true);
-    }
-    knownEventIds.current = new Set(rows.map((row) => row.id));
+    // A new alert is announced by the console's shell, on any tab.
     setEvents(rows);
+    setEventsRead(true);
+
+    const unknownPeople = Array.from(
+      new Set(rows.map((row) => row.triggered_by).filter((id): id is string => id !== null))
+    ).filter((id) => !askedNames.current.has(id));
+    if (unknownPeople.length > 0) {
+      const { data: people } = await supabase.from("profiles").select("id, full_name").in("id", unknownPeople);
+      if (people) {
+        for (const id of unknownPeople) askedNames.current.add(id);
+        setRaisedByNames((prev) => ({
+          ...prev,
+          ...Object.fromEntries(
+            unknownPeople.map((id) => [id, people.find((person) => person.id === id)?.full_name ?? null])
+          ),
+        }));
+      }
+    }
 
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -1517,7 +1785,12 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selected = events.find((e) => e.id === selectedId) ?? null;
+  // The alert on screen: the one the dispatcher picked, while it is
+  // still open; otherwise the newest alert nobody has taken yet. The tab
+  // used to open on "pick an alert from the list" with someone waiting.
+  const selected =
+    events.find((e) => e.id === selectedId) ?? events.find((e) => e.status === "open") ?? events[0] ?? null;
+  const journalDraft = selected ? (journalDrafts[selected.id] ?? "") : "";
 
   // Who raised the selected alert and, for a mission alert, the mission
   // itself: its stage, the meeting point and the people on it. A mission
@@ -1609,7 +1882,7 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
     }
     setMessage(null);
     setSelectedId(null);
-    setJournalDraft("");
+    setJournalDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== event.id)));
     await load();
   }
 
@@ -1619,25 +1892,35 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
     <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
       <section className="md:col-span-1">
         <p className="mb-3 text-sm text-[var(--text-secondary)]">
-          Alerte active · {events.length} · Rezolvate azi · {resolvedToday}
+          Alerte deschise · {events.length} · Rezolvate azi · {resolvedToday}
         </p>
         <p className="mb-3 text-xs text-[var(--text-secondary)]">
-          KPI: prim contact sub 60 de secunde. Tratament identic pentru utilizatorii Shield gratuiți și clienții
-          plătitori.
+          Ținta: primul contact în mai puțin de un minut. La fel pentru oricine, cu sau fără misiune plătită.
         </p>
+        {events.length === 0 ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            {eventsRead ? "Nicio alertă deschisă." : "Se citesc alertele…"}
+          </p>
+        ) : null}
         <ul className="flex flex-col gap-2">
           {events.map((event) => (
             <li key={event.id}>
               <button
                 onClick={() => setSelectedId(event.id)}
                 className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
-                  selectedId === event.id ? "border-[var(--gold)]" : "border-[var(--border)]"
+                  selected?.id === event.id ? "border-[var(--gold)]" : "border-[var(--border)]"
                 }`}
               >
-                <span className="font-semibold text-[var(--danger)]">{event.event_type}</span> · {event.status}
-                {event.mission_id ? ` · Misiune #${event.mission_id.slice(0, 8)}` : " · Shield · utilizator gratuit"}
+                <span className="font-semibold text-[var(--danger)]">
+                  {SOS_KIND_LABEL[event.event_type] ?? event.event_type}
+                </span>{" "}
+                · {SOS_STATUS_LABEL[event.status] ?? event.status}
+                {event.mission_id ? ` · în misiunea #${event.mission_id.slice(0, 8)}` : " · din Shield, fără misiune"}
                 <br />
-                <span className="text-xs text-[var(--text-secondary)]">de {formatElapsed(event.created_at, now)}</span>
+                <span className="text-xs text-[var(--text-secondary)]">
+                  {event.triggered_by ? `${raisedByNames[event.triggered_by] ?? "nume necunoscut"} · ` : ""}
+                  de {formatElapsed(event.created_at, now)}
+                </span>
               </button>
             </li>
           ))}
@@ -1646,7 +1929,11 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
 
       <section className="md:col-span-2">
         {!selected ? (
-          <p className="text-sm text-[var(--text-secondary)]">Selectează o alertă din listă.</p>
+          eventsRead ? (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Când cineva apasă SOS, alerta apare aici singură, cu locul, cine a trimis-o și pașii de urmat.
+            </p>
+          ) : null
         ) : (
           <div className="flex flex-col gap-4">
             {/* P3 QA fix: this used to be raw "Locație: lat, lng" text —
@@ -1762,7 +2049,7 @@ function SosTab({ notify }: { notify: (urgent: boolean) => void }) {
               className="min-h-24 rounded border border-[var(--border)] bg-[var(--surface-card)] p-2 text-sm"
               placeholder="Jurnalizare — obligatorie înainte de închidere"
               value={journalDraft}
-              onChange={(e) => setJournalDraft(e.target.value)}
+              onChange={(e) => setJournalDrafts((prev) => ({ ...prev, [selected.id]: e.target.value }))}
             />
 
             <button
@@ -1797,11 +2084,17 @@ interface HighRiskRow {
 function HighRiskTab() {
   const supabase = createClient();
   const [rows, setRows] = useState<HighRiskRow[]>([]);
+  // As on the other tabs: "none" is said only once the server has answered.
+  const [rowsRead, setRowsRead] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
 
   async function load() {
-    const { data: missions } = await supabase.from("missions").select("id, city, client_id").eq("status", "review");
+    const { data: missions, error } = await supabase
+      .from("missions")
+      .select("id, city, client_id")
+      .eq("status", "review");
+    if (error) return;
     const result: HighRiskRow[] = [];
     for (const m of missions ?? []) {
       const { data: profile } = await supabase
@@ -1824,6 +2117,7 @@ function HighRiskTab() {
       });
     }
     setRows(result);
+    setRowsRead(true);
   }
 
   useEffect(() => {
@@ -1939,7 +2233,11 @@ function HighRiskTab() {
         );
       })}
 
-      {rows.length === 0 ? <p className="text-sm text-[var(--text-secondary)]">Nicio misiune în verificare.</p> : null}
+      {rows.length === 0 ? (
+        <p className="text-sm text-[var(--text-secondary)]">
+          {rowsRead ? "Nicio misiune în verificare." : "Se citește lista…"}
+        </p>
+      ) : null}
     </div>
   );
 }

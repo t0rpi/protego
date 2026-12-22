@@ -169,7 +169,7 @@ export function AgentsTab() {
       held > 0
         ? `Verificarea atestatului lui ${name} a fost retrasă. Nu mai primește oferte și nu mai poate începe protecția. Are ${
             held === 1 ? "o misiune acceptată și neîncheiată" : `${held} misiuni acceptate și neîncheiate`
-          }: hotărăște acum ce faci cu ${held === 1 ? "ea" : "ele"}, din „Hartă & cozi”.`
+          }: hotărăște acum ce faci cu ${held === 1 ? "ea" : "ele"}, din „Misiuni”.`
         : `Verificarea atestatului lui ${name} a fost retrasă. Nu mai primește oferte, iar ofertele la care nu răspunsese au fost retrase.`
     );
     await load();

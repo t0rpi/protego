@@ -224,7 +224,7 @@ export function FeedbackTab({ onChanged }: { onChanged?: () => void }) {
 
       <p className="text-xs text-[var(--text-secondary)]">
         Aici ajunge ce scrie un client la „Ceva n-a fost în regulă?”, după ce misiunea s-a încheiat sau a fost anulată. Nu e o
-        alarmă; alarmele sunt în „Consolă SOS”. Agentul misiunii nu vede aceste mesaje. Se arată ultimele 100.
+        alarmă; alarmele sunt în „Alerte SOS”. Agentul misiunii nu vede aceste mesaje. Se arată ultimele 100.
       </p>
     </div>
   );
