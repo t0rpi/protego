@@ -28,7 +28,13 @@ import { captureMissionPayment } from "../../../../lib/payments";
 import { getCurrentDevicePosition, type DevicePositionResult } from "../../../../lib/gps-location";
 import { useMissionRoute } from "../../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
-import { CONTEXT_KIND_KEY, PERSON_RELATION_KEY } from "../../../../lib/enum-labels";
+import {
+  AGENT_MISSION_STATUS_KEY,
+  AGENT_MOBILITY_KEY,
+  CONTEXT_KIND_KEY,
+  PERSON_RELATION_KEY,
+  SERVICE_TITLE_KEY,
+} from "../../../../lib/enum-labels";
 
 interface Brief {
   mission_status: string;
@@ -549,11 +555,33 @@ export default function MissionScreen() {
         })
       : t(amount.unit === "minutes" ? "quote.minuteCount" : "quote.hourCount", { count: amount.count });
   const formatBooked = (hours: number) => formatAmount(timeAmount(hours, brief.service_key === "escort"));
+  // The stage and the service, for the card at the top: "Ești pe drum
+  // spre client" and "Însoțire · 60 de minute · Pe jos / la locație".
+  const stageKey = AGENT_MISSION_STATUS_KEY[brief.mission_status];
+  const serviceLine = [
+    SERVICE_TITLE_KEY[brief.service_key] ? t(SERVICE_TITLE_KEY[brief.service_key]) : null,
+    soldByTime && brief.duration_hours ? formatBooked(Number(brief.duration_hours)) : null,
+    AGENT_MOBILITY_KEY[brief.mobility] ? t(AGENT_MOBILITY_KEY[brief.mobility]) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
         <Text style={s.title}>{t("agentApp.briefTitle")}</Text>
+
+        {/* Where the mission stands and what it is, before anything
+            else: the stage was said only by the label of the button far
+            down the screen, and the service not at all (agent pass,
+            2026-12-22). */}
+        {stageKey ? (
+          <View style={s.card}>
+            <Text style={s.label}>{t("agentApp.stageLabel")}</Text>
+            <Text style={s.cardTitle}>{t(stageKey)}</Text>
+            {serviceLine ? <Text style={s.cardDesc}>{serviceLine}</Text> : null}
+          </View>
+        ) : null}
 
         {teamMission ? (
           <MissionTeamCard team={team} agentCount={brief.agent_count} accepted={brief.team_accepted} />
@@ -657,7 +685,10 @@ export default function MissionScreen() {
           ) : null}
           {brief.pickup_address ? (
             <>
-              <Text style={s.label}>{t("agentApp.pickup")}</Text>
+              {/* A ride has a pickup; an Escort or a Dedicated agent, a place to meet. */}
+              <Text style={s.label}>
+                {t(brief.service_key === "protect_ride" ? "agentApp.pickup" : "agentApp.meetingPlace")}
+              </Text>
               <Text style={s.cardDesc}>{brief.pickup_address}</Text>
               {brief.pickup_details ? <Text style={s.cardDesc}>{brief.pickup_details}</Text> : null}
               {brief.pickup_lat !== null && brief.pickup_lng !== null ? (
@@ -672,7 +703,9 @@ export default function MissionScreen() {
               {brief.destination_details ? <Text style={s.cardDesc}>{brief.destination_details}</Text> : null}
             </>
           ) : null}
-          {brief.verification_code ? (
+          {/* The code is for the meeting. Once protection has started it
+              has done its work and only takes room. */}
+          {brief.verification_code && brief.mission_status !== "active" ? (
             <>
               <Text style={s.label}>{t("agentApp.code")}</Text>
               <Text style={s.quoteTotal}>{brief.verification_code}</Text>

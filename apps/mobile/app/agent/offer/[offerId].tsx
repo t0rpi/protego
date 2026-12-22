@@ -6,13 +6,16 @@ import { formatOfferCountdown, isCertificateRefusal, isTeamMission, secondsUntil
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
-import { DRESS_CODE_KEY, MOBILITY_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { AGENT_MOBILITY_KEY, DRESS_CODE_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { formatDayLabel, formatTime } from "../../../lib/format";
 
 interface Brief {
   mission_id: string;
   service_key: string;
   city: string;
   duration_hours: number | null;
+  /** When the client wants it to start; null means now. */
+  scheduled_at: string | null;
   dress_code: string;
   mobility: string;
   party_size: number | null;
@@ -55,7 +58,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
+        "mission_id, service_key, city, duration_hours, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
       )
       .eq("offer_id", offerId)
       .single()
@@ -66,6 +69,7 @@ export default function OfferScreen() {
           service_key: data.service_key ?? "",
           city: data.city ?? "",
           duration_hours: data.duration_hours,
+          scheduled_at: data.scheduled_at ?? null,
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",
           party_size: data.party_size,
@@ -209,6 +213,14 @@ export default function OfferScreen() {
             {SERVICE_TITLE_KEY[brief.service_key] ? t(SERVICE_TITLE_KEY[brief.service_key]) : brief.service_key}
           </Text>
 
+          {/* When: the first thing an agent weighs an offer by. */}
+          <Text style={s.label}>{t("agentApp.when")}</Text>
+          <Text style={s.cardDesc}>
+            {brief.scheduled_at
+              ? t("agentApp.whenAt", { day: formatDayLabel(brief.scheduled_at), time: formatTime(brief.scheduled_at) })
+              : t("agentApp.whenNow")}
+          </Text>
+
           <Text style={s.label}>{t("agentApp.pickupZone")}</Text>
           <Text style={s.cardDesc}>{brief.city}</Text>
           <Text style={s.note}>{t("agentApp.addressAfter")}</Text>
@@ -259,7 +271,7 @@ export default function OfferScreen() {
           )}
 
           <Text style={s.label}>{t("agentApp.vehicle")}</Text>
-          <Text style={s.cardDesc}>{MOBILITY_KEY[brief.mobility] ? t(MOBILITY_KEY[brief.mobility]) : brief.mobility}</Text>
+          <Text style={s.cardDesc}>{AGENT_MOBILITY_KEY[brief.mobility] ? t(AGENT_MOBILITY_KEY[brief.mobility]) : brief.mobility}</Text>
         </View>
 
         {error ? <Text style={s.error}>{error}</Text> : null}
