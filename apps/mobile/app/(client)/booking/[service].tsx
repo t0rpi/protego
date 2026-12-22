@@ -49,6 +49,7 @@ import {
   type PricingZone,
   type RebookedAddress,
   type ThreatAnswer,
+  blockDurationChoices,
 } from "@protego/domain";
 import type { Database } from "@protego/supabase";
 import {
@@ -113,24 +114,28 @@ interface QuoteLine extends QuoteLineExtras {
 
 const MIN_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
-  escort: 0.5,
+  escort: 1,
   hourly: 2,
 };
 
-// Escort is sold in 30-minute steps, up to MAX_DURATION (founder
-// decision, 2026-12-04); Hourly stays by the hour. The price of a step
-// comes from pricing_config, never from here.
-const ESCORT_DURATIONS: readonly number[] = [0.5, 1, 1.5, 2];
+// Escort is sold in 30-minute steps; Hourly stays by the hour. Which
+// durations are offered comes from pricing_config (the least billed,
+// the longest booking, the step: `blockDurationChoices`), and so does
+// the price of a step. This list is only what the screen starts from
+// until the settings arrive: an hour and an hour and a half, the
+// pilot's choices since the price steps of 2026-12-22 (audit P13).
+const ESCORT_DURATIONS: readonly number[] = [1, 1.5];
 
 // The pilot runs in one city (MASTERPROMPT: oraș pilot Oradea); missions
 // and the pricing lookup both use it.
 const PILOT_CITY = "Oradea";
 
-// Escortă is the short service, up to 2 hours — longer than that is
-// Protecție cu ora.
+// Escort is the short service: past its longest booking the client is
+// sent to Dedicated agent, whose hour is cheaper. The real ceiling is
+// pricing_config.max_booking_hours; this is the fallback.
 const MAX_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
-  escort: 2,
+  escort: 1.5,
   hourly: 24,
 };
 
@@ -158,6 +163,7 @@ export default function BookingWizardScreen() {
     context,
     for: forWhom,
     vehicle,
+    inside,
     again,
   } = useLocalSearchParams<{
     service: string;
@@ -165,6 +171,7 @@ export default function BookingWizardScreen() {
     context?: string;
     for?: string;
     vehicle?: string;
+    inside?: string;
     again?: string;
   }>();
   const serviceKey = (["protect_ride", "escort", "hourly"] as const).includes(service as ServiceKey)
@@ -177,7 +184,7 @@ export default function BookingWizardScreen() {
   // step instead of being asked for again; the question about a known
   // threat is always asked there, with no answer chosen in advance.
   const preset = parseBookingPreset(
-    { duration, context, for: forWhom, vehicle },
+    { duration, context, for: forWhom, vehicle, inside },
     serviceKey === "escort" ? ESCORT_DURATIONS : []
   );
   // Read here, next to where the preset is made, and not further down:
@@ -397,7 +404,15 @@ export default function BookingWizardScreen() {
   // in, one stop), chosen on the screen before the offer from one row
   // that opens; each becomes a line of the offer. "Până la ușă" is not
   // among them: it is what the service is (audit of 2026-12-11: E1, E2).
-  const [rideOptions, setRideOptions] = useState<RideOptionsValue>(NO_RIDE_OPTIONS);
+  // Opened from "I take out money": the agent coming in is already on.
+  const [rideOptions, setRideOptions] = useState<RideOptionsValue>(
+    preset.accompanyInside ? { ...NO_RIDE_OPTIONS, accompany: true } : NO_RIDE_OPTIONS
+  );
+  // The ceilings of the options that buy time, and the durations an
+  // Escort offers: from pricing_config (price audit P13).
+  const [waitMaxMinutes, setWaitMaxMinutes] = useState<number | null>(null);
+  const [accompanyMaxMinutes, setAccompanyMaxMinutes] = useState<number | null>(null);
+  const [escortChoices, setEscortChoices] = useState<readonly number[]>(ESCORT_DURATIONS);
   const [rideOptionsOpen, setRideOptionsOpen] = useState(false);
   // The stop is offered only where pricing_config has a price for it.
   const [routeStopFee, setRouteStopFee] = useState<number | null>(null);
@@ -835,6 +850,20 @@ export default function BookingWizardScreen() {
         setZones(data.price_includes_vat ? parsePricingZones(data.zones) : null);
         setRouteStopFee(data.route_stop_fee);
         setRouteStopMaxMinutes(data.route_stop_max_minutes);
+        setWaitMaxMinutes(data.wait_max_minutes);
+        setAccompanyMaxMinutes(data.accompany_inside_max_minutes);
+        if (data.block_minutes !== null) {
+          const choices = blockDurationChoices({
+            minHours: Number(data.min_billing_hours),
+            maxHours: data.max_booking_hours === null ? MAX_DURATION.escort : Number(data.max_booking_hours),
+            blockMinutes: data.block_minutes,
+          });
+          if (choices.length > 0) {
+            setEscortChoices(choices);
+            // A duration the settings no longer offer gives way to the shortest one.
+            setDurationHours((hours) => (choices.includes(hours) ? hours : choices[0]!));
+          }
+        }
         setHoldExtraHours(Number(data.hold_extra_hours ?? 0));
         setCancelTerms({
           freeMinutes: Number(data.free_cancel_minutes),
@@ -1770,7 +1799,7 @@ export default function BookingWizardScreen() {
                 </Text>
                 {serviceKey === "escort" ? (
                   <View style={s.row}>
-                    {ESCORT_DURATIONS.map((hours) => (
+                    {escortChoices.map((hours) => (
                       <Chip
                         key={hours}
                         label={t("quote.minuteCount", { count: hours * 60 })}
@@ -1778,6 +1807,13 @@ export default function BookingWizardScreen() {
                         onPress={() => setDurationHours(hours)}
                       />
                     ))}
+                    {/* The link to the next step up: past the longest
+                        Escort it is a Dedicated agent, cheaper by the hour. */}
+                    <Chip
+                      label={t("booking.durationLonger")}
+                      selected={false}
+                      onPress={() => router.replace("/booking/hourly")}
+                    />
                   </View>
                 ) : (
                   <Counter
@@ -2235,6 +2271,8 @@ export default function BookingWizardScreen() {
                   accompanyHourlyThresholdMinutes,
                   routeStopFee,
                   routeStopMaxMinutes,
+                  waitMaxMinutes,
+                  accompanyMaxMinutes,
                 }}
               />
             ) : null}

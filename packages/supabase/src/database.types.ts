@@ -1215,6 +1215,7 @@ export type Database = {
           accompany_inside_fee: number | null
           accompany_inside_hourly_threshold_minutes: number
           accompany_inside_included_minutes: number
+          accompany_inside_max_minutes: number | null
           agent_minimum_per_mission: number | null
           agent_share_pct: number
           base: number
@@ -1238,6 +1239,7 @@ export type Database = {
           hold_extra_hours: number
           id: string
           max_agent_count: number
+          max_booking_hours: number | null
           max_party_size: number
           min_billing_hours: number
           minimum_total: number | null
@@ -1257,6 +1259,7 @@ export type Database = {
           vehicle_included_km_per_hour: number | null
           vehicle_km_surcharge_rate: number | null
           wait_free_minutes: number
+          wait_max_minutes: number | null
           wait_per_minute_rate: number | null
           zones: Json | null
         }
@@ -1264,6 +1267,7 @@ export type Database = {
           accompany_inside_fee?: number | null
           accompany_inside_hourly_threshold_minutes?: number
           accompany_inside_included_minutes?: number
+          accompany_inside_max_minutes?: number | null
           agent_minimum_per_mission?: number | null
           agent_share_pct?: number
           base?: number
@@ -1287,6 +1291,7 @@ export type Database = {
           hold_extra_hours?: number
           id?: string
           max_agent_count?: number
+          max_booking_hours?: number | null
           max_party_size?: number
           min_billing_hours?: number
           minimum_total?: number | null
@@ -1306,6 +1311,7 @@ export type Database = {
           vehicle_included_km_per_hour?: number | null
           vehicle_km_surcharge_rate?: number | null
           wait_free_minutes?: number
+          wait_max_minutes?: number | null
           wait_per_minute_rate?: number | null
           zones?: Json | null
         }
@@ -1313,6 +1319,7 @@ export type Database = {
           accompany_inside_fee?: number | null
           accompany_inside_hourly_threshold_minutes?: number
           accompany_inside_included_minutes?: number
+          accompany_inside_max_minutes?: number | null
           agent_minimum_per_mission?: number | null
           agent_share_pct?: number
           base?: number
@@ -1336,6 +1343,7 @@ export type Database = {
           hold_extra_hours?: number
           id?: string
           max_agent_count?: number
+          max_booking_hours?: number | null
           max_party_size?: number
           min_billing_hours?: number
           minimum_total?: number | null
@@ -1355,6 +1363,7 @@ export type Database = {
           vehicle_included_km_per_hour?: number | null
           vehicle_km_surcharge_rate?: number | null
           wait_free_minutes?: number
+          wait_max_minutes?: number | null
           wait_per_minute_rate?: number | null
           zones?: Json | null
         }

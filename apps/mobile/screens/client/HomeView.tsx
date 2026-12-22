@@ -181,6 +181,9 @@ export function HomeView({
           : situation.ownVehicle
             ? // The agent drives the family's car, where the child's seat already is.
               t("home.ownVehicleMeta", { service: serviceTitle })
+            : situation.accompanyInside
+              ? // A ride there with the agent coming in: said on the card, the price includes it.
+                t("home.accompanyInsideMeta", { service: serviceTitle })
             : situation.durationHours !== null
               ? t("home.situationMeta", {
                   service: serviceTitle,
