@@ -1363,6 +1363,43 @@ export default function BookingWizardScreen() {
               },
               pricing
             );
+  // A service sold by time, on its first two screens: the price of the
+  // time chosen, next to the button. Until the client says how they
+  // travel it is the price without the PROTEGO vehicle (on foot and with
+  // their own car cost the same); the vehicle's own price is said on its
+  // card. Once chosen, this is the review's own figure.
+  const timePreview =
+    !isRide && pricing !== null && startKnown
+      ? bookingPreview(
+          {
+            serviceKey,
+            agentCount,
+            hours: durationHours,
+            km: mobility === "protego_vehicle" && vehicleKm > 0 ? vehicleKm : null,
+            mobility: mobility ?? "on_foot",
+            scheduledAt: previewStart,
+            now,
+            holdExtraHours,
+          },
+          pricing
+        )
+      : null;
+  const timeInput = {
+    serviceKey,
+    agentCount,
+    hours: durationHours,
+    km: null,
+    scheduledAt: previewStart,
+    now,
+    holdExtraHours,
+  };
+  const withVehicle =
+    !isRide && pricing !== null && startKnown
+      ? bookingPreview({ ...timeInput, mobility: "protego_vehicle" }, pricing)
+      : null;
+  const withoutVehicle =
+    !isRide && pricing !== null && startKnown ? bookingPreview({ ...timeInput, mobility: "on_foot" }, pricing) : null;
+  const vehicleExtra = withVehicle && withoutVehicle ? withVehicle.total - withoutVehicle.total : null;
   // What the review's button does, by what is known before pressing it.
   const expectsReview = hasKnownThreat === true && computeRiskLevel({ hasKnownThreat, contextKind }) === "high";
   const previewReserve = fullPreview ? Math.max(fullPreview.hold - fullPreview.total, 0) : 0;
@@ -1377,6 +1414,30 @@ export default function BookingWizardScreen() {
       ? rideBasePreview.isNight
         ? `${zoneLabel} · ${t("booking.priceNight")}`
         : zoneLabel
+      : null;
+  const timePriceWay = t(
+    mobility === "protego_vehicle"
+      ? "booking.priceWithProtegoVehicle"
+      : mobility === "client_vehicle"
+        ? "booking.priceWithOwnVehicle"
+        : mobility === "on_foot"
+          ? "booking.priceOnFoot"
+          : "booking.priceWithoutVehicle"
+  );
+  const timePriceCaption = timePreview
+    ? timePreview.isNight
+      ? `${timePriceWay} · ${t("booking.priceNight")}`
+      : timePriceWay
+    : null;
+  // The price next to "Continuă" on the first two screens, whatever is booked.
+  const footerPrice = isRide
+    ? null
+    : timePreview
+      ? {
+          price: priceText(timePreview.total),
+          priceCaption: timePriceCaption,
+          priceLabel: t("booking.priceSoFar", { price: priceText(timePreview.total), caption: timePriceCaption ?? "" }),
+        }
       : null;
 
   // One map: with the way to the destination known, the pickup map
@@ -1394,7 +1455,6 @@ export default function BookingWizardScreen() {
   // put on the map by hand keeps its field and its map, as before.
   const pickupCompact =
     pickupRowState({
-      isRide,
       editing: pickupEditing,
       pickupReady: isAddressReady(pickup),
       pickupFromOwnPosition: pickupFromLocation,
@@ -1616,7 +1676,7 @@ export default function BookingWizardScreen() {
     step === "where"
       ? t(SERVICE_TITLE_KEY[serviceKey])
       : step === "mobility"
-        ? t("booking.mobilityTitle")
+        ? t(serviceKey === "escort" ? "booking.escortStepTitle" : "booking.hourlyStepTitle")
         : step === "options"
           ? t("booking.optionsStepTitle")
           : step === "review"
@@ -1648,8 +1708,8 @@ export default function BookingWizardScreen() {
   function changeFromReview(section: "when" | "people" | null) {
     setError(null);
     setOpenSection(section);
-    // A ride says when and for whom on its second screen.
-    setStep(isRide && section !== null ? "options" : "where");
+    // When and for whom are said on the second screen, whatever is booked.
+    setStep(section === null ? "where" : isRide ? "options" : "mobility");
   }
 
   // The ride's options as the review says them back: by name, or "none".
@@ -1943,7 +2003,9 @@ export default function BookingWizardScreen() {
 
         {step === "where" && (
           <>
-            <Text style={s.label}>{t("booking.route")}</Text>
+            {/* "Traseu" belongs to a ride. An Escort or a Dedicated agent
+                has one place, and its card or its field says what it is. */}
+            {isRide ? <Text style={s.label}>{t("booking.route")}</Text> : null}
             {rebook !== "none" ? (
               <Text style={s.note} accessibilityLiveRegion="polite">
                 {t(
@@ -1985,7 +2047,7 @@ export default function BookingWizardScreen() {
               <View style={s.card}>
                <View style={local.pickupRow}>
                 <View style={local.pickupRowText}>
-                  <Text style={s.label}>{t("booking.pickupRowLabel")}</Text>
+                  <Text style={s.label}>{t(isRide ? "booking.pickupRowLabel" : "booking.meetRowLabel")}</Text>
                   <Text style={s.cardTitle} numberOfLines={2}>
                     {!isAddressReady(pickup)
                       ? t("booking.pickupRowLocating")
@@ -2020,7 +2082,7 @@ export default function BookingWizardScreen() {
             ) : (
             <AddressField
               dot="gold"
-              placeholder={t("booking.pickupPh")}
+              placeholder={t(isRide ? "booking.pickupPh" : "booking.meetPh")}
               value={pickup}
               onChange={setPickup}
               place={pickupPlace}
@@ -2249,8 +2311,8 @@ export default function BookingWizardScreen() {
             )}
             <Text style={s.note}>{t("booking.zoneNote")}</Text>
 
-            {/* A ride asks only where to on this screen; when and for whom are on the next one. */}
-            {isRide ? null : whenAndWho}
+            {/* This screen asks where (and, by time, how long); when and
+                for whom are on the next one, for every service. */}
             {outsideServiceArea ? (
               <Text style={s.error}>{t("booking.outsideServiceArea")}</Text>
             ) : !canContinueWhere ? (
@@ -2258,33 +2320,20 @@ export default function BookingWizardScreen() {
             ) : null}
             {error ? <Text style={s.error}>{error}</Text> : null}
             <View style={s.grow} />
-            {/* Opened as "for someone else": no going on until the
-                client has said for whom. */}
-            {waitsForPerson && !isRide ? (
-              <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text>
-            ) : null}
             <BookingFooter
               label={t("common.continue")}
-              disabled={!canContinueWhere || (!isRide && waitsForPerson)}
-              price={rideBasePreview ? priceText(rideBasePreview.total) : null}
-              priceCaption={ridePriceCaption}
+              disabled={!canContinueWhere}
+              price={isRide ? (rideBasePreview ? priceText(rideBasePreview.total) : null) : (footerPrice?.price ?? null)}
+              priceCaption={isRide ? ridePriceCaption : (footerPrice?.priceCaption ?? null)}
               priceLabel={
-                rideBasePreview
-                  ? t("booking.priceSoFar", { price: priceText(rideBasePreview.total), caption: ridePriceCaption ?? "" })
-                  : undefined
+                isRide
+                  ? rideBasePreview
+                    ? t("booking.priceSoFar", { price: priceText(rideBasePreview.total), caption: ridePriceCaption ?? "" })
+                    : undefined
+                  : footerPrice?.priceLabel
               }
               onPress={() => {
-                if (!canContinueWhere || (!isRide && waitsForPerson)) return;
-                if (!isRide) {
-                  // A time picked a while ago may have slipped too close:
-                  // say so and open the choice again.
-                  const { error: scheduleError } = resolveScheduledAt();
-                  if (scheduleError) {
-                    setError(scheduleError);
-                    setOpenSection("when");
-                    return;
-                  }
-                }
+                if (!canContinueWhere) return;
                 setError(null);
                 setStep(nextBookingStep(serviceKey, "where") ?? "review");
               }}
@@ -2371,9 +2420,19 @@ export default function BookingWizardScreen() {
 
         {step === "mobility" && serviceKey !== "protect_ride" && (
           <>
+            {/* The second screen of an Escort or a Dedicated agent, in the
+                form of a ride's (2026-12-22): how you travel, each way with
+                what it adds to the price; when; for whom; the price next
+                to the button. */}
+            <Text style={s.label}>{t("booking.mobilityHeading")}</Text>
             <OptionCard
               title={t("booking.vehProtego")}
               description={t("booking.vehProtegoDesc")}
+              price={
+                vehicleExtra !== null && vehicleExtra > 0.005
+                  ? t("booking.vehExtra", { fee: formatMoneyShort(vehicleExtra) })
+                  : undefined
+              }
               selected={mobility === "protego_vehicle"}
               onPress={() => setMobility("protego_vehicle")}
             />
@@ -2454,19 +2513,38 @@ export default function BookingWizardScreen() {
               </View>
             )}
 
+            {whenAndWho}
+
+            {error ? <Text style={s.error}>{error}</Text> : null}
             {mobility === null ? (
               <Text style={s.note}>{t("booking.chooseMobilityHint")}</Text>
             ) : mobility === "client_vehicle" && !canContinueMobility ? (
               <Text style={s.note}>{t("booking.confirmVehicleHint")}</Text>
             ) : null}
             <View style={s.grow} />
-            <Pressable
-              style={[s.button, !canContinueMobility && s.buttonDisabled]}
-              onPress={() => setStep("review")}
-              disabled={!canContinueMobility}
-            >
-              <Text style={s.buttonText}>{t("common.continue")}</Text>
-            </Pressable>
+            {/* Opened as "for someone else": no going on until the
+                client has said for whom. */}
+            {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
+            <BookingFooter
+              label={t("common.continue")}
+              disabled={!canContinueMobility || waitsForPerson}
+              price={footerPrice?.price ?? null}
+              priceCaption={footerPrice?.priceCaption ?? null}
+              priceLabel={footerPrice?.priceLabel}
+              onPress={() => {
+                if (!canContinueMobility || waitsForPerson) return;
+                // A time picked a while ago may have slipped too close:
+                // say so and open the choice again.
+                const { error: scheduleError } = resolveScheduledAt();
+                if (scheduleError) {
+                  setError(scheduleError);
+                  setOpenSection("when");
+                  return;
+                }
+                setError(null);
+                setStep("review");
+              }}
+            />
           </>
         )}
 
@@ -2502,6 +2580,7 @@ export default function BookingWizardScreen() {
                   <BookingReviewRow
                     label={t("booking.reviewPlace")}
                     value={pickupAddress}
+                    note={pickupDetails || null}
                     changeLabel={t("booking.reviewChange")}
                     onChange={() => changeFromReview(null)}
                   />
@@ -2515,38 +2594,29 @@ export default function BookingWizardScreen() {
                     changeLabel={t("booking.reviewChange")}
                     onChange={() => changeFromReview(null)}
                   />
+                  {/* How, when and for whom were said on one screen: they
+                      are read back on one row, with one way back to it. */}
                   <BookingReviewRow
-                    label={t("booking.mobilityTitle")}
-                    value={t(
-                      mobility === "protego_vehicle"
-                        ? "booking.vehProtego"
-                        : mobility === "client_vehicle"
-                          ? "booking.vehClient"
-                          : "booking.onFoot"
-                    )}
+                    label={t("booking.reviewChoices")}
+                    value={[
+                      t(
+                        mobility === "protego_vehicle"
+                          ? "booking.vehProtego"
+                          : mobility === "client_vehicle"
+                            ? "booking.vehClient"
+                            : "booking.onFoot"
+                      ),
+                      whenLabel,
+                      peopleLabel,
+                    ].join(" · ")}
                     changeLabel={t("booking.reviewChange")}
                     onChange={() => {
                       setError(null);
+                      setOpenSection(null);
                       setStep("mobility");
                     }}
+                    last
                   />
-                </>
-              )}
-              {isRide ? null : (
-                <>
-              <BookingReviewRow
-                label={t("booking.whenTitle")}
-                value={whenLabel}
-                changeLabel={t("booking.reviewChange")}
-                onChange={() => changeFromReview("when")}
-              />
-              <BookingReviewRow
-                label={t("booking.forWhomShort")}
-                value={peopleLabel}
-                changeLabel={t("booking.reviewChange")}
-                onChange={() => changeFromReview("people")}
-                last
-              />
                 </>
               )}
             </Card>
