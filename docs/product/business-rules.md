@@ -27,6 +27,8 @@ Componentele motorului, așa cum sunt definite în MASTERPROMPT §5D:
 
 > **Notă (confirmat, MASTERPROMPT v2.1 §2, decizia #11):** minimul de facturare la Escortă este confirmat la 1 oră, ca valoare implicită **configurabilă** din admin. Vezi `open-decisions.md` (#7 — rezolvat).
 
+> **Decizie de fondator, 2026-12-22 (schimbă decizia închisă 18 și pragul „Protecție cu ora 2h+” din decizia 4; de trecut în MASTERPROMPT v2.4):** treptele de durată. Însoțire (Escortă) se rezervă pentru 1 oră, 1,5 ore sau 2 ore; Agent dedicat (Protecție cu ora) pornește de la 3 ore. La Drum protejat, așteptarea la destinație și „agentul intră cu tine” se pot lua ca opțiune cel mult 30 de minute fiecare; pentru mai mult timp clientul ia Însoțire. Toate limitele stau în `pricing_config` (`min_billing_hours`, `max_booking_hours`, `wait_max_minutes`, `accompany_inside_max_minutes`), nu în aplicație, iar serverul le aplică la trimiterea rezervării (migrarea `20261222130001`). Tarifele pe oră nu s-au schimbat.
+
 Orice serviciu, în orice oraș, poate fi activat/dezactivat independent din admin (catalogul de servicii = switch-uri pe oraș, nu cod nou per val).
 
 ## 2. Ofertă și transparență de preț

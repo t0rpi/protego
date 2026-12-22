@@ -61,7 +61,7 @@ interface AddressFieldProps {
    * asks by kind (house, block with staircase and intercom, other),
    * "note" only a line of text. Either way only on request.
    */
-  details?: "place" | "note";
+  details?: "place" | "note" | "none";
 }
 
 /**
@@ -209,7 +209,9 @@ export function AddressField({
 
       {below}
 
-      {isAddressReady(value) ? <PlaceDetailsOnRequest mode={details} value={place} onChange={onPlaceChange} /> : null}
+      {details !== "none" && isAddressReady(value) ? (
+        <PlaceDetailsOnRequest mode={details} value={place} onChange={onPlaceChange} />
+      ) : null}
     </View>
   );
 }

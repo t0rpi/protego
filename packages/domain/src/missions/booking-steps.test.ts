@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bookingStepPosition, bookingSteps, nextBookingStep, previousBookingStep } from "./booking-steps";
 
 describe("bookingSteps", () => {
-  it("makes a ride two screens and the card", () => {
-    expect(bookingSteps("protect_ride")).toEqual(["where", "review", "payment", "result"]);
+  it("makes a ride three screens and the card: where, how, confirm", () => {
+    expect(bookingSteps("protect_ride")).toEqual(["where", "options", "review", "payment", "result"]);
   });
 
   it("keeps the step for how the client travels where it changes the price", () => {
@@ -13,8 +13,10 @@ describe("bookingSteps", () => {
 });
 
 describe("nextBookingStep", () => {
-  it("goes from the addresses straight to the review for a ride", () => {
-    expect(nextBookingStep("protect_ride", "where")).toBe("review");
+  it("goes from the addresses to the options for a ride, and from there to the review", () => {
+    expect(nextBookingStep("protect_ride", "where")).toBe("options");
+    expect(nextBookingStep("protect_ride", "options")).toBe("review");
+    expect(nextBookingStep("escort", "options")).toBeNull();
     expect(nextBookingStep("escort", "where")).toBe("mobility");
     expect(nextBookingStep("hourly", "mobility")).toBe("review");
   });
@@ -32,7 +34,8 @@ describe("nextBookingStep", () => {
 
 describe("previousBookingStep", () => {
   it("retraces the steps before the card", () => {
-    expect(previousBookingStep("protect_ride", "review")).toBe("where");
+    expect(previousBookingStep("protect_ride", "review")).toBe("options");
+    expect(previousBookingStep("protect_ride", "options")).toBe("where");
     expect(previousBookingStep("escort", "review")).toBe("mobility");
     expect(previousBookingStep("escort", "mobility")).toBe("where");
   });
@@ -51,9 +54,10 @@ describe("previousBookingStep", () => {
 
 describe("bookingStepPosition", () => {
   it("counts choosing the service as step 1", () => {
-    expect(bookingStepPosition("protect_ride", "where")).toEqual({ current: 2, total: 5 });
-    expect(bookingStepPosition("protect_ride", "review")).toEqual({ current: 3, total: 5 });
-    expect(bookingStepPosition("protect_ride", "result")).toEqual({ current: 5, total: 5 });
+    expect(bookingStepPosition("protect_ride", "where")).toEqual({ current: 2, total: 6 });
+    expect(bookingStepPosition("protect_ride", "options")).toEqual({ current: 3, total: 6 });
+    expect(bookingStepPosition("protect_ride", "review")).toEqual({ current: 4, total: 6 });
+    expect(bookingStepPosition("protect_ride", "result")).toEqual({ current: 6, total: 6 });
   });
 
   it("has one more step where the client says how they travel", () => {

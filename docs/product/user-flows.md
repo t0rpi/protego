@@ -17,6 +17,8 @@
 9. **Plată** — preautorizare pe card (Stripe); (split payment doar la Night, post-MVP).
 10. **Confirmare** — misiunea intră în coada dispeceratului pentru alocare agent.
 
+> **Drum protejat, din 2026-12-22:** pașii 2–7 stau pe trei ecrane, fiecare cu o singură treabă. (1) **Unde mergi** — destinația; locul de preluare e poziția telefonului, spusă pe un rând cu „Schimbă”; câmpul de adresă și harta apar doar când clientul vrea alt loc sau când telefonul nu dă poziția. (2) **Drumul tău** — opțiunile plătite la vedere, fiecare cu prețul ei; când; pentru cine; detaliile pentru agent; prețul stă lângă „Continuă” și se schimbă cu alegerile. (3) **Verifică și blochează** — traseul și alegerile pe două rânduri, întrebarea despre amenințare, prețul defalcat, un singur buton. Însoțire și Agent dedicat păstrează pașii de mai sus, cu pasul Mobilitate.
+
 ### Misiunea activă
 - Card agent vizibil clientului (poză, atestat, badge-uri, rating, vehicul).
 - **Cod unic de verificare** — clientul îl cere agentului la sosire; dacă nu se potrivește, clientul apasă SOS.

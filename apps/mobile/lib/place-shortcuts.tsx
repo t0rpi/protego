@@ -28,6 +28,13 @@ interface PlaceShortcutsProps {
   destination: ConfirmedAddress;
   /** A shortcut was chosen: the booking takes it as its destination. */
   onPick: (address: ConfirmedAddress) => void;
+  /**
+   * Which half to show. A ride asks only "where to" on its first screen
+   * ("shortcuts": saved places, station, airport, latest destinations)
+   * and offers to save the destination on the next one ("save"). Left
+   * out, both, as before.
+   */
+  part?: "all" | "shortcuts" | "save";
 }
 
 /** One address search, one token: what the search service bills by. */
@@ -55,7 +62,7 @@ const KIND_LABEL: Record<SavedPlaceKind, string> = {
  * next time. A saved place is kept only because the client asked for
  * it, only they can read it, and they can delete it from here.
  */
-export function PlaceShortcuts({ city, destination, onPick }: PlaceShortcutsProps) {
+export function PlaceShortcuts({ city, destination, onPick, part = "all" }: PlaceShortcutsProps) {
   const { t } = useTranslation();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -166,6 +173,7 @@ export function PlaceShortcuts({ city, destination, onPick }: PlaceShortcutsProp
   const ready = isAddressReady(destination);
 
   if (empty) {
+    if (part === "save") return null;
     if (saved.length === 0 && quick.length === 0 && recent.length === 0) return null;
     return (
       <View style={styles.block}>
@@ -228,7 +236,7 @@ export function PlaceShortcuts({ city, destination, onPick }: PlaceShortcutsProp
     );
   }
 
-  if (!ready) return null;
+  if (!ready || part === "shortcuts") return null;
 
   const toSave = SAVED_PLACE_KINDS.filter((kind) => !isSavedAs(saved, kind, destination));
   if (toSave.length === 0 && !note) return null;

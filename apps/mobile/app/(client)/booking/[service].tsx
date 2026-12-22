@@ -31,6 +31,7 @@ import {
   isThreatAnswered,
   keepsPlaceDetails,
   nextBookingStep,
+  pickupRowState,
   pinAddress,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
@@ -85,6 +86,7 @@ import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
 import { PlaceShortcuts } from "../../../lib/place-shortcuts";
+import { PlaceDetailsOnRequest } from "../../../lib/place-details-fields";
 import { computeRoute, geocodeAddress, reverseGeocodeForPin } from "../../../lib/places";
 import {
   getCurrentDevicePosition,
@@ -112,19 +114,28 @@ interface QuoteLine extends QuoteLineExtras {
   amount: number;
 }
 
+// The shortest bookings, until the settings arrive (the real ones are
+// pricing_config.min_billing_hours). Since 2026-12-22, by the founder's
+// decision: Escort up to two hours, Dedicated agent from three, so the
+// two never sell the same two hours at two prices.
 const MIN_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
   escort: 1,
-  hourly: 2,
+  hourly: 3,
 };
 
 // Escort is sold in 30-minute steps; Hourly stays by the hour. Which
 // durations are offered comes from pricing_config (the least billed,
 // the longest booking, the step: `blockDurationChoices`), and so does
 // the price of a step. This list is only what the screen starts from
-// until the settings arrive: an hour and an hour and a half, the
-// pilot's choices since the price steps of 2026-12-22 (audit P13).
-const ESCORT_DURATIONS: readonly number[] = [1, 1.5];
+// until the settings arrive: an hour, an hour and a half and two
+// hours, the pilot's choices since the price steps of 2026-12-22
+// (audit P13).
+const ESCORT_DURATIONS: readonly number[] = [1, 1.5, 2];
+
+// The longest a ride's pickup row says "finding where you are" before
+// the address field and the map are shown instead.
+const PICKUP_WAIT_MS = 5000;
 
 // The pilot runs in one city (MASTERPROMPT: oraș pilot Oradea); missions
 // and the pricing lookup both use it.
@@ -135,7 +146,7 @@ const PILOT_CITY = "Oradea";
 // pricing_config.max_booking_hours; this is the fallback.
 const MAX_DURATION: Record<ServiceKey, number> = {
   protect_ride: 1,
-  escort: 1.5,
+  escort: 2,
   hourly: 24,
 };
 
@@ -306,6 +317,8 @@ export default function BookingWizardScreen() {
     setPickerJump({ lat: point.lat, lng: point.lng, key: jumpCount.current });
   }
   const [durationHours, setDurationHours] = useState(preset.durationHours ?? MIN_DURATION[serviceKey]);
+  // Nobody chose the duration yet: the settings may still move the start.
+  const durationUnchosen = useRef(preset.durationHours === null);
   // Auto-computed from pickup/destination place ids (route-distance Edge
   // Function) — M7 QA founder decision: a client can't know the real
   // route km, so this is never typed manually anymore. Stays empty if
@@ -413,7 +426,25 @@ export default function BookingWizardScreen() {
   const [waitMaxMinutes, setWaitMaxMinutes] = useState<number | null>(null);
   const [accompanyMaxMinutes, setAccompanyMaxMinutes] = useState<number | null>(null);
   const [escortChoices, setEscortChoices] = useState<readonly number[]>(ESCORT_DURATIONS);
-  const [rideOptionsOpen, setRideOptionsOpen] = useState(false);
+  // The least a service sold by the hour is booked for (Dedicated agent).
+  const [hourlyMinHours, setHourlyMinHours] = useState(MIN_DURATION.hourly);
+  // A ride's pickup: one row with the phone's place, until the client
+  // asks for another one ("Schimbă") or the phone gives no position.
+  const [pickupEditing, setPickupEditing] = useState(false);
+  // The first look for the client's position, when the screen opens.
+  // While it lasts a ride says "finding where you are" on one row; it
+  // ends when the phone has answered, or after a few seconds, and never
+  // starts again: a later try (the field tapped, "try again") must not
+  // take the field away from under the client's finger.
+  const [pickupSettling, setPickupSettling] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setPickupSettling(false), PICKUP_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // A ride: what the drive is for and the note to the agent are optional
+  // and open from one row, unless the booking was opened from a card
+  // that already says what it is for.
+  const [contextOpen, setContextOpen] = useState(preset.contextKind !== null && preset.contextKind !== "usual");
   // The stop is offered only where pricing_config has a price for it.
   const [routeStopFee, setRouteStopFee] = useState<number | null>(null);
   const [routeStopMaxMinutes, setRouteStopMaxMinutes] = useState<number | null>(null);
@@ -863,6 +894,14 @@ export default function BookingWizardScreen() {
             // A duration the settings no longer offer gives way to the shortest one.
             setDurationHours((hours) => (choices.includes(hours) ? hours : choices[0]!));
           }
+        } else if (Number(data.min_billing_hours) > 0) {
+          // Sold by the hour: the counter starts at the least that is billed.
+          const least = Math.ceil(Number(data.min_billing_hours));
+          setHourlyMinHours(least);
+          // Nobody chose yet: start from the least the settings bill. A
+          // duration already chosen only moves up to it.
+          const unchosen = durationUnchosen.current;
+          setDurationHours((hours) => (unchosen ? least : Math.max(hours, least)));
         }
         setHoldExtraHours(Number(data.hold_extra_hours ?? 0));
         setCancelTerms({
@@ -1136,7 +1175,10 @@ export default function BookingWizardScreen() {
       if (isRide && places.destination && !destinationAddress && !destinationPlaceId) {
         setDestination(places.destination);
       }
-      if (places.durationHours !== null) setDurationHours(places.durationHours);
+      if (places.durationHours !== null) {
+        durationUnchosen.current = false;
+        setDurationHours(places.durationHours);
+      }
     };
   });
 
@@ -1272,6 +1314,20 @@ export default function BookingWizardScreen() {
       ? { origin: routePreview.origin, destination: routePreview.destination, encodedPolyline: routePreview.polyline }
       : null;
   const pickerShowsRoute = usePicker && pickerAvailable === true && routeForMap !== null && !adjustingPickup;
+  // "Finding where you are…" is said only for a few seconds: a phone that
+  // does not answer (the browser's question left open, a slow fix) must
+  // not keep the client from typing the address.
+  if (pickupSettling && gpsStatus !== "idle" && !locatingAddress) setPickupSettling(false);
+  // The row stands for the client's own position only: a place typed or
+  // put on the map by hand keeps its field and its map, as before.
+  const pickupCompact =
+    pickupRowState({
+      isRide,
+      editing: pickupEditing,
+      pickupReady: isAddressReady(pickup),
+      pickupFromOwnPosition: pickupFromLocation,
+      firstLookPending: pickupSettling,
+    }) !== "field";
   const canContinueWhere =
     isAddressReady(pickup) && (!isRide || isAddressReady(destination)) && !outsideServiceArea;
 
@@ -1489,7 +1545,9 @@ export default function BookingWizardScreen() {
       ? t(SERVICE_TITLE_KEY[serviceKey])
       : step === "mobility"
         ? t("booking.mobilityTitle")
-        : step === "review"
+        : step === "options"
+          ? t("booking.optionsStepTitle")
+          : step === "review"
           ? t("booking.reviewTitle")
           : t("pay.title");
 
@@ -1518,8 +1576,18 @@ export default function BookingWizardScreen() {
   function changeFromReview(section: "when" | "people" | null) {
     setError(null);
     setOpenSection(section);
-    setStep("where");
+    // A ride says when and for whom on its second screen.
+    setStep(isRide && section !== null ? "options" : "where");
   }
+
+  // The ride's options as the review says them back: by name, or "none".
+  const rideOptionsChosen = [
+    rideOptions.roundTrip && routeZone ? t("booking.optionRoundTrip") : null,
+    rideOptions.accompany ? t("booking.optionAccompanyMinutes", { minutes: rideOptions.accompanyMinutes }) : null,
+    rideOptions.wait ? t("booking.optionWaitMinutes", { minutes: rideOptions.waitMinutes }) : null,
+    rideOptions.routeStop && routeStopFee !== null ? t("booking.optionRouteStop") : null,
+  ].filter((name): name is string => name !== null);
+
 
   const stepPosition = bookingStepPosition(serviceKey, step);
 
@@ -1562,277 +1630,11 @@ export default function BookingWizardScreen() {
     );
   }
 
-  return (
-    <View style={s.container}>
-      <TopBar
-        title={stepTitle}
-        topInset={insets.top}
-        leading={
-          step === "payment" ? undefined : (
-            <BackButton label={t("common.back")} onPress={goBack}>
-              <Ionicons name="chevron-back" size={18} color={tokens.color.semantic.textSecondary} />
-            </BackButton>
-          )
-        }
-      />
-      <Stepper steps={stepPosition.total} current={stepPosition.current} />
-      <ScrollView contentContainerStyle={[s.scroll, s.scrollStep]} keyboardShouldPersistTaps="handled">
 
-        {step === "where" && (
-          <>
-            <Text style={s.label}>{t("booking.route")}</Text>
-            {rebook !== "none" ? (
-              <Text style={s.note} accessibilityLiveRegion="polite">
-                {t(
-                  rebook === "loading"
-                    ? "booking.againLoading"
-                    : rebook === "done"
-                      ? "booking.againDone"
-                      : "booking.againPartial"
-                )}
-              </Text>
-            ) : null}
-            {/* A ride starts from where the client is going (audit of
-                2026-12-11: B1): the pickup below fills in by itself
-                when their position is known well enough. Always in this
-                order, so that nothing moves under a finger when the
-                position arrives a second later. */}
-            {isRide ? (
-              <AddressField
-                dot="dim"
-                placeholder={t("booking.destPh")}
-                value={destination}
-                onChange={setDestination}
-                place={destinationPlace}
-                onPlaceChange={setDestinationPlace}
-                details="note"
-              />
-            ) : null}
-            {/* Saved places, the station and the airport, the latest
-                destinations (B7); once a destination is confirmed, the
-                offer to save it. */}
-            {isRide ? <PlaceShortcuts city={PILOT_CITY} destination={destination} onPick={setDestination} /> : null}
-            <AddressField
-              dot="gold"
-              placeholder={t("booking.pickupPh")}
-              value={pickup}
-              onChange={setPickup}
-              place={pickupPlace}
-              onPlaceChange={setPickupPlace}
-              onFocus={handlePickupFocus}
-              below={
-                usePicker ? (
-                  <View style={{ marginTop: tokens.spacing[2], gap: tokens.spacing[2] }}>
-                    <PickupMap
-                      height={280}
-                      moveTo={pickerJump}
-                      ownPosition={ownPosition}
-                      route={pickerShowsRoute ? routeForMap : null}
-                      onAdjustPickupPress={adjustPickupOnMap}
-                      onMoveStart={() => {
-                        pickerTouched.current = true;
-                        setPickerMoved(true);
-                        setPlaceLookup("none");
-                      }}
-                      onCenterChange={onPickerCenterChange}
-                      onMyLocationPress={onMyLocationPress}
-                      onAvailabilityChange={onPickerAvailability}
-                      labels={{
-                        ...mapLabels(t),
-                        myLocation: t("booking.mapMyLocation"),
-                        pin: t("booking.mapPin"),
-                        adjustPickup: t("booking.mapAdjustPickup"),
-                        routeOrigin: t("booking.mapRouteOrigin"),
-                        routeDestination: t("booking.mapRouteDestination"),
-                      }}
-                    />
-                    {pickerAvailable && pickerShowsRoute ? (
-                      <Text style={s.note}>{t("booking.mapRouteHint")}</Text>
-                    ) : pickerAvailable ? (
-                      <>
-                        {pickupPlaceId && !pickerMoved ? (
-                          // The address field may have scrolled off above
-                          // the map: what was confirmed is said here too.
-                          <Text style={s.note}>
-                            {t(
-                              pickupFromLocation
-                                ? pinInfo?.near
-                                  ? "booking.mapOwnPlaceNearHint"
-                                  : "booking.mapOwnPlaceHint"
-                                : pickupPinned && pinInfo?.near
-                                  ? "booking.mapConfirmedNearHint"
-                                  : "booking.mapConfirmedHint",
-                              { address: pickupAddress }
-                            )}
-                          </Text>
-                        ) : (
-                          <Text style={s.note}>
-                            {t(
-                              // The pin was moved: the button below confirms
-                              // the place under it. Not moved, and nothing
-                              // confirmed: how to say where, by what we know
-                              // of the client's position.
-                              pickerMoved
-                                ? "booking.mapPinHint"
-                                : locatingAddress || gpsStatus === "idle"
-                                  ? "booking.mapMoveHint"
-                                  : ownPosition
-                                    ? "booking.mapApproxHint"
-                                    : "booking.mapNoLocation"
-                            )}
-                          </Text>
-                        )}
-                        {placeLookup !== "none" ? (
-                          <Text style={s.error}>
-                            {t(placeLookup === "noAddress" ? "booking.mapNoAddress" : "booking.mapLookupError")}
-                          </Text>
-                        ) : null}
-                        {/* One way to confirm at a time (audit of
-                            2026-12-11: B2): the button belongs to a pin
-                            that was moved. A place typed and picked from
-                            the list, or the client's own position, is
-                            confirmed already. */}
-                        {pickerMoved ? (
-                          <Button
-                            variant={pickupPlaceId ? "ghost" : "primary"}
-                            label={t(
-                              confirmingPlace
-                                ? "booking.mapConfirming"
-                                : pickupPlaceId
-                                  ? "booking.mapConfirmNew"
-                                  : "booking.mapConfirm"
-                            )}
-                            loading={confirmingPlace}
-                            disabled={!pickerCenter || confirmingPlace}
-                            onPress={confirmPlaceOnMap}
-                          />
-                        ) : null}
-                        {/* The pin was brought back but not moved: the
-                            way to the destination is one tap away. */}
-                        {adjustingPickup && routeForMap && pickupPlaceId && !pickerMoved ? (
-                          <Button
-                            variant="ghost"
-                            label={t("booking.mapShowRoute")}
-                            onPress={() => setAdjustingPickup(false)}
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
-                  </View>
-                ) : null
-              }
-              hint={
-                locatingAddress ? (
-                  <Text style={s.note}>{t("booking.locatingAddress")}</Text>
-                ) : locationHintKey === "booking.locating" ? (
-                  <Text style={s.note}>{t(locationHintKey)}</Text>
-                ) : locationHintKey ? (
-                  <>
-                    <Pressable
-                      onPress={onLocationHintPress}
-                      accessibilityRole="button"
-                      accessibilityState={locationRefusedByBrowser ? { expanded: locationHelpOpen } : undefined}
-                    >
-                      <Text style={[s.note, { textDecorationLine: "underline" }]}>{t(locationHintKey)}</Text>
-                    </Pressable>
-                    {locationRefusedByBrowser && locationHelpOpen ? (
-                      <View style={[s.card, { gap: 8 }]}>
-                        <Text style={s.cardTitle}>{t("booking.locationHelpTitle")}</Text>
-                        <Text style={s.cardDesc}>{t("booking.locationHelpStep1")}</Text>
-                        <Text style={s.cardDesc}>{t("booking.locationHelpStep2")}</Text>
-                        <Text style={s.note}>{t("booking.locationHelpAfter")}</Text>
-                        <Pressable style={s.ghostButton} onPress={retryAfterHelp} accessibilityRole="button">
-                          <Text style={s.ghostButtonText}>{t("booking.locationHelpRetry")}</Text>
-                        </Pressable>
-                      </View>
-                    ) : null}
-                  </>
-                ) : null
-              }
-            />
-            {isRide ? (
-              <>
-                {distanceLoading ? (
-                  <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
-                ) : distanceKm ? (
-                  // Priced by zone: the client is told the zone, which is
-                  // what sets the price. The kilometres only pick it. With
-                  // the price itself next to "Continuă", the zone is said
-                  // there.
-                  rideBasePreview ? null : routeZone ? (
-                    <Text style={s.note}>
-                      {t("booking.zoneComputed", {
-                        zone: t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY }),
-                      })}
-                    </Text>
-                  ) : outsideServiceArea ? null : (
-                    <Text style={s.note}>{t("booking.distanceComputed", { km: distanceKm })}</Text>
-                  )
-                ) : distanceError ? (
-                  <Text style={s.note}>{t("booking.distanceUnavailable")}</Text>
-                ) : null}
-                {/* The way there, on a map of its own only where the
-                    pickup map is not on screen (the installed app, a
-                    browser without the real map): there it is the only
-                    map. In a browser the pickup map shows it. */}
-                {!(usePicker && pickerAvailable === true) && routePreview?.origin && routePreview.destination ? (
-                  <Map
-                    height={180}
-                    labels={mapLabels(t)}
-                    markers={[
-                      { id: "origin", kind: "origin", lat: routePreview.origin.lat, lng: routePreview.origin.lng },
-                      {
-                        id: "destination",
-                        kind: "destination",
-                        lat: routePreview.destination.lat,
-                        lng: routePreview.destination.lng,
-                      },
-                    ]}
-                    encodedPolyline={routePreview.polyline}
-                  />
-                ) : null}
-              </>
-            ) : (
-              <View>
-                <Text style={s.label}>
-                  {t(serviceKey === "escort" ? "booking.durationEscort" : "booking.durationHourly")}
-                </Text>
-                {serviceKey === "escort" ? (
-                  <View style={s.row}>
-                    {escortChoices.map((hours) => (
-                      <Chip
-                        key={hours}
-                        label={t("quote.minuteCount", { count: hours * 60 })}
-                        selected={durationHours === hours}
-                        onPress={() => setDurationHours(hours)}
-                      />
-                    ))}
-                    {/* The link to the next step up: past the longest
-                        Escort it is a Dedicated agent, cheaper by the hour. */}
-                    <Chip
-                      label={t("booking.durationLonger")}
-                      selected={false}
-                      onPress={() => router.replace("/booking/hourly")}
-                    />
-                  </View>
-                ) : (
-                  <Counter
-                    value={durationHours}
-                    min={MIN_DURATION[serviceKey]}
-                    max={MAX_DURATION[serviceKey]}
-                    onChange={setDurationHours}
-                    formatValue={(hours) => `${hours} h`}
-                    decrementLabel={t("common.decrease")}
-                    incrementLabel={t("common.increase")}
-                  />
-                )}
-                <Text style={s.note}>
-                  {t(serviceKey === "escort" ? "booking.durationNoteEscort" : "booking.durationNoteHourly")}
-                </Text>
-              </View>
-            )}
-            <Text style={s.note}>{t("booking.zoneNote")}</Text>
-
+  // When and for whom, as one piece: on the address screen for an Escort
+  // and a Dedicated agent, on the "how" screen for a ride (2026-12-22).
+  const whenAndWho = (
+    <>
             {/* When, and for whom (audit of 2026-12-11: B4, C1, D1).
                 Two labels that are right for most bookings as they
                 stand, "Acum" and "Doar eu"; tapping one opens, right
@@ -2048,6 +1850,322 @@ export default function BookingWizardScreen() {
               </View>
             ) : null}
 
+    </>
+  );
+
+  return (
+    <View style={s.container}>
+      <TopBar
+        title={stepTitle}
+        topInset={insets.top}
+        leading={
+          step === "payment" ? undefined : (
+            <BackButton label={t("common.back")} onPress={goBack}>
+              <Ionicons name="chevron-back" size={18} color={tokens.color.semantic.textSecondary} />
+            </BackButton>
+          )
+        }
+      />
+      <Stepper steps={stepPosition.total} current={stepPosition.current} />
+      <ScrollView contentContainerStyle={[s.scroll, s.scrollStep]} keyboardShouldPersistTaps="handled">
+
+        {step === "where" && (
+          <>
+            <Text style={s.label}>{t("booking.route")}</Text>
+            {rebook !== "none" ? (
+              <Text style={s.note} accessibilityLiveRegion="polite">
+                {t(
+                  rebook === "loading"
+                    ? "booking.againLoading"
+                    : rebook === "done"
+                      ? "booking.againDone"
+                      : "booking.againPartial"
+                )}
+              </Text>
+            ) : null}
+            {/* A ride starts from where the client is going (audit of
+                2026-12-11: B1): the pickup below fills in by itself
+                when their position is known well enough. Always in this
+                order, so that nothing moves under a finger when the
+                position arrives a second later. */}
+            {isRide ? (
+              <AddressField
+                dot="dim"
+                placeholder={t("booking.destPh")}
+                value={destination}
+                onChange={setDestination}
+                place={destinationPlace}
+                onPlaceChange={setDestinationPlace}
+                details="none"
+              />
+            ) : null}
+            {/* Saved places, the station and the airport, the latest
+                destinations (B7); once a destination is confirmed, the
+                offer to save it. */}
+            {isRide ? (
+              <PlaceShortcuts city={PILOT_CITY} destination={destination} onPick={setDestination} part="shortcuts" />
+            ) : null}
+            {/* A ride: the pickup is where the phone is, said on one row. The
+                field and the map with the pin open only when the client
+                wants another place, or when the phone gives no position
+                (2026-12-22: the first screen asked too much at once). */}
+            {pickupCompact ? (
+              <View style={[s.card, local.pickupRow]}>
+                <View style={local.pickupRowText}>
+                  <Text style={s.label}>{t("booking.pickupRowLabel")}</Text>
+                  <Text style={s.cardTitle} numberOfLines={2}>
+                    {!isAddressReady(pickup)
+                      ? t("booking.pickupRowLocating")
+                      : pinInfo?.near
+                        ? t("booking.pickupRowNear", { address: pickupAddress })
+                        : pickupAddress}
+                  </Text>
+                  {isAddressReady(pickup) ? (
+                    <Text style={s.note}>{t(pinInfo?.near ? "booking.pickupRowOwnNear" : "booking.pickupRowOwn")}</Text>
+                  ) : null}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("booking.pickupRowChangeLabel")}
+                  hitSlop={10}
+                  onPress={() => setPickupEditing(true)}
+                >
+                  <Text style={local.pickupChange}>{t("booking.pickupRowChange")}</Text>
+                </Pressable>
+              </View>
+            ) : (
+            <AddressField
+              dot="gold"
+              placeholder={t("booking.pickupPh")}
+              value={pickup}
+              onChange={setPickup}
+              place={pickupPlace}
+              onPlaceChange={setPickupPlace}
+              onFocus={handlePickupFocus}
+              details={isRide ? "none" : "place"}
+              below={
+                usePicker ? (
+                  <View style={{ marginTop: tokens.spacing[2], gap: tokens.spacing[2] }}>
+                    <PickupMap
+                      height={280}
+                      moveTo={pickerJump}
+                      ownPosition={ownPosition}
+                      route={pickerShowsRoute ? routeForMap : null}
+                      onAdjustPickupPress={adjustPickupOnMap}
+                      onMoveStart={() => {
+                        pickerTouched.current = true;
+                        setPickerMoved(true);
+                        setPlaceLookup("none");
+                      }}
+                      onCenterChange={onPickerCenterChange}
+                      onMyLocationPress={onMyLocationPress}
+                      onAvailabilityChange={onPickerAvailability}
+                      labels={{
+                        ...mapLabels(t),
+                        myLocation: t("booking.mapMyLocation"),
+                        pin: t("booking.mapPin"),
+                        adjustPickup: t("booking.mapAdjustPickup"),
+                        routeOrigin: t("booking.mapRouteOrigin"),
+                        routeDestination: t("booking.mapRouteDestination"),
+                      }}
+                    />
+                    {pickerAvailable && pickerShowsRoute ? (
+                      <Text style={s.note}>{t("booking.mapRouteHint")}</Text>
+                    ) : pickerAvailable ? (
+                      <>
+                        {pickupPlaceId && !pickerMoved ? (
+                          // The address field may have scrolled off above
+                          // the map: what was confirmed is said here too.
+                          <Text style={s.note}>
+                            {t(
+                              pickupFromLocation
+                                ? pinInfo?.near
+                                  ? "booking.mapOwnPlaceNearHint"
+                                  : "booking.mapOwnPlaceHint"
+                                : pickupPinned && pinInfo?.near
+                                  ? "booking.mapConfirmedNearHint"
+                                  : "booking.mapConfirmedHint",
+                              { address: pickupAddress }
+                            )}
+                          </Text>
+                        ) : (
+                          <Text style={s.note}>
+                            {t(
+                              // The pin was moved: the button below confirms
+                              // the place under it. Not moved, and nothing
+                              // confirmed: how to say where, by what we know
+                              // of the client's position.
+                              pickerMoved
+                                ? "booking.mapPinHint"
+                                : locatingAddress || gpsStatus === "idle"
+                                  ? "booking.mapMoveHint"
+                                  : ownPosition
+                                    ? "booking.mapApproxHint"
+                                    : "booking.mapNoLocation"
+                            )}
+                          </Text>
+                        )}
+                        {placeLookup !== "none" ? (
+                          <Text style={s.error}>
+                            {t(placeLookup === "noAddress" ? "booking.mapNoAddress" : "booking.mapLookupError")}
+                          </Text>
+                        ) : null}
+                        {/* One way to confirm at a time (audit of
+                            2026-12-11: B2): the button belongs to a pin
+                            that was moved. A place typed and picked from
+                            the list, or the client's own position, is
+                            confirmed already. */}
+                        {pickerMoved ? (
+                          <Button
+                            variant={pickupPlaceId ? "ghost" : "primary"}
+                            label={t(
+                              confirmingPlace
+                                ? "booking.mapConfirming"
+                                : pickupPlaceId
+                                  ? "booking.mapConfirmNew"
+                                  : "booking.mapConfirm"
+                            )}
+                            loading={confirmingPlace}
+                            disabled={!pickerCenter || confirmingPlace}
+                            onPress={confirmPlaceOnMap}
+                          />
+                        ) : null}
+                        {/* The pin was brought back but not moved: the
+                            way to the destination is one tap away. */}
+                        {adjustingPickup && routeForMap && pickupPlaceId && !pickerMoved ? (
+                          <Button
+                            variant="ghost"
+                            label={t("booking.mapShowRoute")}
+                            onPress={() => setAdjustingPickup(false)}
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
+                  </View>
+                ) : null
+              }
+              hint={
+                locatingAddress ? (
+                  <Text style={s.note}>{t("booking.locatingAddress")}</Text>
+                ) : locationHintKey === "booking.locating" ? (
+                  <Text style={s.note}>{t(locationHintKey)}</Text>
+                ) : locationHintKey ? (
+                  <>
+                    <Pressable
+                      onPress={onLocationHintPress}
+                      accessibilityRole="button"
+                      accessibilityState={locationRefusedByBrowser ? { expanded: locationHelpOpen } : undefined}
+                    >
+                      <Text style={[s.note, { textDecorationLine: "underline" }]}>{t(locationHintKey)}</Text>
+                    </Pressable>
+                    {locationRefusedByBrowser && locationHelpOpen ? (
+                      <View style={[s.card, { gap: 8 }]}>
+                        <Text style={s.cardTitle}>{t("booking.locationHelpTitle")}</Text>
+                        <Text style={s.cardDesc}>{t("booking.locationHelpStep1")}</Text>
+                        <Text style={s.cardDesc}>{t("booking.locationHelpStep2")}</Text>
+                        <Text style={s.note}>{t("booking.locationHelpAfter")}</Text>
+                        <Pressable style={s.ghostButton} onPress={retryAfterHelp} accessibilityRole="button">
+                          <Text style={s.ghostButtonText}>{t("booking.locationHelpRetry")}</Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </>
+                ) : null
+              }
+            />
+            )}
+            {isRide ? (
+              <>
+                {distanceLoading ? (
+                  <Text style={s.note}>{t("booking.distanceCalculating")}</Text>
+                ) : distanceKm ? (
+                  // Priced by zone: the client is told the zone, which is
+                  // what sets the price. The kilometres only pick it. With
+                  // the price itself next to "Continuă", the zone is said
+                  // there.
+                  rideBasePreview ? null : routeZone ? (
+                    <Text style={s.note}>
+                      {t("booking.zoneComputed", {
+                        zone: t(routeZone.key === "metro" ? "quote.zoneMetro" : "quote.zoneCity", { city: PILOT_CITY }),
+                      })}
+                    </Text>
+                  ) : outsideServiceArea ? null : (
+                    <Text style={s.note}>{t("booking.distanceComputed", { km: distanceKm })}</Text>
+                  )
+                ) : distanceError ? (
+                  <Text style={s.note}>{t("booking.distanceUnavailable")}</Text>
+                ) : null}
+                {/* The way there, on a map of its own only where the
+                    pickup map is not on screen (the installed app, a
+                    browser without the real map): there it is the only
+                    map. In a browser the pickup map shows it. */}
+                {!(usePicker && pickerAvailable === true && !pickupCompact) &&
+                routePreview?.origin &&
+                routePreview.destination ? (
+                  <Map
+                    height={180}
+                    labels={mapLabels(t)}
+                    markers={[
+                      { id: "origin", kind: "origin", lat: routePreview.origin.lat, lng: routePreview.origin.lng },
+                      {
+                        id: "destination",
+                        kind: "destination",
+                        lat: routePreview.destination.lat,
+                        lng: routePreview.destination.lng,
+                      },
+                    ]}
+                    encodedPolyline={routePreview.polyline}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <View>
+                <Text style={s.label}>
+                  {t(serviceKey === "escort" ? "booking.durationEscort" : "booking.durationHourly", { hours: hourlyMinHours })}
+                </Text>
+                {serviceKey === "escort" ? (
+                  <View style={s.row}>
+                    {escortChoices.map((hours) => (
+                      <Chip
+                        key={hours}
+                        label={t("quote.minuteCount", { count: hours * 60 })}
+                        selected={durationHours === hours}
+                        onPress={() => setDurationHours(hours)}
+                      />
+                    ))}
+                    {/* The link to the next step up: past the longest
+                        Escort it is a Dedicated agent, cheaper by the hour. */}
+                    <Chip
+                      label={t("booking.durationLonger")}
+                      selected={false}
+                      onPress={() => router.replace("/booking/hourly")}
+                    />
+                  </View>
+                ) : (
+                  <Counter
+                    value={durationHours}
+                    min={serviceKey === "hourly" ? hourlyMinHours : MIN_DURATION[serviceKey]}
+                    max={MAX_DURATION[serviceKey]}
+                    onChange={(hours) => {
+                      durationUnchosen.current = false;
+                      setDurationHours(hours);
+                    }}
+                    formatValue={(hours) => `${hours} h`}
+                    decrementLabel={t("common.decrease")}
+                    incrementLabel={t("common.increase")}
+                  />
+                )}
+                <Text style={s.note}>
+                  {t(serviceKey === "escort" ? "booking.durationNoteEscort" : "booking.durationNoteHourly", {
+                    hours: hourlyMinHours,
+                  })}
+                </Text>
+              </View>
+            )}
+            <Text style={s.note}>{t("booking.zoneNote")}</Text>
+
+            {/* A ride asks only where to on this screen; when and for whom are on the next one. */}
+            {isRide ? null : whenAndWho}
             {outsideServiceArea ? (
               <Text style={s.error}>{t("booking.outsideServiceArea")}</Text>
             ) : !canContinueWhere ? (
@@ -2057,10 +2175,12 @@ export default function BookingWizardScreen() {
             <View style={s.grow} />
             {/* Opened as "for someone else": no going on until the
                 client has said for whom. */}
-            {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
+            {waitsForPerson && !isRide ? (
+              <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text>
+            ) : null}
             <BookingFooter
               label={t("common.continue")}
-              disabled={!canContinueWhere || waitsForPerson}
+              disabled={!canContinueWhere || (!isRide && waitsForPerson)}
               price={rideBasePreview ? priceText(rideBasePreview.total) : null}
               priceCaption={ridePriceCaption}
               priceLabel={
@@ -2069,7 +2189,89 @@ export default function BookingWizardScreen() {
                   : undefined
               }
               onPress={() => {
-                if (!canContinueWhere || waitsForPerson) return;
+                if (!canContinueWhere || (!isRide && waitsForPerson)) return;
+                if (!isRide) {
+                  // A time picked a while ago may have slipped too close:
+                  // say so and open the choice again.
+                  const { error: scheduleError } = resolveScheduledAt();
+                  if (scheduleError) {
+                    setError(scheduleError);
+                    setOpenSection("when");
+                    return;
+                  }
+                }
+                setError(null);
+                setStep(nextBookingStep(serviceKey, "where") ?? "review");
+              }}
+            />
+          </>
+        )}
+
+        {step === "options" && isRide && (
+          <>
+            {/* Where from and where to, said back once, with the way to change them. */}
+            <Card>
+              <BookingReviewRow
+                label={t("booking.reviewFrom")}
+                value={pickupAddress}
+                changeLabel={t("booking.reviewChange")}
+                onChange={() => {
+                  setError(null);
+                  setPickupEditing(true);
+                  setStep("where");
+                }}
+              />
+              <BookingReviewRow
+                label={t("booking.reviewTo")}
+                value={destinationAddress}
+                changeLabel={t("booking.reviewChange")}
+                onChange={() => changeFromReview(null)}
+                last
+              />
+            </Card>
+
+            <Text style={s.label}>{t("booking.optionsHeading")}</Text>
+            <RideOptions
+              value={rideOptions}
+              onChange={setRideOptions}
+              rates={{
+                roundTripFee: routeZone ? (routeZone.nextLegPrice ?? routeZone.priceDay) : null,
+                waitFreeMinutes,
+                waitPerMinuteRate,
+                accompanyFee,
+                accompanyIncludedMinutes,
+                accompanyHourlyThresholdMinutes,
+                routeStopFee,
+                routeStopMaxMinutes,
+                waitMaxMinutes,
+                accompanyMaxMinutes,
+              }}
+            />
+
+            {whenAndWho}
+
+            <View>
+              <Text style={s.label}>{t("booking.detailsHeading")}</Text>
+              <PlaceDetailsOnRequest mode="place" value={pickupPlace} onChange={setPickupPlace} />
+              <PlaceDetailsOnRequest mode="note" value={destinationPlace} onChange={setDestinationPlace} />
+            </View>
+            <PlaceShortcuts city={PILOT_CITY} destination={destination} onPick={setDestination} part="save" />
+
+            {error ? <Text style={s.error}>{error}</Text> : null}
+            <View style={s.grow} />
+            {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
+            <BookingFooter
+              label={t("common.continue")}
+              disabled={waitsForPerson}
+              price={fullPreview ? priceText(fullPreview.total) : null}
+              priceCaption={ridePriceCaption}
+              priceLabel={
+                fullPreview
+                  ? t("booking.priceSoFar", { price: priceText(fullPreview.total), caption: ridePriceCaption ?? "" })
+                  : undefined
+              }
+              onPress={() => {
+                if (waitsForPerson) return;
                 // A time picked a while ago may have slipped too close:
                 // say so and open the choice again.
                 const { error: scheduleError } = resolveScheduledAt();
@@ -2079,7 +2281,7 @@ export default function BookingWizardScreen() {
                   return;
                 }
                 setError(null);
-                setStep(nextBookingStep(serviceKey, "where") ?? "review");
+                setStep("review");
               }}
             />
           </>
@@ -2193,17 +2395,24 @@ export default function BookingWizardScreen() {
             <Card>
               {isRide ? (
                 <>
+                  {/* A ride said everything on the two screens before:
+                      here it is read back on two rows, not asked again. */}
                   <BookingReviewRow
-                    label={t("booking.reviewFrom")}
-                    value={pickupAddress}
+                    label={t("booking.reviewRoute")}
+                    value={`${pickupAddress} → ${destinationAddress}`}
                     changeLabel={t("booking.reviewChange")}
                     onChange={() => changeFromReview(null)}
                   />
                   <BookingReviewRow
-                    label={t("booking.reviewTo")}
-                    value={destinationAddress}
+                    label={t("booking.reviewChoices")}
+                    value={[whenLabel, peopleLabel, ...rideOptionsChosen].join(" · ")}
                     changeLabel={t("booking.reviewChange")}
-                    onChange={() => changeFromReview(null)}
+                    onChange={() => {
+                      setError(null);
+                      setOpenSection(null);
+                      setStep("options");
+                    }}
+                    last
                   />
                 </>
               ) : (
@@ -2241,6 +2450,8 @@ export default function BookingWizardScreen() {
                   />
                 </>
               )}
+              {isRide ? null : (
+                <>
               <BookingReviewRow
                 label={t("booking.whenTitle")}
                 value={whenLabel}
@@ -2254,28 +2465,9 @@ export default function BookingWizardScreen() {
                 onChange={() => changeFromReview("people")}
                 last
               />
+                </>
+              )}
             </Card>
-
-            {isRide ? (
-              <RideOptions
-                value={rideOptions}
-                onChange={setRideOptions}
-                open={rideOptionsOpen}
-                onToggle={() => setRideOptionsOpen((open) => !open)}
-                rates={{
-                  roundTripFee: routeZone ? (routeZone.nextLegPrice ?? routeZone.priceDay) : null,
-                  waitFreeMinutes,
-                  waitPerMinuteRate,
-                  accompanyFee,
-                  accompanyIncludedMinutes,
-                  accompanyHourlyThresholdMinutes,
-                  routeStopFee,
-                  routeStopMaxMinutes,
-                  waitMaxMinutes,
-                  accompanyMaxMinutes,
-                }}
-              />
-            ) : null}
 
             <View>
               <Text style={s.label}>{t("booking.threatQ")}</Text>
@@ -2286,6 +2478,19 @@ export default function BookingWizardScreen() {
               <Text style={[s.note, local.underQuestion]}>{t("booking.threatHint")}</Text>
             </View>
 
+            {isRide && !contextOpen ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: false }}
+                aria-expanded={false}
+                onPress={() => setContextOpen(true)}
+                hitSlop={6}
+              >
+                <Text style={local.knownContextChange}>{t("booking.contextAdd")}</Text>
+              </Pressable>
+            ) : null}
+            {isRide && !contextOpen ? null : (
+            <>
             <View>
               <Text style={s.label}>{t("booking.kindQ")}</Text>
               {showContextKindQuestion ? (
@@ -2311,6 +2516,8 @@ export default function BookingWizardScreen() {
               value={contextDetails}
               onChangeText={setContextDetails}
             />
+            </>
+            )}
 
             {/* The price, with every line of it, before the one button.
                 Worked out here from the same settings the server uses;
@@ -2489,6 +2696,21 @@ const CONTEXT_KIND_LABEL: Record<ContextKind, string> = {
 };
 
 const local = StyleSheet.create({
+  // The pickup of a ride, on one row with "Schimbă".
+  pickupRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[3],
+  },
+  pickupRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  pickupChange: {
+    ...ui(700),
+    fontSize: tokens.typography.size.small,
+    color: tokens.color.base.goldHi,
+  },
   // The two labels under the addresses: when, and for whom.
   summaryRow: {
     flexDirection: "row",
