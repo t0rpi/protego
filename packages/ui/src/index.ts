@@ -41,6 +41,7 @@ export { ServiceCard } from "./components/ServiceCard";
 export { SituationTile } from "./components/SituationTile";
 export { TrustBar, TrustBarStrong } from "./components/TrustBar";
 export { SOSButton } from "./components/SOSButton";
+export { HoldPressable } from "./components/HoldPressable";
 export { Banner } from "./components/Banner";
 export type { BannerTone } from "./components/Banner";
 export { TopBar, BackButton, Stepper } from "./components/TopBar";

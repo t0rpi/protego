@@ -11,7 +11,7 @@ import {
   VEHICLE_CHECKLIST_PHOTO_KEYS,
   type VehiclePhotoKey,
 } from "@protego/domain";
-import { Banner, Map } from "@protego/ui";
+import { Banner, HoldPressable, Map } from "@protego/ui";
 import { describeAddons } from "../../../../lib/addons";
 import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
@@ -815,7 +815,9 @@ export default function MissionScreen() {
             </Pressable>
 
             <Text style={s.note}>{t("legal.not112")}</Text>
-            <Pressable
+            <HoldPressable
+              accessibilityRole="button"
+              accessibilityLabel={t("sos.holdLabel")}
               style={{
                 alignSelf: "center",
                 width: 58,
@@ -847,7 +849,7 @@ export default function MissionScreen() {
               }}
             >
               <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>SOS</Text>
-            </Pressable>
+            </HoldPressable>
           </>
         ) : null}
       </ScrollView>

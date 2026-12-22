@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, type PressableProps } from "react-native";
+import { HoldPressable } from "./HoldPressable";
 import { tokens } from "../tokens";
 import { ui } from "../typography";
 import { webOnly } from "../web";
@@ -18,11 +19,12 @@ interface SOSButtonProps extends Omit<PressableProps, "style" | "children"> {
  * always a 3-second hold with release = cancel (never a tap) — this
  * component only draws the states. Red here is the one place besides
  * errors where red is allowed. Always shown together with Disclaimer112.
+ * A HoldPressable, so a long touch in a phone's browser stays a press.
  */
 export function SOSButton({ size = "md", sublabel, holding, loading, disabled, ...pressableProps }: SOSButtonProps) {
   const lg = size === "lg";
   return (
-    <Pressable
+    <HoldPressable
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled), busy: Boolean(loading) }}
       disabled={disabled}
@@ -43,7 +45,7 @@ export function SOSButton({ size = "md", sublabel, holding, loading, disabled, .
           {lg && sublabel ? <Text style={styles.sublabel}>{sublabel}</Text> : null}
         </>
       )}
-    </Pressable>
+    </HoldPressable>
   );
 }
 

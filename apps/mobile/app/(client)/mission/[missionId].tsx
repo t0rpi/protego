@@ -21,7 +21,7 @@ import {
   type AgentSighting,
   type SosPoint,
 } from "@protego/domain";
-import { Banner, Button, Card, Disclaimer112, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
+import { Banner, Button, Card, Disclaimer112, HoldPressable, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
 import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-lines";
 import { supabase } from "../../../lib/supabase";
 import { mapLabels } from "../../../lib/maps";
@@ -997,7 +997,7 @@ export default function ClientMissionScreen() {
         {clientCanRaiseSos(mission.status) ? (
           <>
             <Disclaimer112 text={t("legal.not112")} compact />
-            <Pressable
+            <HoldPressable
               accessibilityRole="button"
               accessibilityLabel={t("sos.holdLabel")}
               style={{
@@ -1016,7 +1016,7 @@ export default function ClientMissionScreen() {
               onPressOut={cancelSosHold}
             >
               <Text style={{ color: "#fff", fontWeight: "800", fontSize: 20 }}>SOS</Text>
-            </Pressable>
+            </HoldPressable>
             <Text style={[s.note, local.sosHint]}>{t("sos.holdHint")}</Text>
           </>
         ) : null}
