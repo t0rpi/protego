@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { Badge, Banner, Disclaimer112, SOSButton, SectionLabel, ServiceCard, tokens, ui } from "@protego/ui";
+import { Badge, Banner, Button, Disclaimer112, SOSButton, SectionLabel, ServiceCard, tokens, ui } from "@protego/ui";
 import { BrandHeader } from "../../lib/brand-lockup";
 
 export type ShieldTool = "walk-with-me" | "circle" | "fake-call";
@@ -24,6 +24,9 @@ interface ShieldViewProps {
   countdown: number;
   /** The hold completed and the alert is being sent. */
   triggering: boolean;
+  /** The phone's place cannot be read now: an alert would go without it. */
+  locationOff: boolean;
+  onEnableLocation: () => void;
   onHoldStart: () => void;
   onHoldEnd: () => void;
   onOpenTool: (tool: ShieldTool) => void;
@@ -36,7 +39,17 @@ interface ShieldViewProps {
  * then the three tools. Pure presentation; the hold timer and the alert
  * itself live in the route file.
  */
-export function ShieldView({ enabled, holding, countdown, triggering, onHoldStart, onHoldEnd, onOpenTool }: ShieldViewProps) {
+export function ShieldView({
+  enabled,
+  holding,
+  countdown,
+  triggering,
+  locationOff,
+  onEnableLocation,
+  onHoldStart,
+  onHoldEnd,
+  onOpenTool,
+}: ShieldViewProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const chevron = <Ionicons name="chevron-forward" size={18} color={tokens.color.base.gold} />;
@@ -61,6 +74,12 @@ export function ShieldView({ enabled, holding, countdown, triggering, onHoldStar
             accessibilityLabel={`SOS — ${t("shield.sosHold")}`}
           />
           <Text style={styles.note}>{t("shield.sosNote")}</Text>
+          {locationOff && enabled !== false ? (
+            <View style={styles.locationOff}>
+              <Text style={styles.note}>{t("shield.locationOff")}</Text>
+              <Button label={t("shield.locationOn")} variant="ghost" size="sm" onPress={onEnableLocation} />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.pad}>
@@ -97,6 +116,10 @@ export function ShieldView({ enabled, holding, countdown, triggering, onHoldStar
 }
 
 const styles = StyleSheet.create({
+  locationOff: {
+    alignItems: "center",
+    gap: tokens.spacing[2],
+  },
   container: {
     flex: 1,
     backgroundColor: tokens.color.semantic.surfaceApp,

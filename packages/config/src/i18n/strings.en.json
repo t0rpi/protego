@@ -134,7 +134,7 @@
     "badge": "Shield · free",
     "sosHold": "hold for 3 seconds",
     "sosRelease": "release to cancel · {{n}}",
-    "sosNote": "The alert goes to PROTEGO dispatch with your location, and a dispatcher calls you as soon as possible.",
+    "sosNote": "The alert reaches PROTEGO dispatch. We also send where you are, if the phone can read it.",
     "gateNotice": "Shield is not active for your account yet.",
     "tools": "Shield tools",
     "wwmTitle": "Walk With Me",
@@ -142,18 +142,15 @@
     "circleTitle": "Trusted circle",
     "circleDesc": "The people who see your live location when it matters.",
     "fakeTitle": "Fake call",
-    "fakeDesc": "A scheduled “urgent call” so you can exit a situation gracefully."
+    "fakeDesc": "A scheduled “urgent call” so you can exit a situation gracefully.",
+    "locationOff": "Location is not on for PROTEGO: an alert would go without your location.",
+    "locationOn": "Turn location on"
   },
   "sos": {
-    "activePill": "SOS active · the dispatcher is calling you",
     "headline": "The alert has been sent.",
-    "body": "Your location is streaming live to dispatch. Stay where you are if it's safe. Your trusted circle received the live link.",
     "dispatcher": "Dispatcher",
-    "locationSent": "Location shared",
-    "circleNotified": "{{n}} people notified",
     "cancelFalse": "Cancel — false alarm",
     "call112": "Call 112",
-    "cancelled": "Alert cancelled. The dispatcher will confirm by phone.",
     "missionTitle": "The alert was sent to dispatch",
     "missionBody": "The alert is with PROTEGO dispatch, along with your mission's details. Stay somewhere safe and keep your phone close.",
     "ownLocationSent": "We also sent where you are now.",
@@ -161,7 +158,12 @@
     "someLocationSent": "The alert went out with a position on the map.",
     "locationNotSent": "We could not read where you are. Dispatch sees the mission's addresses.",
     "holdHint": "Hold for 3 seconds to send the alert to dispatch.",
-    "holdLabel": "SOS: hold for 3 seconds"
+    "holdLabel": "SOS: hold for 3 seconds",
+    "sentPill": "SOS sent",
+    "shieldBody": "The alert is with PROTEGO dispatch. If you can, stay somewhere safe and keep your phone close.",
+    "shieldLocationNotSent": "We could not read where you are, so dispatch does not have your location. If you are in danger, call 112 and say where you are.",
+    "shieldCancelled": "You cancelled the alert",
+    "agentBody": "The alert is with PROTEGO dispatch, with the mission's details. If you are in danger, call 112."
   },
   "wwm": {
     "intro": "Set how long your trip should take. If you don't check in on time, we contact your trusted circle; if no one answers, we alert dispatch.",

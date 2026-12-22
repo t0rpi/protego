@@ -134,7 +134,7 @@
     "badge": "Shield · gratuit",
     "sosHold": "ține apăsat 3 secunde",
     "sosRelease": "eliberează = anulezi · {{n}}",
-    "sosNote": "Alerta ajunge la dispeceratul PROTEGO, cu locația ta, iar un dispecer te sună cât mai repede.",
+    "sosNote": "Alerta ajunge la dispeceratul PROTEGO. Trimitem și locul în care ești, dacă telefonul îl poate citi.",
     "gateNotice": "Shield nu este încă activ pentru contul tău.",
     "tools": "Instrumente Shield",
     "wwmTitle": "Walk With Me",
@@ -142,18 +142,15 @@
     "circleTitle": "Cercul de încredere",
     "circleDesc": "Persoanele care văd locația ta live când contează.",
     "fakeTitle": "Apel fals",
-    "fakeDesc": "Un „apel urgent” programat, ca să ieși elegant din situație."
+    "fakeDesc": "Un „apel urgent” programat, ca să ieși elegant din situație.",
+    "locationOff": "Locația nu e pornită pentru PROTEGO: o alertă ar pleca fără locul tău.",
+    "locationOn": "Pornește locația"
   },
   "sos": {
-    "activePill": "SOS activ · dispecerul te sună",
     "headline": "Alerta a fost transmisă.",
-    "body": "Locația ta se transmite live către dispecerat. Rămâi pe loc dacă e sigur. Cercul tău de încredere a primit link-ul live.",
     "dispatcher": "Dispecer",
-    "locationSent": "Locație transmisă",
-    "circleNotified": "{{n}} persoane notificate",
     "cancelFalse": "Anulează — alarmă falsă",
     "call112": "Sună 112",
-    "cancelled": "Alertă anulată. Dispecerul confirmă telefonic.",
     "missionTitle": "Alerta a fost trimisă dispeceratului",
     "missionBody": "Alerta e la dispeceratul PROTEGO, cu datele misiunii tale. Rămâi într-un loc sigur și ține telefonul aproape.",
     "ownLocationSent": "Am trimis și locul în care ești acum.",
@@ -161,7 +158,12 @@
     "someLocationSent": "Alerta a plecat cu o poziție pe hartă.",
     "locationNotSent": "Nu am putut citi locul în care ești. Dispeceratul vede adresele misiunii.",
     "holdHint": "Ține apăsat 3 secunde ca să trimiți alerta la dispecerat.",
-    "holdLabel": "SOS: ține apăsat 3 secunde"
+    "holdLabel": "SOS: ține apăsat 3 secunde",
+    "sentPill": "SOS trimis",
+    "shieldBody": "Alerta e la dispeceratul PROTEGO. Dacă poți, rămâi într-un loc sigur și ține telefonul aproape.",
+    "shieldLocationNotSent": "Nu am putut citi locul în care ești, deci dispeceratul nu îl are. Dacă ești în pericol, sună la 112 și spune unde ești.",
+    "shieldCancelled": "Ai anulat alerta",
+    "agentBody": "Alerta e la dispeceratul PROTEGO, cu datele misiunii. Dacă ești în pericol, sună la 112."
   },
   "wwm": {
     "intro": "Setezi cât durează drumul. Dacă nu confirmi sosirea la timp, îți contactăm cercul de încredere; dacă nu răspunde nimeni, alertăm dispeceratul.",
