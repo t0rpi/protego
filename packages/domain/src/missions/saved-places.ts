@@ -4,7 +4,7 @@
  * (the station, the airport) and the destinations of their latest
  * missions. Pure rules; the screen does the reading and the lookups.
  */
-import type { AddressPrecision } from "../address/precision";
+import { addressPrecision, type AddressPrecision } from "../address/precision";
 import type { RebookedAddress } from "./mission-end";
 
 export type SavedPlaceKind = "home" | "work";
@@ -124,4 +124,41 @@ export function recentDestinations(
     if (recent.length >= limit) break;
   }
   return recent;
+}
+
+/** A suggestion of the address search, as far as a quick place needs it. */
+export interface PlaceSuggestion {
+  place_id: string;
+  description: string;
+  types?: readonly string[];
+  has_street_number?: boolean;
+  location?: { lat: number; lng: number };
+}
+
+/**
+ * The place a quick shortcut stands for, from what the address search
+ * suggests for its text: the first suggestion that is a place an agent
+ * can be sent to (a named place or a numbered address), under the name
+ * the search gives it — "Gara Oradea, Piața București, Oradea, România".
+ *
+ * The search is used, and not the plain address lookup, because a
+ * station or an airport is a name, not an address: seen on the real map
+ * on 2026-12-22, the lookup of "Gara Oradea" answered with the name of
+ * the district around it. Null when nothing suggested will do.
+ */
+export function quickPlaceFromSuggestions(
+  suggestions: readonly PlaceSuggestion[]
+): { address: string; placeId: string; precision: "exact"; numberStatus: null; point: { lat: number; lng: number } | null } | null {
+  for (const suggestion of suggestions) {
+    if (!suggestion.place_id || !suggestion.description?.trim()) continue;
+    if (addressPrecision(suggestion.types ?? [], suggestion.has_street_number === true) !== "exact") continue;
+    return {
+      address: suggestion.description.trim(),
+      placeId: suggestion.place_id,
+      precision: "exact",
+      numberStatus: null,
+      point: suggestion.location ?? null,
+    };
+  }
+  return null;
 }

@@ -21,12 +21,20 @@ export type { AddressLookup, PaymentRow, RebookedAddress } from "./missions/miss
 export {
   isSavedAs,
   placeToSave,
+  quickPlaceFromSuggestions,
   quickPlacesFor,
   recentDestinations,
   SAVED_PLACE_KINDS,
   savedPlaceAsAddress,
 } from "./missions/saved-places";
-export type { ConfirmedPlace, QuickPlace, QuickPlaceKey, SavedPlace, SavedPlaceKind } from "./missions/saved-places";
+export type {
+  ConfirmedPlace,
+  PlaceSuggestion,
+  QuickPlace,
+  QuickPlaceKey,
+  SavedPlace,
+  SavedPlaceKind,
+} from "./missions/saved-places";
 export type { AssignedAgentFacts, AssignedAgentInput, WaitOutcome } from "./missions/assigned-agent";
 
 export {
