@@ -6,6 +6,8 @@ interface BookingReviewRowProps {
   label: string;
   /** What was chosen. */
   value: string;
+  /** A smaller line under it: the staircase and intercom of an address. */
+  note?: string | null;
   /** "Modifică"; left out, the row cannot be changed from here. */
   changeLabel?: string;
   onChange?: () => void;
@@ -17,7 +19,7 @@ interface BookingReviewRowProps {
  * 2026-12-11, proposal G1): something the client chose on the way, said
  * back to them, with a way to go and change it.
  */
-export function BookingReviewRow({ label, value, changeLabel, onChange, last }: BookingReviewRowProps) {
+export function BookingReviewRow({ label, value, note, changeLabel, onChange, last }: BookingReviewRowProps) {
   return (
     <View style={[styles.row, last ? null : styles.divider]}>
       <View style={styles.text}>
@@ -25,6 +27,11 @@ export function BookingReviewRow({ label, value, changeLabel, onChange, last }: 
         <Text style={styles.value} numberOfLines={2}>
           {value}
         </Text>
+        {note ? (
+          <Text style={styles.note} numberOfLines={2}>
+            {note}
+          </Text>
+        ) : null}
       </View>
       {onChange && changeLabel ? (
         <Pressable
@@ -65,6 +72,11 @@ const styles = StyleSheet.create({
     ...ui(600),
     fontSize: tokens.typography.size.small,
     color: tokens.color.semantic.textPrimary,
+  },
+  note: {
+    ...ui(500),
+    fontSize: tokens.typography.size.caption,
+    color: tokens.color.semantic.textSecondary,
   },
   change: {
     minHeight: 36,

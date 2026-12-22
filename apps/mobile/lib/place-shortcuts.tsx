@@ -67,6 +67,10 @@ export function PlaceShortcuts({ city, destination, onPick, part = "all" }: Plac
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const [saved, setSaved] = useState<SavedPlace[]>([]);
+  // The saved places have been read. Until then nobody can tell whether
+  // this destination is one of them, so saving it is not offered yet:
+  // "Salvează ca Acasă" must not flash next to the client's own home.
+  const [savedRead, setSavedRead] = useState(false);
   const [quick, setQuick] = useState<QuickPlace[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -93,6 +97,7 @@ export function PlaceShortcuts({ city, destination, onPick, part = "all" }: Plac
           (row.kind === "home" || row.kind === "work") && (row.precision === "exact" || row.precision === "street")
       );
       setSaved(own);
+      setSavedRead(true);
       setQuick(quickPlacesFor(setting.data?.value ?? null, city));
       setRecent(recentDestinations(missions.data ?? [], own));
     })();
@@ -236,7 +241,7 @@ export function PlaceShortcuts({ city, destination, onPick, part = "all" }: Plac
     );
   }
 
-  if (!ready || part === "shortcuts") return null;
+  if (!ready || part === "shortcuts" || !savedRead) return null;
 
   const toSave = SAVED_PLACE_KINDS.filter((kind) => !isSavedAs(saved, kind, destination));
   if (toSave.length === 0 && !note) return null;

@@ -31,12 +31,14 @@ import {
   isThreatAnswered,
   keepsPlaceDetails,
   nextBookingStep,
+  parsePlaceDetails,
   pickupRowState,
   pinAddress,
   OUTSIDE_SERVICE_AREA_CODE,
   parseBookingPreset,
   parsePricingZones,
   rebookedAddress,
+  rememberedPlaceDetails,
   previousBookingStep,
   pricingConfigFromRow,
   pricingZoneFor,
@@ -44,6 +46,7 @@ import {
   type AddressPrecision,
   type BookingStep,
   type DetailedPlace,
+  type EarlierPlace,
   type LatLng,
   type PlaceDetails,
   type PricingConfig,
@@ -251,6 +254,14 @@ export default function BookingWizardScreen() {
   const [destinationPlace, setDestinationPlace] = useState<PlaceDetails>(EMPTY_PLACE_DETAILS);
   const pickupDetails = composePlaceDetails(pickupPlace);
   const destinationDetails = composePlaceDetails(destinationPlace);
+  // What the client said about the pickup on earlier missions (block,
+  // staircase, intercom): offered again at the same place, so it is typed
+  // once. Null until read. Their own missions only, no lookup on any map.
+  const [earlierPickups, setEarlierPickups] = useState<EarlierPlace[] | null>(null);
+  // The details on screen were brought from an earlier mission and the
+  // client has not touched them yet.
+  const [pickupRemembered, setPickupRemembered] = useState(false);
+  const rememberedTriedFor = useRef<string | null>(null);
   // Where the confirmed pickup address is on the map: the pin the client
   // set, or the point a lookup returned. Kept on this screen only for
   // now; sending it with the mission is the next step and needs a
@@ -985,10 +996,71 @@ export default function BookingWizardScreen() {
       const place: DetailedPlace = { address: next.address, point: next.point ?? null };
       if (pickupDetailsFor.current && !keepsPlaceDetails(pickupDetailsFor.current, place)) {
         setPickupPlace(EMPTY_PLACE_DETAILS);
+        setPickupRemembered(false);
       }
       pickupDetailsFor.current = place;
     }
   }
+  // The client typed or changed the details: they are theirs from now on.
+  function editPickupPlace(next: PlaceDetails) {
+    setPickupRemembered(false);
+    setPickupPlace(next);
+  }
+
+  // The client's own earlier missions that said something about their
+  // pickup, newest first. Read once; a failed read only means nothing is
+  // offered.
+  const rememberForClient = session?.user.id ?? null;
+  useEffect(() => {
+    if (!rememberForClient) return;
+    let cancelled = false;
+    supabase
+      .from("missions")
+      .select("pickup_address, pickup_lat, pickup_lng, pickup_details")
+      .eq("client_id", rememberForClient)
+      .not("pickup_details", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : [];
+        setEarlierPickups(
+          rows
+            .filter((row) => typeof row.pickup_address === "string" && typeof row.pickup_details === "string")
+            .map((row) => ({
+              address: row.pickup_address as string,
+              point:
+                typeof row.pickup_lat === "number" && typeof row.pickup_lng === "number"
+                  ? { lat: row.pickup_lat, lng: row.pickup_lng }
+                  : null,
+              details: row.pickup_details,
+            }))
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rememberForClient]);
+
+  // A confirmed pickup the client was taken from before: what they said
+  // then is put back in the form, once, and only if they have not said
+  // anything about this place yet. Tried again when the point of the
+  // address becomes known (a pin a few metres off is the same building).
+  const pickupReady = isAddressReady(pickup);
+  const pickupPointKnown = pickupPoint !== null;
+  useEffect(() => {
+    if (!earlierPickups || !pickupReady) return;
+    const key = `${pickupAddress}|${pickupPointKnown ? "point" : ""}`;
+    if (rememberedTriedFor.current === key) return;
+    rememberedTriedFor.current = key;
+    if (pickupDetails) return;
+    const line = rememberedPlaceDetails({ address: pickupAddress, point: pickupPoint }, earlierPickups);
+    if (!line) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- filling the form from the client's last mission when the address and the earlier missions are both known is the point */
+    setPickupPlace(parsePlaceDetails(line));
+    setPickupRemembered(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [earlierPickups, pickupReady, pickupAddress, pickupPointKnown, pickupPoint, pickupDetails]);
 
   // The client's own position, good to a doorway, taken as the pickup
   // without asking (B1). One lookup, like a place confirmed by hand.
@@ -1896,7 +1968,7 @@ export default function BookingWizardScreen() {
                 onChange={setDestination}
                 place={destinationPlace}
                 onPlaceChange={setDestinationPlace}
-                details="none"
+                details="note"
               />
             ) : null}
             {/* Saved places, the station and the airport, the latest
@@ -1910,7 +1982,8 @@ export default function BookingWizardScreen() {
                 wants another place, or when the phone gives no position
                 (2026-12-22: the first screen asked too much at once). */}
             {pickupCompact ? (
-              <View style={[s.card, local.pickupRow]}>
+              <View style={s.card}>
+               <View style={local.pickupRow}>
                 <View style={local.pickupRowText}>
                   <Text style={s.label}>{t("booking.pickupRowLabel")}</Text>
                   <Text style={s.cardTitle} numberOfLines={2}>
@@ -1932,6 +2005,17 @@ export default function BookingWizardScreen() {
                 >
                   <Text style={local.pickupChange}>{t("booking.pickupRowChange")}</Text>
                 </Pressable>
+               </View>
+                {/* What no map knows about the place, right with the address
+                    (2026-12-22: it sat on the next screen, away from it). */}
+                {isAddressReady(pickup) ? (
+                  <PlaceDetailsOnRequest
+                    mode="place"
+                    value={pickupPlace}
+                    onChange={editPickupPlace}
+                    remembered={pickupRemembered}
+                  />
+                ) : null}
               </View>
             ) : (
             <AddressField
@@ -1940,9 +2024,10 @@ export default function BookingWizardScreen() {
               value={pickup}
               onChange={setPickup}
               place={pickupPlace}
-              onPlaceChange={setPickupPlace}
+              onPlaceChange={editPickupPlace}
+              placeRemembered={pickupRemembered}
               onFocus={handlePickupFocus}
-              details={isRide ? "none" : "place"}
+              details="place"
               below={
                 usePicker ? (
                   <View style={{ marginTop: tokens.spacing[2], gap: tokens.spacing[2] }}>
@@ -2214,6 +2299,7 @@ export default function BookingWizardScreen() {
               <BookingReviewRow
                 label={t("booking.reviewFrom")}
                 value={pickupAddress}
+                note={pickupDetails || null}
                 changeLabel={t("booking.reviewChange")}
                 onChange={() => {
                   setError(null);
@@ -2224,6 +2310,7 @@ export default function BookingWizardScreen() {
               <BookingReviewRow
                 label={t("booking.reviewTo")}
                 value={destinationAddress}
+                note={destinationDetails || null}
                 changeLabel={t("booking.reviewChange")}
                 onChange={() => changeFromReview(null)}
                 last
@@ -2250,11 +2337,6 @@ export default function BookingWizardScreen() {
 
             {whenAndWho}
 
-            <View>
-              <Text style={s.label}>{t("booking.detailsHeading")}</Text>
-              <PlaceDetailsOnRequest mode="place" value={pickupPlace} onChange={setPickupPlace} />
-              <PlaceDetailsOnRequest mode="note" value={destinationPlace} onChange={setDestinationPlace} />
-            </View>
             <PlaceShortcuts city={PILOT_CITY} destination={destination} onPick={setDestination} part="save" />
 
             {error ? <Text style={s.error}>{error}</Text> : null}

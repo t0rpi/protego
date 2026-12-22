@@ -247,6 +247,7 @@
     "placeKindQuestion": "What kind of place is it?",
     "placeDetailsAdd": "Add block, staircase, intercom",
     "placeNoteAdd": "Add a note for the destination",
+    "placeDetailsRemembered": "From your last booking. Tap to change.",
     "placeNotePh": "Where exactly the agent leaves you: the entrance, the name of the place",
     "placeHouse": "House",
     "placeBlock": "Block of flats",
@@ -445,7 +446,6 @@
     "pickupRowOwnNear": "Where you are now. The agent gets the exact point.",
     "optionsStepTitle": "Your ride",
     "optionsHeading": "Anything else for the ride?",
-    "detailsHeading": "Details for the agent (optional)",
     "reviewRoute": "Route",
     "reviewChoices": "Your choices",
     "contextAdd": "+ Tell the agent what the ride is for (optional)"

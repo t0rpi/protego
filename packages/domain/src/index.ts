@@ -140,10 +140,12 @@ export {
   composePlaceDetails,
   EMPTY_PLACE_DETAILS,
   keepsPlaceDetails,
+  parsePlaceDetails,
   PLACE_DETAILS_MAX_LENGTH,
+  rememberedPlaceDetails,
   SAME_PLACE_RADIUS_METERS,
 } from "./address/details";
-export type { DetailedPlace, PlaceDetails, PlaceKind } from "./address/details";
+export type { DetailedPlace, EarlierPlace, PlaceDetails, PlaceKind } from "./address/details";
 
 export { summarizeFunnel } from "./reports/funnel";
 export type { FunnelLine, FunnelRow, FunnelSummary } from "./reports/funnel";
