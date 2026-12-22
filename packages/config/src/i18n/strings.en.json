@@ -669,7 +669,10 @@
     "invoice": "Invoice",
     "invoiceSent": "Invoice + PDF report re-sent by email.",
     "emptyTitle": "No missions yet",
-    "emptyDesc": "Your first mission will appear here, with report and invoice."
+    "emptyDesc": "Your first mission will appear here, with report and invoice.",
+    "open": "View mission",
+    "rated": "Your rating: {{stars}} out of 5",
+    "notRated": "You have not rated it yet."
   },
   "profile": {
     "title": "Profile",

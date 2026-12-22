@@ -669,7 +669,10 @@
     "invoice": "Factura",
     "invoiceSent": "Factura + raportul PDF, retrimise pe email.",
     "emptyTitle": "Nicio misiune încă",
-    "emptyDesc": "Prima ta misiune va apărea aici, cu raport și factură."
+    "emptyDesc": "Prima ta misiune va apărea aici, cu raport și factură.",
+    "open": "Vezi misiunea",
+    "rated": "Nota ta: {{stars}} din 5",
+    "notRated": "Nu ai dat încă o notă."
   },
   "profile": {
     "title": "Profil",
