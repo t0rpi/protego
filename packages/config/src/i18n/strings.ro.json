@@ -420,7 +420,19 @@
     "addressTooVague": "Adresa e prea generală. Alege o stradă sau un loc anume, de exemplu un hotel sau gara.",
     "againLoading": "Aducem datele rezervării trecute…",
     "againDone": "Am completat din rezervarea trecută. Poți schimba orice.",
-    "againPartial": "Nu am regăsit pe hartă o adresă din rezervarea trecută. Scrie-o din nou."
+    "againPartial": "Nu am regăsit pe hartă o adresă din rezervarea trecută. Scrie-o din nou.",
+    "placeHome": "Acasă",
+    "placeWork": "Serviciu",
+    "placeStation": "Gară",
+    "placeAirport": "Aeroport",
+    "placeRecent": "Ultimele destinații",
+    "placeLooking": "Căutăm adresa pe hartă…",
+    "placeNotFound": "Nu am găsit adresa pe hartă. Scrie-o mai sus.",
+    "placeSaveAs": "Salvează ca {{place}}",
+    "placeSaved": "Adresa e salvată ca {{place}}. O vede doar contul tău și o poți șterge oricând.",
+    "placeRemove": "Șterge adresa salvată: {{place}}",
+    "placeRemoved": "Adresa salvată ca {{place}} a fost ștearsă.",
+    "placeSaveError": "Nu am putut face asta acum. Încearcă din nou."
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",

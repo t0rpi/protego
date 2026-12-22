@@ -83,6 +83,7 @@ import { formatDayLabel, formatTime } from "../../../lib/format";
 import { showNotice } from "../../../lib/notice";
 import { PaymentStep, type PaymentPhase } from "../../../lib/payment-step";
 import { AddressField, isAddressReady, type ConfirmedAddress, type NumberStatus } from "../../../lib/address-field";
+import { PlaceShortcuts } from "../../../lib/place-shortcuts";
 import { computeRoute, geocodeAddress, reverseGeocodeForPin } from "../../../lib/places";
 import {
   getCurrentDevicePosition,
@@ -1578,6 +1579,10 @@ export default function BookingWizardScreen() {
                 details="note"
               />
             ) : null}
+            {/* Saved places, the station and the airport, the latest
+                destinations (B7); once a destination is confirmed, the
+                offer to save it. */}
+            {isRide ? <PlaceShortcuts city={PILOT_CITY} destination={destination} onPick={setDestination} /> : null}
             <AddressField
               dot="gold"
               placeholder={t("booking.pickupPh")}

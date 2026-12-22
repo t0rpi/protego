@@ -1518,6 +1518,50 @@ export type Database = {
           },
         ]
       }
+      saved_places: {
+        Row: {
+          address: string
+          created_at: string
+          id: string
+          kind: string
+          lat: number | null
+          lng: number | null
+          owner_id: string
+          place_id: string
+          precision: string
+        }
+        Insert: {
+          address: string
+          created_at?: string
+          id?: string
+          kind: string
+          lat?: number | null
+          lng?: number | null
+          owner_id?: string
+          place_id: string
+          precision: string
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          lat?: number | null
+          lng?: number | null
+          owner_id?: string
+          place_id?: string
+          precision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_places_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       service_city_status: {
         Row: {
           city: string

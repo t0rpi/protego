@@ -420,7 +420,19 @@
     "addressTooVague": "This address is too general. Choose a street or a specific place, such as a hotel or the station.",
     "againLoading": "Bringing in your earlier booking…",
     "againDone": "Filled in from your earlier booking. You can change anything.",
-    "againPartial": "We could not find an address from your earlier booking on the map. Please type it again."
+    "againPartial": "We could not find an address from your earlier booking on the map. Please type it again.",
+    "placeHome": "Home",
+    "placeWork": "Work",
+    "placeStation": "Station",
+    "placeAirport": "Airport",
+    "placeRecent": "Latest destinations",
+    "placeLooking": "Looking the address up on the map…",
+    "placeNotFound": "We could not find the address on the map. Please type it above.",
+    "placeSaveAs": "Save as {{place}}",
+    "placeSaved": "The address is saved as {{place}}. Only your account sees it, and you can delete it at any time.",
+    "placeRemove": "Delete the saved address: {{place}}",
+    "placeRemoved": "The address saved as {{place}} was deleted.",
+    "placeSaveError": "We could not do that just now. Please try again."
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",
