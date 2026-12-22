@@ -2031,6 +2031,7 @@ export type Database = {
           distance_km: number | null
           dress_code: Database["public"]["Enums"]["mission_dress_code"] | null
           duration_hours: number | null
+          is_team_lead: boolean | null
           mission_id: string | null
           mission_status: Database["public"]["Enums"]["mission_status"] | null
           mobility: Database["public"]["Enums"]["mission_mobility"] | null
@@ -2057,6 +2058,7 @@ export type Database = {
           scheduled_at: string | null
           service_key: string | null
           started_at: string | null
+          team_accepted: number | null
           verification_code: string | null
           wait_at_destination_minutes: number | null
         }
@@ -2325,6 +2327,15 @@ export type Database = {
           held_since: string
           kind: string
           stripe_payment_intent_id: string
+        }[]
+      }
+      mission_team: {
+        Args: { p_mission_id: string }
+        Returns: {
+          accepted_at: string
+          agent_name: string
+          is_lead: boolean
+          is_me: boolean
         }[]
       }
       missions_awaiting_charge: { Args: never; Returns: number }

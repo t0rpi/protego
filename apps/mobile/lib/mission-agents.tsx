@@ -31,6 +31,26 @@ export async function fetchMissionAgents(missionId: string): Promise<AssignedAge
 }
 
 /**
+ * While a team is still filling (the mission is paid and waits for its
+ * agents): how many have accepted so far. Null until the first answer,
+ * and when the mission has no team or is not waiting.
+ */
+export function useTeamAcceptedCount(missionId: string | undefined, enabled: boolean, refreshSignal: number): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!missionId || !enabled) return;
+    let stale = false;
+    void fetchMissionAgents(missionId).then((agents) => {
+      if (!stale && agents) setCount(agents.length);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [missionId, enabled, refreshSignal]);
+  return enabled ? count : null;
+}
+
+/**
  * The agents to show for a mission in a given status. Nobody before an
  * agent accepts or once the mission is called off. While the agent is
  * still to be met the card is read again with every refresh of the

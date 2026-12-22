@@ -634,7 +634,8 @@
     "unfinishedTitle": "Rezervarea nu a fost terminată",
     "unfinishedBody": "Nu a fost căutat niciun agent. Poți relua rezervarea cu aceleași adrese sau poți renunța la ea.",
     "unfinishedResume": "Reia rezervarea",
-    "unfinishedDropNote": "Rezervarea nu a fost confirmată: dacă renunți, nu plătești nimic."
+    "unfinishedDropNote": "Rezervarea nu a fost confirmată: dacă renunți, nu plătești nimic.",
+    "teamProgress": "Echipa ta: {{accepted}} din {{needed}} agenți au acceptat"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -730,7 +731,8 @@
       "assigned": "Acceptată · pornește spre client",
       "enroute": "Ești pe drum spre client",
       "arrived": "Ai ajuns la client",
-      "active": "Protecție în desfășurare"
+      "active": "Protecție în desfășurare",
+      "confirmed": "Acceptată · așteptăm restul echipei"
     },
     "docExpiry": "Cazierul expiră în {{days}} zile",
     "docExpiryBody": "Încarcă documentul reînnoit — altfel disponibilitatea se blochează automat.",
@@ -841,7 +843,21 @@
     "navToClient": "Navighează la client",
     "navToDestination": "Navighează la destinație",
     "navBack": "Navighează înapoi, la adresa de preluare",
-    "navNote": "Se deschide aplicația de hărți de pe telefon. Statusul îl schimbi tot aici, în PROTEGO."
+    "navNote": "Se deschide aplicația de hărți de pe telefon. Statusul îl schimbi tot aici, în PROTEGO.",
+    "teamTitle": "Echipa misiunii",
+    "teamProgress": "{{accepted}} din {{needed}} agenți au acceptat",
+    "teamLeadTag": "șef de echipă",
+    "teamYouTag": "tu",
+    "teamWaitingTitle": "Ai acceptat. Așteptăm restul echipei",
+    "teamWaitingBody": "Misiunea pornește când au acceptat toți agenții ceruți de client. Te anunțăm aici. Până atunci nu pleca spre client.",
+    "teamLeave": "Renunț la această misiune",
+    "teamLeaveConfirm": "Sigur renunți? Locul tău se oferă altui agent.",
+    "teamLeaveYes": "Da, renunț",
+    "teamLeaveNo": "Rămân",
+    "teamLeadNote": "Ești șeful de echipă: tu apeși pașii misiunii pentru toată echipa.",
+    "teamMemberNote": "Pașii misiunii îi apasă șeful de echipă. Tu vezi aici starea, poți scrie, poți raporta un incident și poți apăsa SOS.",
+    "notTeamLead": "Pasul acesta îl apasă șeful de echipă.",
+    "offerTeam": "Misiune în echipă: {{count}} agenți"
   },
   "dispatcher": {
     "navMap": "Hartă & cozi",

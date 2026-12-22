@@ -123,7 +123,8 @@ export default function AgentHomeScreen() {
       .from("agent_mission_briefs")
       .select("mission_id, mission_status")
       .eq("offer_status", "accepted")
-      .in("mission_status", ["assigned", "enroute", "arrived", "active"])
+      // "confirmed" with an accepted offer: a team that is still filling.
+      .in("mission_status", ["confirmed", "assigned", "enroute", "arrived", "active"])
       .order("offered_at", { ascending: false })
       .limit(1)
       .maybeSingle();

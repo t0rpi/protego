@@ -634,7 +634,8 @@
     "unfinishedTitle": "The booking was not finished",
     "unfinishedBody": "No agent was looked for. You can resume the booking with the same addresses or give it up.",
     "unfinishedResume": "Resume the booking",
-    "unfinishedDropNote": "The booking was not confirmed: if you give it up, you pay nothing."
+    "unfinishedDropNote": "The booking was not confirmed: if you give it up, you pay nothing.",
+    "teamProgress": "Your team: {{accepted}} of {{needed}} agents have accepted"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -730,7 +731,8 @@
       "assigned": "Accepted · head to the client",
       "enroute": "On your way to the client",
       "arrived": "You have arrived",
-      "active": "Protection in progress"
+      "active": "Protection in progress",
+      "confirmed": "Accepted · waiting for the rest of the team"
     },
     "docExpiry": "Criminal record certificate expires in {{days}} days",
     "docExpiryBody": "Upload the renewed document — otherwise availability is blocked automatically.",
@@ -841,7 +843,21 @@
     "navToClient": "Navigate to the client",
     "navToDestination": "Navigate to the destination",
     "navBack": "Navigate back to the pickup address",
-    "navNote": "This opens the maps app on your phone. You still change the status here, in PROTEGO."
+    "navNote": "This opens the maps app on your phone. You still change the status here, in PROTEGO.",
+    "teamTitle": "The mission team",
+    "teamProgress": "{{accepted}} of {{needed}} agents have accepted",
+    "teamLeadTag": "team lead",
+    "teamYouTag": "you",
+    "teamWaitingTitle": "You have accepted. Waiting for the rest of the team",
+    "teamWaitingBody": "The mission starts when every agent the client asked for has accepted. We will tell you here. Do not set off for the client until then.",
+    "teamLeave": "Give up this mission",
+    "teamLeaveConfirm": "Sure you want to give it up? Your place is offered to another agent.",
+    "teamLeaveYes": "Yes, give it up",
+    "teamLeaveNo": "Stay",
+    "teamLeadNote": "You are the team lead: you press the mission steps for the whole team.",
+    "teamMemberNote": "The mission steps are pressed by the team lead. Here you see the state, you can write, report an incident and press SOS.",
+    "notTeamLead": "This step is pressed by the team lead.",
+    "offerTeam": "Team mission: {{count}} agents"
   },
   "dispatcher": {
     "navMap": "Map & queues",

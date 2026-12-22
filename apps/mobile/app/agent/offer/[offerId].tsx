@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { formatOfferCountdown, isCertificateRefusal, secondsUntilOfferExpires } from "@protego/domain";
+import { formatOfferCountdown, isCertificateRefusal, isTeamMission, secondsUntilOfferExpires } from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
@@ -16,6 +16,8 @@ interface Brief {
   dress_code: string;
   mobility: string;
   party_size: number | null;
+  /** More than one: a team mission, which starts when every agent asked for has accepted. */
+  agent_count: number | null;
   offer_expires_at: string;
   wait_at_destination_minutes: number | null;
   accompany_inside_minutes: number | null;
@@ -53,7 +55,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
+        "mission_id, service_key, city, duration_hours, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
       )
       .eq("offer_id", offerId)
       .single()
@@ -67,6 +69,7 @@ export default function OfferScreen() {
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",
           party_size: data.party_size,
+          agent_count: data.agent_count,
           offer_expires_at: data.offer_expires_at ?? new Date().toISOString(),
           wait_at_destination_minutes: data.wait_at_destination_minutes,
           accompany_inside_minutes: data.accompany_inside_minutes,
@@ -228,6 +231,10 @@ export default function OfferScreen() {
               <Text style={s.label}>{t("agentApp.partySize")}</Text>
               <Text style={s.cardDesc}>{t("booking.partyCount", { count: brief.party_size })}</Text>
             </>
+          ) : null}
+
+          {isTeamMission(brief.agent_count) ? (
+            <Text style={s.cardDesc}>{t("agentApp.offerTeam", { count: brief.agent_count ?? 2 })}</Text>
           ) : null}
 
           {addons.length > 0 ? (

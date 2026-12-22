@@ -44,6 +44,8 @@ export const CONTEXT_KIND_KEY: Record<string, string> = {
 // The agent's own mission, as the agent reads it on Home. The client's
 // wording for the same statuses ("agent în drum") is in home.status.
 export const AGENT_MISSION_STATUS_KEY: Record<string, string> = {
+  // Accepted, in a team that is still filling (the mission is not assigned yet).
+  confirmed: "agentApp.missionStatus.confirmed",
   assigned: "agentApp.missionStatus.assigned",
   enroute: "agentApp.missionStatus.enroute",
   arrived: "agentApp.missionStatus.arrived",

@@ -10,8 +10,12 @@ import {
   TRACKING_PERSIST_INTERVAL_SECONDS,
   VEHICLE_CHECKLIST_PHOTO_KEYS,
   type VehiclePhotoKey,
+  agentTeamRole,
+  isNotTeamLeadRefusal,
+  isTeamMission,
 } from "@protego/domain";
 import { Banner, HoldPressable, Map } from "@protego/ui";
+import { MissionTeamCard, useMissionTeam } from "../../../../lib/mission-team";
 import { describeAddons } from "../../../../lib/addons";
 import { formatTime } from "../../../../lib/format";
 import { supabase } from "../../../../lib/supabase";
@@ -50,6 +54,10 @@ interface Brief {
   duration_hours: number | null;
   started_at: string | null;
   paid_extensions: number;
+  /** The team: how many agents the client asked for, how many have accepted, whether this agent leads. */
+  agent_count: number;
+  team_accepted: number;
+  is_team_lead: boolean;
 }
 
 /** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
@@ -120,6 +128,7 @@ export default function MissionScreen() {
   const [sosHoldProgress, setSosHoldProgress] = useState(0);
   // The clock as of the last load, for the time left of what the client booked.
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const sosHoldInterval = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -127,7 +136,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions"
+        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -160,6 +169,9 @@ export default function MissionScreen() {
             duration_hours: data.duration_hours,
             started_at: data.started_at,
             paid_extensions: data.paid_extensions ?? 0,
+            agent_count: data.agent_count ?? 1,
+            team_accepted: data.team_accepted ?? 0,
+            is_team_lead: data.is_team_lead ?? false,
           }
         : null
     );
@@ -219,6 +231,14 @@ export default function MissionScreen() {
   // how the time left stays current, and how the agent finds out that a
   // dispatcher has closed the mission.
   const liveNow = ["assigned", "enroute", "arrived", "active"].includes(brief?.mission_status ?? "");
+  // A team (registry B8): the mission waits ("confirmed") until every
+  // agent asked for has accepted, and the first to accept leads it.
+  const teamMission = isTeamMission(brief?.agent_count);
+  const teamRole = brief
+    ? agentTeamRole({ missionStatus: brief.mission_status, agentCount: brief.agent_count, isLead: brief.is_team_lead })
+    : "lead";
+  const leads = teamRole === "lead";
+  const team = useMissionTeam(missionId, teamMission, nowMs);
 
   // Where the client is and where they are going, as points for the
   // agent's map; asked for once per pair of addresses. The brief only
@@ -250,10 +270,24 @@ export default function MissionScreen() {
     const { error: updateError } = await supabase.from("missions").update({ status: next }).eq("id", missionId);
     setBusy(false);
     if (updateError) {
-      setError(updateError.message);
+      setError(isNotTeamLeadRefusal(updateError) ? t("agentApp.notTeamLead") : updateError.message);
       return;
     }
     load();
+  }
+
+  /** An agent who has accepted and waits for the rest of the team steps out; the place goes to someone else. */
+  async function leaveTeam() {
+    if (!missionId) return;
+    setBusy(true);
+    setError(null);
+    const { error: leaveError } = await supabase.rpc("agent_cancel_mission", { p_mission_id: missionId });
+    setBusy(false);
+    if (leaveError) {
+      setError(leaveError.message);
+      return;
+    }
+    router.replace("/agent");
   }
 
   // The agent's own position, read from the device while the mission is
@@ -263,7 +297,11 @@ export default function MissionScreen() {
   // client as if it were the agent: simulated data with nothing on
   // screen saying so. Now it is the real position or nothing, and when
   // it is nothing the agent is told (see the banner below).
-  const tracking = Boolean(brief && ["enroute", "arrived", "active"].includes(brief.mission_status));
+  // In a team only the lead's position is sent for now: the client's and
+  // the dispatcher's maps show one mark per mission, and two phones
+  // would make it jump between two places. A mark for every agent comes
+  // with the second part of the team work.
+  const tracking = Boolean(brief && leads && ["enroute", "arrived", "active"].includes(brief.mission_status));
   useEffect(() => {
     if (!missionId || !tracking) return;
     let cancelled = false;
@@ -346,7 +384,13 @@ export default function MissionScreen() {
     });
     setBusy(false);
     if (startError) {
-      setError(isCertificateRefusal(startError) ? t("agentApp.certificateRefused") : startError.message);
+      setError(
+        isCertificateRefusal(startError)
+          ? t("agentApp.certificateRefused")
+          : isNotTeamLeadRefusal(startError)
+            ? t("agentApp.notTeamLead")
+            : startError.message
+      );
       return;
     }
     load();
@@ -376,7 +420,7 @@ export default function MissionScreen() {
     });
     if (completeError) {
       setBusy(false);
-      setError(completeError.message);
+      setError(isNotTeamLeadRefusal(completeError) ? t("agentApp.notTeamLead") : completeError.message);
       return;
     }
 
@@ -488,6 +532,35 @@ export default function MissionScreen() {
     <View style={s.container}>
       <ScrollView contentContainerStyle={s.scroll}>
         <Text style={s.title}>{t("agentApp.briefTitle")}</Text>
+
+        {teamMission ? (
+          <MissionTeamCard team={team} agentCount={brief.agent_count} accepted={brief.team_accepted} />
+        ) : null}
+        {teamRole === "waiting" ? (
+          <>
+            <Banner tone="info" title={t("agentApp.teamWaitingTitle")}>
+              {t("agentApp.teamWaitingBody")}
+            </Banner>
+            {confirmLeave ? (
+              <>
+                <Text style={s.note}>{t("agentApp.teamLeaveConfirm")}</Text>
+                <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={leaveTeam} disabled={busy}>
+                  {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.teamLeaveYes")}</Text>}
+                </Pressable>
+                <Pressable style={s.ghostButton} onPress={() => setConfirmLeave(false)}>
+                  <Text style={s.ghostButtonText}>{t("agentApp.teamLeaveNo")}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable style={s.ghostButton} onPress={() => setConfirmLeave(true)}>
+                <Text style={s.ghostButtonText}>{t("agentApp.teamLeave")}</Text>
+              </Pressable>
+            )}
+          </>
+        ) : null}
+        {teamMission && teamRole !== "waiting" && liveNow ? (
+          <Text style={s.note}>{t(leads ? "agentApp.teamLeadNote" : "agentApp.teamMemberNote")}</Text>
+        ) : null}
 
         {/* What the client booked, against the clock. The client is asked
             in their own app whether to extend; the agent sees the same
@@ -655,19 +728,19 @@ export default function MissionScreen() {
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 
-        {brief.mission_status === "assigned" ? (
+        {leads && brief.mission_status === "assigned" ? (
           <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={() => advanceStatus("enroute")} disabled={busy}>
             {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.goToClient")}</Text>}
           </Pressable>
         ) : null}
 
-        {brief.mission_status === "enroute" ? (
+        {leads && brief.mission_status === "enroute" ? (
           <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={() => advanceStatus("arrived")} disabled={busy}>
             {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.statusArrived")}</Text>}
           </Pressable>
         ) : null}
 
-        {brief.mission_status === "arrived" ? (
+        {leads && brief.mission_status === "arrived" ? (
           <>
             {brief.mobility === "client_vehicle" && checklist ? (
               <View style={s.card}>
@@ -720,7 +793,7 @@ export default function MissionScreen() {
         {/* Round trip: one tap when they set off back, so the client and
             the dispatcher see where the mission stands. Ending the
             mission stays available either way. */}
-        {brief.mission_status === "active" && brief.round_trip_requested && !brief.return_started_at ? (
+        {leads && brief.mission_status === "active" && brief.round_trip_requested && !brief.return_started_at ? (
           <>
             <Text style={s.note}>{t("agentApp.returnPendingNote")}</Text>
             <Pressable style={s.button} onPress={startReturn} disabled={busy}>
@@ -741,21 +814,23 @@ export default function MissionScreen() {
 
         {brief.mission_status === "active" ? (
           <>
-            <Pressable
-              style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButton : s.button}
-              onPress={() => setReviewing(true)}
-            >
-              <Text style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButtonText : s.buttonText}>
-                {t("agentApp.statusEnd")}
-              </Text>
-            </Pressable>
+            {leads ? (
+              <Pressable
+                style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButton : s.button}
+                onPress={() => setReviewing(true)}
+              >
+                <Text style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButtonText : s.buttonText}>
+                  {t("agentApp.statusEnd")}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable style={s.ghostButton} onPress={() => router.push(`/agent/mission/${missionId}/incident`)}>
               <Text style={s.ghostButtonText}>{t("agentApp.incidentTitle")}</Text>
             </Pressable>
           </>
         ) : null}
 
-        {["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
+        {leads && ["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
           <Text style={s.note}>{t("agentApp.statusHint")}</Text>
         ) : null}
 
