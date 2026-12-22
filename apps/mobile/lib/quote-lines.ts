@@ -26,6 +26,7 @@ export const QUOTE_LINE_KEYS: Record<string, string> = {
   route_stop: "quote.lineRouteStop",
   return_leg: "quote.lineReturnLeg",
   vat_included: "quote.lineVatIncluded",
+  extension_surcharge: "quote.lineExtensionSurcharge",
 };
 
 // The zones of pricing_config.zones, by key. A zone the app has no
@@ -40,6 +41,8 @@ export interface QuoteLineExtras {
   zone?: string;
   blocks?: number;
   block_minutes?: number;
+  /** On the surcharge for time added during the mission: how much more it costs, in percent. */
+  pct?: number;
 }
 
 interface QuoteLineDetails {
@@ -85,6 +88,12 @@ export function formatQuoteLineLabel(label: string, t: Translate, details: Quote
     const agentLabel = t("quote.agentCount", { count: agentCount });
     const hourLabel = t("quote.hourCount", { count: hours });
     return `${t("quote.lineAgent", { agentLabel, hourLabel })}${night}`;
+  }
+  if (label === "extension_surcharge") {
+    // Time used past the booking costs more than booked time; the line
+    // says by how much when the server sent it.
+    const pct = typeof line?.pct === "number" && line.pct > 0 ? String(Math.round(line.pct * 100) / 100).replace(".", ",") : null;
+    return pct ? t("quote.lineExtensionSurchargePct", { pct }) : t("quote.lineExtensionSurcharge");
   }
   const key = QUOTE_LINE_KEYS[label];
   const base = key ? t(key) : label;

@@ -5,10 +5,13 @@ import { useTranslation } from "react-i18next";
 import {
   agentNavigationLeg,
   bookedTimeStatus,
+  extensionStepAmount,
   isCertificateRefusal,
   navigationLinks,
+  timeAmount,
   TRACKING_PERSIST_INTERVAL_SECONDS,
   VEHICLE_CHECKLIST_PHOTO_KEYS,
+  type TimeAmount,
   type VehiclePhotoKey,
   agentTeamRole,
   isNotTeamLeadRefusal,
@@ -53,15 +56,16 @@ interface Brief {
   service_key: string;
   duration_hours: number | null;
   started_at: string | null;
-  paid_extensions: number;
+  /** The time the client has added by extensions paid for, in hours. */
+  paid_extension_hours: number;
   /** The team: how many agents the client asked for, how many have accepted, whether this agent leads. */
   agent_count: number;
   team_accepted: number;
   is_team_lead: boolean;
 }
 
-/** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
-const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
+/** The services sold by time: the ones with a booked end and extensions. */
+const TIME_SERVICES = new Set(["escort", "hourly"]);
 /** How often the brief is re-read while protection is active, so an extension the client buys shows up. */
 const ACTIVE_REFRESH_MS = 15000;
 
@@ -130,6 +134,7 @@ export default function MissionScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [confirmLeave, setConfirmLeave] = useState(false);
   const sosHoldInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const paidExtensionHours = useRef(0);
 
   const load = useCallback(async () => {
     if (!missionId) return;
@@ -141,6 +146,19 @@ export default function MissionScreen() {
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
       .maybeSingle();
+    // How much time the extensions have added is asked of the server:
+    // one extension is not the same size at every point of a mission
+    // (P14), so their number is not enough. An answer that does not
+    // come leaves the time known so far.
+    if (data?.mission_status === "active" && (data.paid_extensions ?? 0) > 0) {
+      const { data: extensionHours } = await supabase.rpc("mission_paid_extension_hours", {
+        p_mission_id: missionId,
+      });
+      const hours = Number(extensionHours);
+      if (extensionHours !== null && Number.isFinite(hours) && hours >= 0) paidExtensionHours.current = hours;
+    } else if (data) {
+      paidExtensionHours.current = 0;
+    }
     setNowMs(Date.now());
     setBrief(
       data
@@ -168,7 +186,7 @@ export default function MissionScreen() {
             service_key: data.service_key ?? "",
             duration_hours: data.duration_hours,
             started_at: data.started_at,
-            paid_extensions: data.paid_extensions ?? 0,
+            paid_extension_hours: paidExtensionHours.current,
             agent_count: data.agent_count ?? 1,
             team_accepted: data.team_accepted ?? 0,
             is_team_lead: data.is_team_lead ?? false,
@@ -495,15 +513,14 @@ export default function MissionScreen() {
     );
   }
 
-  const extensionStepHours = EXTENSION_STEP_HOURS[brief.service_key];
-  const bookedHours =
-    Number(brief.duration_hours ?? 0) + (extensionStepHours ? brief.paid_extensions * extensionStepHours : 0);
+  const soldByTime = TIME_SERVICES.has(brief.service_key);
+  const bookedHours = Number(brief.duration_hours ?? 0) + (soldByTime ? brief.paid_extension_hours : 0);
   const timeStatus =
-    brief.mission_status === "active" && extensionStepHours && brief.started_at && brief.duration_hours
+    brief.mission_status === "active" && soldByTime && brief.started_at && brief.duration_hours
       ? bookedTimeStatus({
           startedAt: new Date(brief.started_at),
           bookedHours: Number(brief.duration_hours),
-          paidExtensionHours: brief.paid_extensions * extensionStepHours,
+          paidExtensionHours: brief.paid_extension_hours,
           now: new Date(nowMs),
         })
       : null;
@@ -522,11 +539,16 @@ export default function MissionScreen() {
             : { point: routeInfo?.origin, address: brief.pickup_address }
         );
   const showMap = liveNow && Boolean(routeInfo?.origin || ownPosition);
-  // In the unit the client booked in: minutes for an Escort, hours for Hourly.
-  const formatBooked = (hours: number) =>
-    brief.service_key === "escort"
-      ? t("quote.minuteCount", { count: Math.round(hours * 60) })
-      : t("quote.hourCount", { count: hours });
+  // In the unit the client booked in: minutes for an Escort up to two
+  // hours, hours past that and for Hourly.
+  const formatAmount = (amount: TimeAmount): string =>
+    amount.unit === "mixed"
+      ? t("quote.hoursAndMinutes", {
+          hours: t("quote.hourCount", { count: amount.hours }),
+          minutes: t("quote.minuteCount", { count: amount.minutes }),
+        })
+      : t(amount.unit === "minutes" ? "quote.minuteCount" : "quote.hourCount", { count: amount.count });
+  const formatBooked = (hours: number) => formatAmount(timeAmount(hours, brief.service_key === "escort"));
 
   return (
     <View style={s.container}>
@@ -565,7 +587,7 @@ export default function MissionScreen() {
         {/* What the client booked, against the clock. The client is asked
             in their own app whether to extend; the agent sees the same
             moment here, and sees the new end if the client does extend. */}
-        {timeStatus && extensionStepHours ? (
+        {timeStatus ? (
           <>
             {timeStatus.phase === "over" ? (
               <Banner tone="warn" title={t("agentApp.timeOverTitle")}>
@@ -589,9 +611,9 @@ export default function MissionScreen() {
                   {t("agentApp.timeLeft", { minutes: t("quote.minuteCount", { count: timeStatus.minutesLeft }) })}
                 </Text>
               )}
-              {brief.paid_extensions > 0 ? (
+              {brief.paid_extension_hours > 0 ? (
                 <Text style={s.cardDesc}>
-                  {t("agentApp.clientExtended", { duration: formatBooked(brief.paid_extensions * extensionStepHours) })}
+                  {t("agentApp.clientExtended", { duration: formatAmount(extensionStepAmount(brief.paid_extension_hours)) })}
                 </Text>
               ) : null}
             </View>

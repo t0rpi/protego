@@ -27,7 +27,7 @@ import type { PricingConfig, PricingZone, Quote, QuoteInput, QuoteLine } from ".
  * with the vehicle: 795,57 here, 795,58 there). The product is first
  * brought back to the decimal it stands for.
  */
-function round2(value: number): number {
+export function round2(value: number): number {
   return Math.round(Number((value * 100).toPrecision(12))) / 100;
 }
 

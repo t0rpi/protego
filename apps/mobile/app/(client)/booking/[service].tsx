@@ -490,6 +490,10 @@ export default function BookingWizardScreen() {
   // screens only say them before the client pays.
   const [quoteHold, setQuoteHold] = useState<number | null>(null);
   const [holdExtraHours, setHoldExtraHours] = useState(0);
+  // pricing_config.coef_extension: what time added during the mission
+  // is multiplied by (1 = the same price as booked time). The reserve
+  // held on the card is such time, and the offer says so.
+  const [extensionCoef, setExtensionCoef] = useState(1);
   // The cancellation terms (closed decision 22), said on the offer
   // before the client pays. Values from pricing_config.
   const [cancelTerms, setCancelTerms] = useState<{ freeMinutes: number; feePct: number; feeMinimum: number } | null>(
@@ -915,6 +919,8 @@ export default function BookingWizardScreen() {
           setDurationHours((hours) => (unchosen ? least : Math.max(hours, least)));
         }
         setHoldExtraHours(Number(data.hold_extra_hours ?? 0));
+        const coef = Number(data.coef_extension ?? 1);
+        setExtensionCoef(Number.isFinite(coef) && coef > 1 ? coef : 1);
         setCancelTerms({
           freeMinutes: Number(data.free_cancel_minutes),
           feePct: Number(data.cancellation_fee_pct),
@@ -1360,6 +1366,7 @@ export default function BookingWizardScreen() {
                 scheduledAt: previewStart,
                 now,
                 holdExtraHours,
+                extensionCoef,
               },
               pricing
             );
@@ -1380,6 +1387,7 @@ export default function BookingWizardScreen() {
             scheduledAt: previewStart,
             now,
             holdExtraHours,
+            extensionCoef,
           },
           pricing
         )
@@ -1392,6 +1400,7 @@ export default function BookingWizardScreen() {
     scheduledAt: previewStart,
     now,
     holdExtraHours,
+    extensionCoef,
   };
   const withVehicle =
     !isRide && pricing !== null && startKnown
@@ -2705,7 +2714,15 @@ export default function BookingWizardScreen() {
                     <Text style={[s.note, local.nightText]}>{t("quote.nightNote")}</Text>
                   </View>
                 ) : null}
-                {isRide ? null : <Text style={s.note}>{t("quote.extendPolicy")}</Text>}
+                {isRide ? null : (
+                  <Text style={s.note}>
+                    {extensionCoef > 1
+                      ? t("quote.extendPolicySurcharge", {
+                          pct: String(Math.round((extensionCoef - 1) * 10000) / 100).replace(".", ","),
+                        })
+                      : t("quote.extendPolicy")}
+                  </Text>
+                )}
                 {previewReserve > 0 ? (
                   <Text style={s.note}>
                     {t("quote.reserveNote", {

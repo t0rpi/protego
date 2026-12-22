@@ -1,4 +1,4 @@
-import { computeQuote, isNightPricingWindow, isWeekendPricingWindow } from "./engine";
+import { computeQuote, isNightPricingWindow, isWeekendPricingWindow, round2 } from "./engine";
 import type { Mobility, PricingConfig, Quote, ServiceKey } from "./types";
 
 /**
@@ -23,6 +23,12 @@ export interface BookingPreviewInput {
   roundTrip?: boolean;
   /** pricing_config.hold_extra_hours: the reserve interval held on the card for services sold by time. */
   holdExtraHours?: number;
+  /**
+   * pricing_config.coef_extension: what time past the booking is
+   * multiplied by (1 = the same price as booked time). The reserve is
+   * time past the booking, so it is held at that price.
+   */
+  extensionCoef?: number;
 }
 
 export interface BookingPreview {
@@ -45,7 +51,8 @@ const URGENT_WINDOW_MINUTES = 30;
  * — mirrors public.create_quote_for_mission(): the moment that decides
  * night and weekend is the scheduled start, or now; a start scheduled
  * within half an hour is urgent; the hold adds the reserve interval for
- * services sold by time.
+ * services sold by time, at the price of time added during the mission
+ * (public.mission_time_quote()).
  *
  * It is a preview and nothing more. The amount held and charged is
  * always the server's quote. Null wherever there is nothing honest to
@@ -94,7 +101,15 @@ export function bookingPreview(input: BookingPreviewInput, config: PricingConfig
       // As on the server: the same booking, one interval longer, with
       // no add-ons; never less than the offer itself.
       const longer = computeQuote({ ...base, hours: input.hours + extraHours }, config);
-      if (usable(longer.total)) hold = Math.max(longer.total, quote.total);
+      if (usable(longer.total)) {
+        // The interval past the booking costs more by the coefficient,
+        // to the cent, as the server works it out.
+        const coef = input.extensionCoef ?? 1;
+        const booked = computeQuote({ ...base, hours: input.hours }, config);
+        const added = Math.max(longer.total - booked.total, 0);
+        const surcharge = coef > 1 && usable(booked.total) ? round2(added * (coef - 1)) : 0;
+        hold = Math.max(round2(longer.total + surcharge), quote.total);
+      }
     }
 
     return { total: quote.total, hold, isNight, quote };

@@ -1227,6 +1227,7 @@ export type Database = {
           cancellation_fee_pct: number
           city: string
           coef_cap: number
+          coef_extension: number
           coef_night: number
           coef_urgent: number
           coef_weekend: number
@@ -1279,6 +1280,7 @@ export type Database = {
           cancellation_fee_pct?: number
           city: string
           coef_cap?: number
+          coef_extension?: number
           coef_night?: number
           coef_urgent?: number
           coef_weekend?: number
@@ -1331,6 +1333,7 @@ export type Database = {
           cancellation_fee_pct?: number
           city?: string
           coef_cap?: number
+          coef_extension?: number
           coef_night?: number
           coef_urgent?: number
           coef_weekend?: number
@@ -2325,7 +2328,15 @@ export type Database = {
         Args: { p_mission_id: string }
         Returns: boolean
       }
+      mission_extension_offer: {
+        Args: { p_mission_id: string }
+        Returns: Json
+      }
       mission_paid_extension_count: {
+        Args: { p_mission_id: string }
+        Returns: number
+      }
+      mission_paid_extension_hours: {
         Args: { p_mission_id: string }
         Returns: number
       }

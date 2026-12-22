@@ -143,6 +143,39 @@ describe("bookingPreview — services sold by time", () => {
     expect(preview?.hold).toBe(198);
   });
 
+  it("holds the reserve at the price of time added during the mission", () => {
+    // Founder decision 2026-12-22: time past the booking costs 15% more.
+    const escortHour = { serviceKey: "escort", agentCount: 1, hours: 1, mobility: "on_foot", scheduledAt: null, now: NOON } as const;
+    const withCoef = bookingPreview({ ...escortHour, holdExtraHours: 0.5, extensionCoef: 1.15 }, escort);
+    // The offer does not change; the block in reserve is 99 + 15%.
+    expect(withCoef?.total).toBe(198);
+    expect(withCoef?.hold).toBe(311.85);
+    // With the vehicle and two agents: one more block of 228, 15% dearer.
+    const team = bookingPreview(
+      { ...escortHour, agentCount: 2, mobility: "protego_vehicle", holdExtraHours: 0.5, extensionCoef: 1.15 },
+      escort
+    );
+    expect(team?.total).toBe(456);
+    expect(team?.hold).toBe(718.2);
+    // Sold by the hour, VAT on top: 217.80 for the hour in reserve, plus 32.67.
+    const hours = bookingPreview(
+      { serviceKey: "hourly", agentCount: 1, hours: 2, mobility: "on_foot", scheduledAt: null, now: NOON, holdExtraHours: 1, extensionCoef: 1.15 },
+      hourly
+    );
+    expect(hours?.total).toBe(459.8);
+    expect(hours?.hold).toBe(710.27);
+  });
+
+  it("leaves the reserve as it was when added time costs the same", () => {
+    const booking = { serviceKey: "escort", agentCount: 1, hours: 1, mobility: "on_foot", scheduledAt: null, now: NOON, holdExtraHours: 0.5 } as const;
+    expect(bookingPreview({ ...booking, extensionCoef: 1 }, escort)?.hold).toBe(297);
+    expect(bookingPreview(booking, escort)?.hold).toBe(297);
+    // A coefficient under 1 is not a discount: it is ignored.
+    expect(bookingPreview({ ...booking, extensionCoef: 0.8 }, escort)?.hold).toBe(297);
+    // No reserve, nothing to surcharge.
+    expect(bookingPreview({ ...booking, holdExtraHours: 0, extensionCoef: 1.15 }, escort)?.hold).toBe(198);
+  });
+
   it("counts every agent and the PROTEGO vehicle, in the reserve too", () => {
     const preview = bookingPreview(
       { serviceKey: "escort", agentCount: 2, hours: 1, mobility: "protego_vehicle", scheduledAt: null, now: NOON, holdExtraHours: 0.5 },
