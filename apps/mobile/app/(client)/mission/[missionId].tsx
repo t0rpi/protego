@@ -14,10 +14,12 @@ import {
   clientCanRaiseSos,
   dispatchCallUrl,
   formatMoney,
+  isTeamMission,
   isUnfinishedBooking,
   metersBetween,
   rebookHref,
   sosPositionToSend,
+  teamProgress,
   type AgentSighting,
   type SosPoint,
 } from "@protego/domain";
@@ -35,7 +37,7 @@ import { getCurrentDevicePosition } from "../../../lib/gps-location";
 import { PUBLIC_WEB_URL } from "../../../lib/public-web";
 import { OverageButton } from "../../../lib/overage-button";
 import { ContinueRideButton } from "../../../lib/continue-ride-button";
-import { AssignedAgentCard, useMissionAgents } from "../../../lib/mission-agents";
+import { AssignedAgentCard, useMissionAgents, useTeamAcceptedCount } from "../../../lib/mission-agents";
 import { MissionChat, type MissionChatMessage } from "../../../lib/mission-chat";
 import { MissionWaitSteps } from "../../../lib/mission-wait-steps";
 
@@ -54,6 +56,8 @@ interface MissionInfo {
   duration_hours: number | null;
   scheduled_at: string | null;
   service_id: string;
+  /** More than one: the mission waits until that many agents have accepted. */
+  agent_count: number;
   /** Set when a dispatcher closed the mission: whose doing it was, and what the client owes for it. */
   close_cause: string | null;
   close_fee: number | null;
@@ -229,7 +233,7 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
+      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, agent_count, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -423,6 +427,9 @@ export default function ClientMissionScreen() {
   // Who is coming: the agent who accepted, read again with each
   // refresh until the client has met them (lib/mission-agents.tsx).
   const agents = useMissionAgents(missionId, liveStatus, nowMs);
+  // A team that is still filling: how many of the agents asked for have accepted.
+  const teamFilling = liveStatus === "confirmed" && isTeamMission(mission?.agent_count);
+  const teamAccepted = useTeamAcceptedCount(missionId, teamFilling, nowMs);
 
   // The pins and the route for the map, asked for once per pair of
   // addresses (lib/use-mission-route.ts).
@@ -856,6 +863,14 @@ export default function ClientMissionScreen() {
         {waiting ? (
           <Card style={{ gap: tokens.spacing[3] }}>
             <MissionWaitSteps status={mission.status} offerSent={offerSent} />
+            {teamFilling && teamAccepted !== null ? (
+              <Text style={s.cardDesc}>
+                {t("tracking.teamProgress", {
+                  accepted: teamProgress(mission.agent_count, teamAccepted).accepted,
+                  needed: teamProgress(mission.agent_count, teamAccepted).needed,
+                })}
+              </Text>
+            ) : null}
             <Text style={s.cardDesc}>
               {t(mission.status === "assigned" ? "tracking.stepsAssignedNote" : "tracking.stepsWaitingNote")}
             </Text>

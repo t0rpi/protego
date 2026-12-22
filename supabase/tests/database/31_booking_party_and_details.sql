@@ -193,6 +193,9 @@ select is(
 
 -- mission_h: paid, confirmed, offered to bob.
 select tests.clear_authentication();
+-- One agent is enough for what this file checks: with a team of two
+-- the mission would wait for the second agent (54_mission_team.sql).
+update public.missions set agent_count = 1 where id = :'mission_h'::uuid;
 set local role service_role;
 select public.record_payment_event(:'mission_h'::uuid, 'auth', 'pi_fixture_party_h', '1.00', 'requires_capture');
 reset role;

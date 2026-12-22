@@ -513,7 +513,16 @@ interface ClosePreview {
   /** No agent had accepted: giving the mission up costs the client nothing. */
   before_acceptance?: boolean;
   client_amount: number;
+  /** What EACH agent on the mission gets. */
   agent_amount: number | null;
+  /** How many agents have accepted the mission (one, or a team). */
+  team_size?: number;
+}
+
+/** "Agentul primește" for one agent, "Fiecare dintre cei N agenți primește" for a team. */
+function agentPaidSubject(teamSize: number | null | undefined): string {
+  const team = Number(teamSize ?? 1);
+  return team > 1 ? `Fiecare dintre cei ${team} agenți primește` : "Agentul primește";
 }
 
 /** The amounts, in a sentence the dispatcher reads before confirming. */
@@ -530,8 +539,8 @@ function closePreviewSentence(preview: ClosePreview): string {
   const agent =
     agentAmount > 0
       ? preview.cause === "client"
-        ? ` Agentul primește ${formatMoney(agentAmount)} lei pentru drum.`
-        : ` Agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat; îi plătește firma.`
+        ? ` ${agentPaidSubject(preview.team_size)} ${formatMoney(agentAmount)} lei pentru drum.`
+        : ` ${agentPaidSubject(preview.team_size)} ${formatMoney(agentAmount)} lei pentru timpul lucrat; îi plătește firma.`
       : " Agentul nu e plătit.";
   return client + agent;
 }
@@ -545,6 +554,11 @@ interface QueueRow {
   /** Offers still waiting for an answer. An offer can be out to several
    * agents at once: the first to accept gets the mission. */
   pending_offers: number;
+  /** A team (registry B8): how many agents the client asked for, and
+   * who has accepted so far. The mission stays in this queue until all
+   * of them have. */
+  agent_count: number;
+  accepted_agent_ids: string[];
   /** False when the amount is no longer held on the client's card: no
    * agent can be sent until the client pays again. */
   has_valid_hold: boolean;
@@ -760,6 +774,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     }
     const charged = Number(data.charged ?? 0);
     const agentAmount = Number((data.closed as { agent_amount?: number | null } | null)?.agent_amount ?? 0);
+    const closedTeam = (data.closed as { team_size?: number | null } | null)?.team_size ?? 1;
     const clientPart =
       fee > 0
         ? charged >= fee
@@ -769,8 +784,8 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const agentPart =
       agentAmount > 0
         ? cause === "client"
-          ? ` Agentul primește ${formatMoney(agentAmount)} lei pentru drum.`
-          : ` Agentul primește ${formatMoney(agentAmount)} lei pentru timpul lucrat.`
+          ? ` ${agentPaidSubject(closedTeam)} ${formatMoney(agentAmount)} lei pentru drum.`
+          : ` ${agentPaidSubject(closedTeam)} ${formatMoney(agentAmount)} lei pentru timpul lucrat.`
         : "";
     setMessage(`Misiune închisă. ${clientPart}${agentPart}`);
     setDetailId(null);
@@ -892,7 +907,7 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
 
     const { data: missions } = await supabase
       .from("missions")
-      .select("id, city, elevated_priority, created_at, services(key)")
+      .select("id, city, elevated_priority, created_at, agent_count, services(key)")
       .eq("status", "confirmed")
       .order("elevated_priority", { ascending: false })
       .order("created_at", { ascending: true });
@@ -905,6 +920,17 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     const pendingCount = new Map<string, number>();
     for (const offer of pendingOffers ?? []) {
       pendingCount.set(offer.mission_id, (pendingCount.get(offer.mission_id) ?? 0) + 1);
+    }
+
+    // Who has already accepted a mission that is still in the queue:
+    // the agents of a team that is not complete yet.
+    const queueIds = (missions ?? []).map((row) => row.id);
+    const { data: acceptedOffers } = queueIds.length
+      ? await supabase.from("mission_offers").select("mission_id, agent_id").eq("status", "accepted").in("mission_id", queueIds)
+      : { data: [] as { mission_id: string; agent_id: string }[] };
+    const acceptedBy = new Map<string, string[]>();
+    for (const offer of acceptedOffers ?? []) {
+      acceptedBy.set(offer.mission_id, [...(acceptedBy.get(offer.mission_id) ?? []), offer.agent_id]);
     }
 
     // Paid in advance: a mission whose amount is no longer held on the
@@ -920,6 +946,8 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
       elevated_priority: row.elevated_priority,
       created_at: row.created_at,
       pending_offers: pendingCount.get(row.id) ?? 0,
+      agent_count: row.agent_count ?? 1,
+      accepted_agent_ids: acceptedBy.get(row.id) ?? [],
       // An answer that failed to arrive is not treated as "no money held".
       has_valid_hold: holdChecks[index]?.data !== false,
     }));
@@ -1107,6 +1135,11 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
               >
                 <td className="py-2">
                   {serviceLabel(row.service_key)}
+                  {row.agent_count > 1 ? (
+                    <span className="ml-2 rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">
+                      echipă: {Math.min(row.accepted_agent_ids.length, row.agent_count)} din {row.agent_count} au acceptat
+                    </span>
+                  ) : null}
                   {!row.has_valid_hold ? (
                     <span className="ml-2 rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
                       fără bani blocați
@@ -1135,11 +1168,15 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                       <option
                         key={a.agentId}
                         value={a.agentId}
-                        disabled={!a.is_available || !a.has_verified_certificate}
+                        disabled={
+                          !a.is_available || !a.has_verified_certificate || row.accepted_agent_ids.includes(a.agentId)
+                        }
                       >
                         {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} badge-uri
                         {a.hasVehicle ? " · vehicul" : ""} ·{" "}
-                        {!a.has_verified_certificate
+                        {row.accepted_agent_ids.includes(a.agentId)
+                          ? "a acceptat, e în echipă"
+                          : !a.has_verified_certificate
                           ? "fără atestat verificat"
                           : a.is_available
                             ? "disponibil"
@@ -1236,6 +1273,12 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
                 <p>
                   <span className="text-[var(--text-secondary)]">Persoane protejate:</span> {detail.party_size} ·{" "}
                   <span className="text-[var(--text-secondary)]">agenți ceruți:</span> {detail.agent_count}
+                  {detail.agent_count > 1 && queue.some((row) => row.id === detailId)
+                    ? ` · au acceptat: ${Math.min(
+                        queue.find((row) => row.id === detailId)?.accepted_agent_ids.length ?? 0,
+                        detail.agent_count
+                      )} din ${detail.agent_count} (misiunea pornește când e echipa completă)`
+                    : ""}
                 </p>
                 {paidAddons(detail).length > 0 ? (
                   <p>

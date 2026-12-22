@@ -172,3 +172,5 @@ export { bookingStepPosition, bookingSteps, nextBookingStep, previousBookingStep
 export type { BookingStep } from "./missions/booking-steps";
 export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
 export type { Audience, EntranceVerdict } from "./entrance/audience";
+export { agentTeamRole, isNotTeamLeadRefusal, isTeamMission, teamProgress } from "./missions/team";
+export type { AgentTeamRole, TeamProgress } from "./missions/team";
