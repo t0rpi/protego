@@ -411,8 +411,8 @@ export default function MissionScreen() {
     return (
       <View style={s.container}>
         <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={[s.title, { color: "#E5484D" }]}>{t("sos.activePill")}</Text>
-          <Text style={s.intro}>{t("sos.body")}</Text>
+          <Text style={[s.title, { color: "#E5484D" }]}>{t("sos.sentPill")}</Text>
+          <Text style={s.intro}>{t("sos.agentBody")}</Text>
           <Text style={s.note}>{t("legal.not112")}</Text>
           <Pressable style={s.button} onPress={cancelEmergency}>
             <Text style={s.buttonText}>{t("sos.cancelFalse")}</Text>

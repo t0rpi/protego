@@ -9,15 +9,19 @@ import { showNotice } from "../../../lib/notice";
 /**
  * Active-SOS screen (design `sos.*`) — shown right after
  * trigger_shield_sos() succeeds. A dispatcher's acknowledge/resolve
- * happens on the console side (unchanged M4 flow, now reused for
- * source=shield too); this screen only reflects status and offers the
- * false-alarm cancel + a direct 112 dial, exactly like the mission-SOS
- * screen already does for source=mission.
+ * happens on the console side; this screen offers the false-alarm
+ * cancel and a direct 112 dial.
+ *
+ * It says only what has happened (found on 2026-12-18): it used to
+ * promise that a dispatcher calls back, that the location is sent live
+ * and that the trusted circle was told. None of those happens today —
+ * dispatch does not even have the person's phone number. It now says
+ * that the alert is at dispatch, and whether a place went with it.
  */
 export default function ShieldSosActiveScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+  const { eventId, loc } = useLocalSearchParams<{ eventId: string; loc?: string }>();
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState(false);
 
@@ -35,14 +39,15 @@ export default function ShieldSosActiveScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.pill}>{cancelled ? t("sos.cancelled") : t("sos.activePill")}</Text>
+      <Text style={styles.pill}>{cancelled ? t("sos.shieldCancelled") : t("sos.sentPill")}</Text>
       <Text style={styles.headline}>{t("sos.headline")}</Text>
-      {!cancelled ? <Text style={styles.body}>{t("sos.body")}</Text> : null}
+      {!cancelled ? <Text style={styles.body}>{t("sos.shieldBody")}</Text> : null}
 
       {!cancelled ? (
         <View style={styles.statusRow}>
-          <Text style={styles.statusItem}>{t("sos.locationSent")}</Text>
-          <Text style={styles.statusItem}>{t("sos.circleNotified", { n: 1 })}</Text>
+          <Text style={[styles.statusItem, loc === "own" ? null : styles.statusWarn]}>
+            {t(loc === "own" ? "sos.ownLocationSent" : "sos.shieldLocationNotSent")}
+          </Text>
         </View>
       ) : null}
 
@@ -98,6 +103,11 @@ const styles = StyleSheet.create({
   statusItem: {
     color: tokens.color.base.ok,
     fontSize: tokens.typography.size.small,
+    textAlign: "center",
+  },
+  // No place went with the alert: said plainly, not in the colour of "done".
+  statusWarn: {
+    color: tokens.color.semantic.textPrimary,
   },
   call112: {
     backgroundColor: tokens.color.base.danger,

@@ -32,6 +32,8 @@ export default function DevGalleryScreen() {
         holding={variant === "holding"}
         countdown={2}
         triggering={variant === "sending"}
+        locationOff={variant === "nolocation"}
+        onEnableLocation={noop}
         onHoldStart={noop}
         onHoldEnd={noop}
         onOpenTool={noop}
