@@ -30,6 +30,11 @@ export function PlaceDetailsFields({
 }) {
   const { t } = useTranslation();
   const set = (patch: Partial<PlaceDetails>) => onChange({ ...value, ...patch });
+  // Most clients open this for a block of flats: its boxes are there from
+  // the start, with no question to answer first (2026-12-22). "Casă" and
+  // "Altceva" put them away. Nothing is stored about a block until one of
+  // its boxes is filled in (composePlaceDetails).
+  const shownKind: PlaceKind = value.kind ?? "block";
   const small = (field: "block" | "stair" | "floor" | "flat" | "intercom", labelKey: string, numeric = false) => (
     <TextInput
       style={[s.input, styles.small]}
@@ -52,14 +57,13 @@ export function PlaceDetailsFields({
           <Chip
             key={kind}
             label={t(labelKey)}
-            selected={value.kind === kind}
-            // A second tap takes the choice back.
-            onPress={() => set({ kind: value.kind === kind ? null : kind })}
+            selected={shownKind === kind}
+            onPress={() => set({ kind })}
           />
         ))}
       </View>
 
-      {value.kind === "block" ? (
+      {shownKind === "block" ? (
         <View style={styles.grid}>
           {small("block", "booking.placeBlockPh")}
           {small("stair", "booking.placeStairPh")}
@@ -72,13 +76,11 @@ export function PlaceDetailsFields({
       <TextInput
         style={s.input}
         placeholder={t(
-          value.kind === "house"
+          shownKind === "house"
             ? "booking.placeHouseNotePh"
-            : value.kind === "block"
+            : shownKind === "block"
               ? "booking.placeBlockNotePh"
-              : value.kind === "other"
-                ? "booking.placeOtherPh"
-                : "booking.addressDetailsPh"
+              : "booking.placeOtherPh"
         )}
         placeholderTextColor={tokens.color.semantic.textTertiary}
         accessibilityLabel={t("booking.addressDetailsLabel")}
@@ -101,16 +103,20 @@ export function PlaceDetailsFields({
  * client to the door, so the staircase and the intercom are the
  * client's to know there.
  *
- * Once something is filled in, the closed row says it back.
+ * Once something is filled in, the closed row says it back. Details
+ * brought from the client's last mission at the same place say so under
+ * the row (`remembered`), until the client touches them.
  */
 export function PlaceDetailsOnRequest({
   value,
   onChange,
   mode,
+  remembered = false,
 }: {
   value: PlaceDetails;
   onChange: (next: PlaceDetails) => void;
   mode: "place" | "note";
+  remembered?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -135,6 +141,8 @@ export function PlaceDetailsOnRequest({
         </Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={14} color={tokens.color.semantic.textTertiary} />
       </Pressable>
+
+      {remembered && line && !open ? <Text style={[s.note, styles.remembered]}>{t("booking.placeDetailsRemembered")}</Text> : null}
 
       {open && mode === "place" ? <PlaceDetailsFields value={value} onChange={onChange} /> : null}
       {open && mode === "note" ? (
@@ -173,6 +181,9 @@ const styles = StyleSheet.create({
   },
   requestFilled: {
     color: tokens.color.semantic.textPrimary,
+  },
+  remembered: {
+    paddingHorizontal: tokens.spacing[1],
   },
   box: {
     marginTop: tokens.spacing[2],

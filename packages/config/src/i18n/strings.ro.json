@@ -247,6 +247,7 @@
     "placeKindQuestion": "Ce fel de loc e?",
     "placeDetailsAdd": "Adaugă bloc, scară, interfon",
     "placeNoteAdd": "Adaugă o notă pentru destinație",
+    "placeDetailsRemembered": "De la rezervarea trecută. Atinge ca să schimbi.",
     "placeNotePh": "Unde anume te lasă agentul: intrarea, numele locului",
     "placeHouse": "Casă",
     "placeBlock": "Bloc",
@@ -445,7 +446,6 @@
     "pickupRowOwnNear": "Locul în care ești acum. Agentul primește punctul exact.",
     "optionsStepTitle": "Drumul tău",
     "optionsHeading": "Ce mai vrei la drum?",
-    "detailsHeading": "Detalii pentru agent (opțional)",
     "reviewRoute": "Traseu",
     "reviewChoices": "Alegerile tale",
     "contextAdd": "+ Spune-i agentului pentru ce e drumul (opțional)"

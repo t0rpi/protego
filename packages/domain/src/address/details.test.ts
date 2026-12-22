@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { composePlaceDetails, EMPTY_PLACE_DETAILS, keepsPlaceDetails, PLACE_DETAILS_MAX_LENGTH } from "./details";
+import {
+  composePlaceDetails,
+  EMPTY_PLACE_DETAILS,
+  keepsPlaceDetails,
+  parsePlaceDetails,
+  PLACE_DETAILS_MAX_LENGTH,
+  rememberedPlaceDetails,
+} from "./details";
 
 describe("composePlaceDetails", () => {
   it("stores nothing for a form nobody touched", () => {
@@ -42,6 +49,21 @@ describe("composePlaceDetails", () => {
       "Hotel Continental, la recepție"
     );
     expect(composePlaceDetails({ ...EMPTY_PLACE_DETAILS, kind: "other" })).toBe("");
+  });
+
+  it("takes a staircase typed with no kind chosen as a block", () => {
+    // The block fields are on screen before any kind is chosen.
+    expect(composePlaceDetails({ ...EMPTY_PLACE_DETAILS, stair: "B", intercom: "23" })).toBe("Bloc: sc. B, interfon 23");
+    expect(composePlaceDetails({ ...EMPTY_PLACE_DETAILS, stair: "B", note: "ușa din spate" })).toBe(
+      "Bloc: sc. B · ușa din spate"
+    );
+  });
+
+  it("does not call a place a block when nothing about a block was said", () => {
+    expect(composePlaceDetails({ ...EMPTY_PLACE_DETAILS, note: "poarta verde" })).toBe("poarta verde");
+    expect(composePlaceDetails({ ...EMPTY_PLACE_DETAILS, kind: "other", stair: "B", note: "Hotel Astoria" })).toBe(
+      "Hotel Astoria"
+    );
   });
 
   it("ignores block fields left over from another kind", () => {
@@ -88,5 +110,80 @@ describe("keepsPlaceDetails", () => {
     expect(keepsPlaceDetails({ address: "Strada Republicii 10, Oradea" }, { address: "Strada Primăriei 3, Oradea" })).toBe(
       false
     );
+  });
+});
+
+describe("parsePlaceDetails", () => {
+  const LINES = [
+    "",
+    "poarta verde",
+    "Casă",
+    "Casă · poarta verde, câine în curte",
+    "Bloc",
+    "Bloc · intrarea dinspre parc",
+    "Bloc: sc. B",
+    "Bloc: bl. C4, sc. B, et. 3, ap. 12, interfon 23",
+    "Bloc: bl. C4, interfon 23 · sun eu când cobor",
+    "Hotel Astoria · recepția",
+  ];
+
+  it("reads back every line the form writes, to the same line", () => {
+    for (const line of LINES) expect(composePlaceDetails(parsePlaceDetails(line))).toBe(line);
+  });
+
+  it("puts each part of a block back in its own box", () => {
+    expect(parsePlaceDetails("Bloc: bl. C4, sc. B, et. 3, ap. 12, interfon 23 · sun eu")).toEqual({
+      kind: "block",
+      block: "C4",
+      stair: "B",
+      floor: "3",
+      flat: "12",
+      intercom: "23",
+      note: "sun eu",
+    });
+    expect(parsePlaceDetails("Casă · poarta verde")).toEqual({ ...EMPTY_PLACE_DETAILS, kind: "house", note: "poarta verde" });
+  });
+
+  it("keeps a line it does not recognise whole, as the note", () => {
+    for (const line of ["Bloc: scara B", "Bloc: sc. B, bl. C4", "Bloc: sc. ", "bloc C4 scara B", "Bloc: sc. B, sc. C"]) {
+      const read = parsePlaceDetails(line);
+      expect(read.kind).toBeNull();
+      expect(read.note).toBe(line.trim());
+      expect(composePlaceDetails(read)).toBe(line.trim());
+    }
+  });
+
+  it("gives the untouched form for an empty line", () => {
+    expect(parsePlaceDetails("   ")).toEqual(EMPTY_PLACE_DETAILS);
+  });
+});
+
+describe("rememberedPlaceDetails", () => {
+  const home = { address: "Strada Republicii 10, Oradea, România", point: { lat: 47.0611, lng: 21.9302 } };
+  const earlier = [
+    { address: "Calea Aradului 80, Oradea, România", point: { lat: 47.04, lng: 21.9 }, details: "Bloc: sc. A" },
+    { ...home, details: null },
+    { ...home, details: "Bloc: bl. C4, sc. B, interfon 23" },
+    { ...home, details: "Bloc: sc. Z" },
+  ];
+
+  it("gives what was said last time at the same address, newest first", () => {
+    expect(rememberedPlaceDetails(home, earlier)).toBe("Bloc: bl. C4, sc. B, interfon 23");
+  });
+
+  it("gives it for a pin a few metres away, on the same building", () => {
+    const nudged = { address: "Strada Republicii 12, Oradea, România", point: { lat: 47.06125, lng: 21.9302 } };
+    expect(rememberedPlaceDetails(nudged, earlier)).toBe("Bloc: bl. C4, sc. B, interfon 23");
+  });
+
+  it("gives nothing for another place: a flat number never follows the client to another building", () => {
+    const other = { address: "Piața Unirii 1, Oradea, România", point: { lat: 47.055, lng: 21.928 } };
+    expect(rememberedPlaceDetails(other, earlier)).toBeNull();
+    expect(rememberedPlaceDetails({ address: "Piața Unirii 1, Oradea, România" }, earlier)).toBeNull();
+  });
+
+  it("gives nothing when nothing was ever said there", () => {
+    expect(rememberedPlaceDetails(home, [{ ...home, details: "  " }, { ...home, details: null }])).toBeNull();
+    expect(rememberedPlaceDetails(home, [])).toBeNull();
   });
 });

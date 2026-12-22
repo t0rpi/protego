@@ -62,6 +62,8 @@ interface AddressFieldProps {
    * "note" only a line of text. Either way only on request.
    */
   details?: "place" | "note" | "none";
+  /** The details were brought from the client's last mission at this place. */
+  placeRemembered?: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export function AddressField({
   hint,
   below,
   details = "place",
+  placeRemembered = false,
 }: AddressFieldProps) {
   const { t } = useTranslation();
   const [number, setNumber] = useState("");
@@ -207,11 +210,14 @@ export function AddressField({
         </Text>
       ) : null}
 
-      {below}
-
+      {/* What no map knows about the place, right under its address and
+          above the map (2026-12-22: it sat under the map, away from the
+          address it belongs to). */}
       {details !== "none" && isAddressReady(value) ? (
-        <PlaceDetailsOnRequest mode={details} value={place} onChange={onPlaceChange} />
+        <PlaceDetailsOnRequest mode={details} value={place} onChange={onPlaceChange} remembered={placeRemembered} />
       ) : null}
+
+      {below}
     </View>
   );
 }
