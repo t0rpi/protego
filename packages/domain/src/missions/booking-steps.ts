@@ -1,18 +1,19 @@
 import type { ServiceKey } from "../pricing/types";
 
 /** The screens of a booking, after the service was chosen on Home. */
-export type BookingStep = "where" | "mobility" | "review" | "payment" | "result";
+export type BookingStep = "where" | "mobility" | "options" | "review" | "payment" | "result";
 
 // Escort and Dedicated Agent ask how the client travels: it changes the
 // price, so it has a step of its own.
 const WITH_MOBILITY: readonly BookingStep[] = ["where", "mobility", "review", "payment", "result"];
 
 // Protect Ride always comes with the PROTEGO vehicle, so there is
-// nothing to ask there. Its paid options (way back, waiting, the agent
-// coming in, a stop) are chosen on the review screen, from one row that
-// opens (audit of 2026-12-11, proposal E1). A ride is two screens and
-// the card: the addresses, then "Verifică și blochează" (G1).
-const RIDE: readonly BookingStep[] = ["where", "review", "payment", "result"];
+// nothing to ask there. Since 2026-12-22 (the founder walked through it
+// as a client: the first screen asked eight things at once and the paid
+// options were one folded row on the last one) a ride is three screens
+// and the card, each with one job: where to; how (the options in plain
+// sight, each with its price, and when and for whom); confirm.
+const RIDE: readonly BookingStep[] = ["where", "options", "review", "payment", "result"];
 
 /** The steps of a booking of this service, in order. */
 export function bookingSteps(serviceKey: ServiceKey): readonly BookingStep[] {

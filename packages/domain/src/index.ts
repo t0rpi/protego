@@ -170,6 +170,8 @@ export { isSameDay, isScheduleStillValid, scheduleDays, scheduleSlots } from "./
 export { fitsInOneVehicle, PROTEGO_VEHICLE_SEATS, vehicleOccupants } from "./missions/vehicle";
 export { bookingStepPosition, bookingSteps, nextBookingStep, previousBookingStep } from "./missions/booking-steps";
 export type { BookingStep } from "./missions/booking-steps";
+export { pickupRowState } from "./missions/pickup-row";
+export type { PickupRowInput, PickupRowState } from "./missions/pickup-row";
 export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
 export type { Audience, EntranceVerdict } from "./entrance/audience";
 export { agentTeamRole, isNotTeamLeadRefusal, isTeamMission, teamProgress } from "./missions/team";

@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { formatMoneyShort } from "@protego/domain";
 import { Counter, tokens, ui } from "@protego/ui";
@@ -58,17 +57,16 @@ interface RideOptionsProps {
   value: RideOptionsValue;
   onChange: (next: RideOptionsValue) => void;
   rates: RideOptionRates;
-  open: boolean;
-  onToggle: () => void;
 }
 
 /**
- * The paid options of a Protect Ride, behind one row (audit of
- * 2026-12-11, proposal E1): closed, the row names what can be added, or
- * what has been; open, each option is there with its price. Most rides
- * need none of them, so they no longer take a screen of their own.
+ * The paid options of a Protect Ride, in plain sight: one row each, with
+ * what it costs and a switch (2026-12-22). They used to sit behind one
+ * folded row on the last screen, with no price until it was opened; the
+ * founder, walking through the booking as a client: "the options are too
+ * hidden". They are what someone chooses us for instead of a taxi.
  */
-export function RideOptions({ value, onChange, rates, open, onToggle }: RideOptionsProps) {
+export function RideOptions({ value, onChange, rates }: RideOptionsProps) {
   const { t } = useTranslation();
   const offersRoundTrip = rates.roundTripFee !== null;
   const offersRouteStop = rates.routeStopFee !== null;
@@ -77,211 +75,186 @@ export function RideOptions({ value, onChange, rates, open, onToggle }: RideOpti
   // zone yet) does not count as chosen.
   const roundTrip = offersRoundTrip && value.roundTrip;
   const routeStop = offersRouteStop && value.routeStop;
-
-  const chosen: string[] = [];
-  if (roundTrip) chosen.push(t("booking.optionRoundTrip"));
-  if (value.wait) chosen.push(t("booking.optionWaitMinutes", { minutes: value.waitMinutes }));
-  if (value.accompany) chosen.push(t("booking.optionAccompanyMinutes", { minutes: value.accompanyMinutes }));
-  if (routeStop) chosen.push(t("booking.optionRouteStop"));
-
-  const offered: string[] = [];
-  if (offersRoundTrip) offered.push(t("booking.optionRoundTrip"));
-  offered.push(t("booking.optionWait"), t("booking.optionAccompany"));
-  if (offersRouteStop) offered.push(t("booking.optionRouteStop"));
-
-  const summary =
-    chosen.length > 0
-      ? t("booking.optionsAdded", { list: chosen.join(", ") })
-      : t("booking.optionsAdd", { list: offered.join(", ") });
+  const waitMax = rates.waitMaxMinutes ?? NO_CEILING_MINUTES;
+  const accompanyMax = rates.accompanyMaxMinutes ?? NO_CEILING_MINUTES;
 
   return (
-    <View style={styles.block}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={summary}
-        // Both spellings: the web build reads only the aria-* one.
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        onPress={onToggle}
-        style={[styles.row, open || chosen.length > 0 ? styles.rowActive : null]}
-      >
-        <Ionicons
-          name={chosen.length > 0 ? "checkmark-circle-outline" : "add-circle-outline"}
-          size={20}
-          color={tokens.color.base.goldHi}
+    <View style={styles.options}>
+      {offersRoundTrip ? (
+        <Option
+          title={t("booking.roundTripTitle")}
+          description={t("booking.roundTripDesc")}
+          price={t("booking.roundTripRateNote", { fee: formatMoneyShort(rates.roundTripFee ?? 0) })}
+          selected={roundTrip}
+          onPress={() => onChange({ ...value, roundTrip: !roundTrip })}
         />
-        <Text style={styles.rowText}>{summary}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={tokens.color.semantic.textTertiary} />
-      </Pressable>
+      ) : null}
 
-      {open ? (
-        <View style={styles.options}>
-          {offersRoundTrip ? (
-            <Option
-              title={t("booking.roundTripTitle")}
-              selected={roundTrip}
-              onPress={() => onChange({ ...value, roundTrip: !roundTrip })}
-            >
-              <Text style={s.cardDesc}>{t("booking.roundTripDesc")}</Text>
-              <Text style={styles.price}>
-                {t("booking.roundTripRateNote", { fee: formatMoneyShort(rates.roundTripFee ?? 0) })}
-              </Text>
-            </Option>
-          ) : null}
-
-          <Option
-            title={t("booking.waitTitle")}
-            selected={value.wait}
-            onPress={() => onChange({ ...value, wait: !value.wait })}
-          >
-            <Text style={s.cardDesc}>{t("booking.waitDesc")}</Text>
-            {rates.waitPerMinuteRate !== null ? (
-              <Text style={styles.price}>
-                {t("booking.waitRateNote", { included: rates.waitFreeMinutes, rate: rates.waitPerMinuteRate })}
+      <Option
+        title={t("booking.accompanyTitle")}
+        description={t("booking.accompanyDesc")}
+        price={
+          rates.accompanyFee !== null
+            ? t("booking.accompanyRateNote", {
+                fee: rates.accompanyFee,
+                included: rates.accompanyIncludedMinutes,
+                rate: rates.waitPerMinuteRate ?? 0,
+              })
+            : null
+        }
+        selected={value.accompany}
+        onPress={() => onChange({ ...value, accompany: !value.accompany })}
+      >
+        {value.accompany ? (
+          <>
+            <Counter
+              value={Math.min(value.accompanyMinutes, accompanyMax)}
+              min={5}
+              max={accompanyMax}
+              step={5}
+              onChange={(minutes) => onChange({ ...value, accompanyMinutes: minutes })}
+              formatValue={(minutes) => `${minutes} min`}
+              decrementLabel={t("common.decrease")}
+              incrementLabel={t("common.increase")}
+            />
+            {rates.accompanyMaxMinutes !== null && value.accompanyMinutes >= rates.accompanyMaxMinutes ? (
+              <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.accompanyMaxMinutes })}</Text>
+            ) : value.accompanyMinutes >= rates.accompanyHourlyThresholdMinutes ? (
+              <Text style={s.note}>
+                {t("booking.accompanyHourlySuggestion", { min: rates.accompanyHourlyThresholdMinutes })}
               </Text>
             ) : null}
-          </Option>
-          {value.wait ? (
+          </>
+        ) : null}
+      </Option>
+
+      <Option
+        title={t("booking.waitTitle")}
+        description={t("booking.waitDesc")}
+        price={
+          rates.waitPerMinuteRate !== null
+            ? t("booking.waitRateNote", { included: rates.waitFreeMinutes, rate: rates.waitPerMinuteRate })
+            : null
+        }
+        selected={value.wait}
+        onPress={() => onChange({ ...value, wait: !value.wait })}
+      >
+        {value.wait ? (
+          <>
             <Counter
-              value={Math.min(value.waitMinutes, rates.waitMaxMinutes ?? NO_CEILING_MINUTES)}
+              value={Math.min(value.waitMinutes, waitMax)}
               min={0}
-              max={rates.waitMaxMinutes ?? NO_CEILING_MINUTES}
+              max={waitMax}
               step={5}
               onChange={(minutes) => onChange({ ...value, waitMinutes: minutes })}
               formatValue={(minutes) => `${minutes} min`}
               decrementLabel={t("common.decrease")}
               incrementLabel={t("common.increase")}
             />
-          ) : null}
-          {value.wait && rates.waitMaxMinutes !== null && value.waitMinutes >= rates.waitMaxMinutes ? (
-            <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.waitMaxMinutes })}</Text>
-          ) : null}
-
-          <Option
-            title={t("booking.accompanyTitle")}
-            selected={value.accompany}
-            onPress={() => onChange({ ...value, accompany: !value.accompany })}
-          >
-            <Text style={s.cardDesc}>{t("booking.accompanyDesc")}</Text>
-            {rates.accompanyFee !== null ? (
-              <Text style={styles.price}>
-                {t("booking.accompanyRateNote", {
-                  fee: rates.accompanyFee,
-                  included: rates.accompanyIncludedMinutes,
-                  rate: rates.waitPerMinuteRate ?? 0,
-                })}
-              </Text>
+            {rates.waitMaxMinutes !== null && value.waitMinutes >= rates.waitMaxMinutes ? (
+              <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.waitMaxMinutes })}</Text>
             ) : null}
-          </Option>
-          {value.accompany ? (
-            <>
-              <Counter
-                value={Math.min(value.accompanyMinutes, rates.accompanyMaxMinutes ?? NO_CEILING_MINUTES)}
-                min={5}
-                max={rates.accompanyMaxMinutes ?? NO_CEILING_MINUTES}
-                step={5}
-                onChange={(minutes) => onChange({ ...value, accompanyMinutes: minutes })}
-                formatValue={(minutes) => `${minutes} min`}
-                decrementLabel={t("common.decrease")}
-                incrementLabel={t("common.increase")}
-              />
-              {rates.accompanyMaxMinutes !== null && value.accompanyMinutes >= rates.accompanyMaxMinutes ? (
-                <Text style={s.note}>{t("booking.optionMaxNote", { max: rates.accompanyMaxMinutes })}</Text>
-              ) : value.accompanyMinutes >= rates.accompanyHourlyThresholdMinutes ? (
-                <Text style={s.note}>
-                  {t("booking.accompanyHourlySuggestion", { min: rates.accompanyHourlyThresholdMinutes })}
-                </Text>
-              ) : null}
-            </>
-          ) : null}
+          </>
+        ) : null}
+      </Option>
 
-          {offersRouteStop ? (
-            <Option
-              title={t("booking.routeStopTitle")}
-              selected={routeStop}
-              onPress={() => onChange({ ...value, routeStop: !routeStop })}
-            >
-              <Text style={s.cardDesc}>{t("booking.routeStopDesc")}</Text>
-              <Text style={styles.price}>
-                {t("booking.routeStopRateNote", {
-                  fee: rates.routeStopFee ?? 0,
-                  minutes: rates.routeStopMaxMinutes ?? 10,
-                })}
-              </Text>
-            </Option>
-          ) : null}
-        </View>
+      {offersRouteStop ? (
+        <Option
+          title={t("booking.routeStopTitle")}
+          description={t("booking.routeStopDesc")}
+          price={t("booking.routeStopRateNote", {
+            fee: rates.routeStopFee ?? 0,
+            minutes: rates.routeStopMaxMinutes ?? 10,
+          })}
+          selected={routeStop}
+          onPress={() => onChange({ ...value, routeStop: !routeStop })}
+        />
       ) : null}
     </View>
   );
 }
 
-/** One option: a card that is ticked or not, its price in gold under the text. */
+/**
+ * One option: what it is, what it costs (in gold), and a switch. The
+ * whole row is the switch; what an option needs once it is on (how many
+ * minutes) opens under it.
+ */
 function Option({
   title,
+  description,
+  price,
   selected,
   onPress,
   children,
 }: {
   title: string;
+  description: string;
+  price: string | null;
   selected: boolean;
   onPress: () => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityLabel={title}
-      accessibilityState={{ checked: selected }}
-      aria-checked={selected}
-      onPress={onPress}
-      style={[s.card, selected && s.cardSelected]}
-    >
-      <View style={styles.optionTitle}>
-        <Ionicons name={selected ? "checkbox" : "square-outline"} size={18} color={tokens.color.base.goldHi} />
-        <Text style={[s.cardTitle, styles.optionTitleText]}>{title}</Text>
-      </View>
+    <View style={[s.card, styles.option, selected && s.cardSelected]}>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={title}
+        accessibilityState={{ checked: selected }}
+        // Both spellings: the web build reads only the aria-* one.
+        aria-checked={selected}
+        onPress={onPress}
+        style={styles.optionHead}
+      >
+        <View style={styles.optionTexts}>
+          <Text style={s.cardTitle}>{title}</Text>
+          <Text style={s.cardDesc}>{description}</Text>
+          {price ? <Text style={styles.price}>{price}</Text> : null}
+        </View>
+        <View style={[styles.switchTrack, selected && styles.switchTrackOn]}>
+          <View style={[styles.switchKnob, selected && styles.switchKnobOn]} />
+        </View>
+      </Pressable>
       {children}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  block: {
-    gap: tokens.spacing[2],
+  options: {
+    gap: 10,
   },
-  row: {
+  option: {
+    gap: tokens.spacing[3],
+  },
+  optionHead: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.spacing[3],
     minHeight: tokens.spacing.tapMin,
-    paddingVertical: tokens.spacing[3],
-    paddingHorizontal: tokens.spacing[4],
-    borderRadius: tokens.radius.md,
-    borderWidth: tokens.border.width,
-    borderColor: tokens.color.semantic.border,
-    backgroundColor: tokens.color.semantic.surfaceCard,
   },
-  rowActive: {
-    borderColor: tokens.color.base.gold,
-  },
-  rowText: {
-    ...ui(600),
+  optionTexts: {
     flex: 1,
-    fontSize: tokens.typography.size.small,
-    lineHeight: tokens.typography.size.small * tokens.typography.lineHeight.note,
-    color: tokens.color.semantic.textPrimary,
+    gap: 2,
   },
-  options: {
-    gap: 10,
+  switchTrack: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    padding: 3,
+    backgroundColor: tokens.color.semantic.border,
   },
-  optionTitle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: tokens.spacing[2],
+  switchTrackOn: {
+    backgroundColor: tokens.color.base.gold,
   },
-  optionTitleText: {
-    flex: 1,
+  switchKnob: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: tokens.color.semantic.textTertiary,
+  },
+  switchKnobOn: {
+    marginLeft: 18,
+    backgroundColor: tokens.color.semantic.textOnGold,
   },
   // What the option costs: the one line of a card the eye should find.
   price: {
