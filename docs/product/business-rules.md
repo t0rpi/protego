@@ -49,6 +49,12 @@ Orice serviciu, în orice oraș, poate fi activat/dezactivat independent din adm
 - Overage-ul **necesită acord explicit al clientului în aplicație** înainte de a fi aplicat — nu se extinde automat fără confirmare.
 - La confirmarea overage-ului, se emite o **re-preautorizare** pe card pentru diferența estimată; captura finală reflectă durata reală.
 - La Protecție cu ora, overage-ul este menționat explicit ca fiind „automat, cu acordul clientului" — adică propus automat de sistem, dar aplicat doar după confirmare umană (a clientului, nu a dispeceratului).
+- **Timpul adăugat pe parcurs costă mai mult decât timpul rezervat de la început** (decizia fondatorului, 2026-12-22: „orice prelungire e mai scumpă dacă nu a anunțat de la început”, la Însoțire și la Agent dedicat). Cu cât, spune setarea `pricing_config.coef_extension` (1,00 = la fel; pilot: 1,15, adică 15%); nu se scrie niciodată în cod. Motivul: altfel nimeni nu are de ce să spună durata adevărată, iar dispeceratul nu-și poate plănui agenții.
+  - Coeficientul se aplică doar părții de timp de peste rezervare, la tariful serviciului luat (tariful rezervării, zi sau noapte), cu vehicul și cu toți agenții.
+  - Se aplică la fel **prelungirii cumpărate** și **timpului scurs peste rezervare fără prelungire**; de aceea rezerva blocată pe card (un interval) e la prețul prelungirii.
+  - Clientul îl află dinainte: la rezervare, în ofertă, și pe butonul de prelungire, care arată prețul întreg înainte de apăsare. Pe chitanță e un rând separat.
+  - Agentul primește cota obișnuită și din diferență.
+- **Prelungirea se cumpără în mărimile pe care le dă serverul** (`mission_extension_offer`): pasul serviciului (30 de minute la Însoțire, o oră la Agent dedicat) și, unde pasul e mai scurt de o oră, și o oră întreagă. Aplicația nu socotește nici mărimea, nici prețul.
 
 ## 5. Reguli privind vehiculul clientului (client-vehicle rules)
 

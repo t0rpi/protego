@@ -1,3 +1,4 @@
+import { parseExtensionOffer, type ExtensionOffer } from "@protego/domain";
 import { supabase } from "./supabase";
 
 /**
@@ -43,20 +44,18 @@ export async function createOveragePayment(
 }
 
 /**
- * What an extension costs, read before the client taps the button (the
- * button and the card form used to show no price at all). Reads only:
- * the server creates nothing. Null when the price cannot be had (the
- * mission is no longer active, or the network failed); the button then
- * shows no price and the card form still shows the amount.
+ * The extension on offer on an active mission: the step one tap adds,
+ * its price, and the time bought so far. All three are the server's
+ * (mission_extension_offer()): the step is not the same at every point
+ * of a mission (price audit P14), so nothing here is worked out by the
+ * app. Reads only: the server creates nothing. Null when the offer
+ * cannot be had (the mission is no longer active, or the network
+ * failed); the screen then keeps the offer it had, or shows none.
  */
-export async function previewOveragePrice(missionId: string, additionalHours: number): Promise<number | null> {
-  const { data, error } = await supabase.rpc("preview_mission_overage", {
-    p_mission_id: missionId,
-    p_additional_hours: additionalHours,
-  });
-  if (error || !data) return null;
-  const total = Number((data as { total?: unknown }).total);
-  return Number.isFinite(total) && total > 0 ? total : null;
+export async function readExtensionOffer(missionId: string): Promise<ExtensionOffer | null> {
+  const { data, error } = await supabase.rpc("mission_extension_offer", { p_mission_id: missionId });
+  if (error) return null;
+  return parseExtensionOffer(data);
 }
 
 export async function createSegmentPayment(

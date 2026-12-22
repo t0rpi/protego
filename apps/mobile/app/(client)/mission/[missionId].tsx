@@ -13,6 +13,7 @@ import {
   chargedTotal,
   clientCanRaiseSos,
   dispatchCallUrl,
+  extensionStepAmount,
   formatMoney,
   isTeamMission,
   isUnfinishedBooking,
@@ -20,7 +21,10 @@ import {
   rebookHref,
   sosPositionToSend,
   teamProgress,
+  timeAmount,
   type AgentSighting,
+  type ExtensionOffer,
+  type TimeAmount,
   type SosPoint,
 } from "@protego/domain";
 import { Banner, Button, Card, Disclaimer112, HoldPressable, Map, RowLine, StatusPill, tokens, ui, type MissionDisplayStatus } from "@protego/ui";
@@ -28,7 +32,7 @@ import { formatQuoteLineLabel, type QuoteLineExtras } from "../../../lib/quote-l
 import { supabase } from "../../../lib/supabase";
 import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
-import { cancelMissionPayment, previewOveragePrice } from "../../../lib/payments";
+import { cancelMissionPayment, readExtensionOffer } from "../../../lib/payments";
 import { useMissionRoute } from "../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatTime } from "../../../lib/format";
@@ -68,8 +72,11 @@ interface MissionInfo {
 }
 
 /** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
-const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
-
+// The services sold by time, which can be extended. The sizes on offer
+// and what each costs are the server's to say (mission_extension_offer()).
+const EXTENDABLE_SERVICES = new Set(["escort", "hourly"]);
+// The extend button with no offer on it yet: asked again this often.
+const EXTENSION_OFFER_RETRY_MS = 5000;
 interface ReceiptLine extends QuoteLineExtras {
   label: string;
   amount: number;
@@ -188,16 +195,20 @@ export default function ClientMissionScreen() {
   // The number the call button dials; none means no button.
   const [dispatchPhone, setDispatchPhone] = useState<string | null>(null);
   const [holdProgress, setHoldProgress] = useState(0);
-  // For the question "do you extend?": how many extensions are paid for,
-  // and the clock as of the last refresh (every few seconds while live).
-  const [paidExtensions, setPaidExtensions] = useState(0);
+  // For the question "do you extend?": the time the extensions paid
+  // for have added, and the clock as of the last refresh (every few
+  // seconds while live).
+  const [paidExtensionHours, setPaidExtensionHours] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  // What one more step costs, shown on the button before the client
-  // taps it, and the moment an extension was last paid for (the bank's
-  // confirmation reaches the server a few seconds after the card form
-  // closes; until then the screen says the payment was received).
-  const [extensionPrice, setExtensionPrice] = useState<number | null>(null);
-  const [extensionPaid, setExtensionPaid] = useState<{ atMs: number; countBefore: number } | null>(null);
+  // What the buttons offer (the sizes and their prices, all the
+  // server's), shown on them before the client taps, and the moment an
+  // extension was
+  // last paid for (the bank's confirmation reaches the server a few
+  // seconds after the card form closes; until then the screen says the
+  // payment was received).
+  const [extensionOffer, setExtensionOffer] = useState<ExtensionOffer | null>(null);
+  const [offerRetry, setOfferRetry] = useState(0);
+  const [extensionPaid, setExtensionPaid] = useState<{ atMs: number; hoursBefore: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   // The conversation is a screen of its own, opened from "Mesaj". The
@@ -256,11 +267,13 @@ export default function ClientMissionScreen() {
     setNowMs(Date.now());
     if (m.status === "active") {
       // Counted by the server from the card holds of the mission, the
-      // same way the agent's brief and the final charge count them.
-      const { data: extensionCount } = await supabase.rpc("mission_paid_extension_count", {
+      // same way the agent's brief and the final charge count them. In
+      // hours: extensions come in more than one size.
+      const { data: extensionHours } = await supabase.rpc("mission_paid_extension_hours", {
         p_mission_id: missionId,
       });
-      setPaidExtensions(extensionCount ?? 0);
+      const hours = Number(extensionHours);
+      if (Number.isFinite(hours) && hours >= 0) setPaidExtensionHours(hours);
     }
 
     if (["enroute", "arrived", "active"].includes(m.status)) {
@@ -408,21 +421,29 @@ export default function ClientMissionScreen() {
     }, [load, liveStatus])
   );
 
-  // The price of one more step is read from the server (never worked
-  // out here), once the mission is active and again after each paid
-  // extension, since the next one is priced from the time bought so far.
+  // What the buttons offer is read from the server (never worked out
+  // here), once the mission is active and again after each paid
+  // extension, since the next one is priced from the time bought so
+  // far. An answer that does not come is asked for again: without it
+  // there is no button to extend with.
   const liveServiceKey = mission?.service_key ?? null;
   useEffect(() => {
-    const stepHours = liveServiceKey ? EXTENSION_STEP_HOURS[liveServiceKey] : undefined;
-    if (!missionId || liveStatus !== "active" || !stepHours) return;
+    if (!missionId || liveStatus !== "active" || !liveServiceKey || !EXTENDABLE_SERVICES.has(liveServiceKey)) return;
     let stale = false;
-    void previewOveragePrice(missionId, stepHours).then((price) => {
-      if (!stale) setExtensionPrice(price);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void readExtensionOffer(missionId).then((offer) => {
+      if (stale) return;
+      if (offer) {
+        setExtensionOffer(offer);
+      } else {
+        retry = setTimeout(() => setOfferRetry((n) => n + 1), EXTENSION_OFFER_RETRY_MS);
+      }
     });
     return () => {
       stale = true;
+      if (retry) clearTimeout(retry);
     };
-  }, [missionId, liveStatus, liveServiceKey, paidExtensions]);
+  }, [missionId, liveStatus, liveServiceKey, paidExtensionHours, offerRetry]);
 
   // Who is coming: the agent who accepted, read again with each
   // refresh until the client has met them (lib/mission-agents.tsx).
@@ -644,35 +665,71 @@ export default function ClientMissionScreen() {
 
   // Five minutes before the booked time ends the client is asked whether
   // to extend; past the end, the screen says what is charged (C18).
-  const extensionStepHours = mission.service_key ? EXTENSION_STEP_HOURS[mission.service_key] : undefined;
+  const extendable = mission.service_key !== null && EXTENDABLE_SERVICES.has(mission.service_key);
   const timeStatus =
-    mission.status === "active" && extensionStepHours && mission.started_at && mission.duration_hours
+    mission.status === "active" && extendable && mission.started_at && mission.duration_hours
       ? bookedTimeStatus({
           startedAt: new Date(mission.started_at),
           bookedHours: Number(mission.duration_hours),
-          paidExtensionHours: paidExtensions * extensionStepHours,
+          paidExtensionHours,
           now: new Date(nowMs),
         })
       : null;
-  // In the unit the client booked in: minutes for an Escort, hours for Hourly.
-  const formatBooked = (hours: number) =>
-    mission.service_key === "escort"
-      ? t("quote.minuteCount", { count: Math.round(hours * 60) })
-      : t("quote.hourCount", { count: hours });
-  const extendBaseLabel = t(mission.service_key === "escort" ? "tracking.extendHalfHour" : "tracking.extendHour");
-  const extendLabel =
-    extensionPrice !== null
-      ? t("tracking.extendWithPrice", { label: extendBaseLabel, amount: formatMoney(extensionPrice) })
-      : extendBaseLabel;
+  // In the unit the client booked in: minutes for an Escort up to two
+  // hours, hours past that and for Hourly.
+  const formatTimeAmount = (amount: TimeAmount): string =>
+    amount.unit === "mixed"
+      ? t("quote.hoursAndMinutes", {
+          hours: t("quote.hourCount", { count: amount.hours }),
+          minutes: t("quote.minuteCount", { count: amount.minutes }),
+        })
+      : t(amount.unit === "minutes" ? "quote.minuteCount" : "quote.hourCount", { count: amount.count });
+  const formatBooked = (hours: number) => formatTimeAmount(timeAmount(hours, mission.service_key === "escort"));
+  // "15", "12,5": a percentage as it is said, with no trailing zeros.
+  const formatPercent = (pct: number) => String(Math.round(pct * 100) / 100).replace(".", ",");
+  // A button says its step and its price, both as the server gave them.
+  const extendLabelFor = (step: { hours: number; total: number }) =>
+    t("tracking.extendWithPrice", {
+      label: t("tracking.extendBy", { duration: formatTimeAmount(extensionStepAmount(step.hours)) }),
+      amount: formatMoney(step.total),
+    });
   const payLabelFor = (total: number) => t("pay.holdCta", { amount: formatMoney(total) });
   const onExtensionPaid = () => {
-    setExtensionPaid({ atMs: Date.now(), countBefore: paidExtensions });
+    setExtensionPaid({ atMs: Date.now(), hoursBefore: paidExtensionHours });
     void load({ quiet: true });
   };
   // Shown from the moment the card form closes until the server counts
   // the extension, for a minute at most.
   const extensionPending =
-    extensionPaid !== null && paidExtensions <= extensionPaid.countBefore && nowMs - extensionPaid.atMs < 60000;
+    extensionPaid !== null && paidExtensionHours <= extensionPaid.hoursBefore && nowMs - extensionPaid.atMs < 60000;
+  // The buttons, one for each size on offer, with what they hold on the
+  // card said under them. Shown in one of two places (next to the
+  // question near the end of the booked time, or lower on the screen
+  // before that). With no offer yet there is nothing to put on a button.
+  const extendControl =
+    extensionOffer ? (
+      <>
+        {extensionOffer.steps.map((step) => (
+          <OverageButton
+            key={step.hours}
+            missionId={missionId}
+            hours={step.hours}
+            label={extendLabelFor(step)}
+            payLabelFor={payLabelFor}
+            onError={setError}
+            onPaid={onExtensionPaid}
+          />
+        ))}
+        {extensionOffer.surchargePct > 0 ? (
+          <Text style={s.note}>
+            {t("tracking.extendSurcharge", { pct: formatPercent(extensionOffer.surchargePct) })}
+          </Text>
+        ) : null}
+        <Text style={s.note}>{t("tracking.extendNote")}</Text>
+      </>
+    ) : (
+      <Text style={s.note}>{t("tracking.extendOfferWaiting")}</Text>
+    );
 
   const ownId = session?.user.id;
   const othersMessages = messages.filter((message) => message.sender_id !== ownId).length;
@@ -814,18 +871,18 @@ export default function ClientMissionScreen() {
         {/* What is booked, against the clock: the same card the agent
             sees. After a paid extension it shows the new end, which is
             how the client knows the extension went through. */}
-        {timeStatus && extensionStepHours ? (
+        {timeStatus ? (
           <Card style={{ gap: tokens.spacing[1] }}>
             <Text style={s.label}>{t("tracking.bookedTime")}</Text>
             <Text style={s.cardTitle}>
               {t("tracking.bookedUntil", {
-                duration: formatBooked(Number(mission.duration_hours ?? 0) + paidExtensions * extensionStepHours),
+                duration: formatBooked(Number(mission.duration_hours ?? 0) + paidExtensionHours),
                 time: formatTime(timeStatus.endsAt),
               })}
             </Text>
-            {paidExtensions > 0 ? (
+            {paidExtensionHours > 0 ? (
               <Text style={s.cardDesc}>
-                {t("tracking.extended", { duration: formatBooked(paidExtensions * extensionStepHours) })}
+                {t("tracking.extended", { duration: formatTimeAmount(extensionStepAmount(paidExtensionHours)) })}
               </Text>
             ) : null}
             {extensionPending ? <Text style={s.cardDesc}>{t("tracking.extensionPending")}</Text> : null}
@@ -835,7 +892,7 @@ export default function ClientMissionScreen() {
         {/* The question about extending goes high on the screen, where it
             is seen without scrolling, with its own button. The same
             button stays in its usual place further down. */}
-        {timeStatus && timeStatus.phase !== "running" && extensionStepHours ? (
+        {timeStatus && timeStatus.phase !== "running" ? (
           <>
             {timeStatus.phase === "ending" ? (
               <Banner tone="info" title={t("tracking.endingSoonTitle")}>
@@ -846,15 +903,7 @@ export default function ClientMissionScreen() {
                 {t("tracking.timeOver")}
               </Banner>
             )}
-            <OverageButton
-              missionId={missionId}
-              hours={extensionStepHours}
-              label={extendLabel}
-              payLabelFor={payLabelFor}
-              onError={setError}
-              onPaid={onExtensionPaid}
-            />
-            <Text style={s.note}>{t("tracking.extendNote")}</Text>
+            {extendControl}
           </>
         ) : null}
 
@@ -1048,24 +1097,14 @@ export default function ClientMissionScreen() {
                 onContinued={load}
               />
             ) : mission.service_key === "escort" || mission.service_key === "hourly" ? (
-              // An extension is sold in the service's own step: 30 minutes
-              // for an Escort, an hour for Hourly. Protect Ride has none
-              // (the server refuses one), so it gets no button.
+              // An extension is sold in the sizes the server offers.
+              // Protect Ride has none (the server refuses one), so it
+              // gets no button.
               // Near the end of the booked time the button moves to the
               // top of the screen, next to the question (see above), so
               // it is shown here only before that.
               timeStatus && timeStatus.phase !== "running" ? null : (
-                <>
-                  <OverageButton
-                    missionId={missionId}
-                    hours={mission.service_key === "escort" ? 0.5 : 1}
-                    label={extendLabel}
-                    payLabelFor={payLabelFor}
-                    onError={setError}
-                    onPaid={onExtensionPaid}
-                  />
-                  <Text style={s.note}>{t("tracking.extendNote")}</Text>
-                </>
+                extendControl
               )
             ) : null}
           </>

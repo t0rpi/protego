@@ -442,8 +442,8 @@ interface ActiveMissionRow {
   minutes_left: number | null;
 }
 
-/** An extension is sold in the service's own step: 30 minutes for an Escort, an hour for Hourly. */
-const EXTENSION_STEP_HOURS: Record<string, number> = { escort: 0.5, hourly: 1 };
+/** The services sold by time: the ones with a booked end and extensions. */
+const TIME_SERVICES = new Set(["escort", "hourly"]);
 
 const NO_HOLD_MESSAGE =
   "Suma nu mai e blocată pe cardul clientului, deci misiunea nu poate fi trimisă unui agent. Sună clientul sau închide misiunea.";
@@ -843,13 +843,17 @@ function MapQueueTab({ notify }: { notify: (urgent: boolean) => void }) {
     services: unknown;
   }): Promise<{ endsAt: Date; minutesLeft: number; minutesOver: number | null } | null> {
     const serviceKey = (m.services as { key: string } | null)?.key ?? null;
-    const stepHours = serviceKey ? EXTENSION_STEP_HOURS[serviceKey] : undefined;
-    if (m.status !== "active" || !stepHours || !m.started_at || !m.duration_hours) return null;
-    const { data: paidExtensions } = await supabase.rpc("mission_paid_extension_count", { p_mission_id: m.id });
+    if (m.status !== "active" || !serviceKey || !TIME_SERVICES.has(serviceKey) || !m.started_at || !m.duration_hours) {
+      return null;
+    }
+    // In hours, from the server: one extension is not the same size at
+    // every point of a mission (price audit P14).
+    const { data: paidExtensionHours } = await supabase.rpc("mission_paid_extension_hours", { p_mission_id: m.id });
+    const paidHours = Number(paidExtensionHours);
     const time = bookedTimeStatus({
       startedAt: new Date(m.started_at),
       bookedHours: Number(m.duration_hours),
-      paidExtensionHours: (paidExtensions ?? 0) * stepHours,
+      paidExtensionHours: Number.isFinite(paidHours) && paidHours > 0 ? paidHours : 0,
       now: new Date(),
     });
     return {
