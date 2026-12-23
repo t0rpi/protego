@@ -491,7 +491,8 @@ export default function MissionScreen() {
     setError(null);
     const { error: startError } = await supabase.rpc("start_mission_protection", {
       p_mission_id: missionId,
-      p_entered_code: enteredCode,
+      // The agent's two digits and the two the client said.
+      p_entered_code: `${(brief?.verification_code ?? "").slice(0, 2)}${enteredCode}`,
     });
     setBusy(false);
     if (startError) {
@@ -500,7 +501,9 @@ export default function MissionScreen() {
           ? t("agentApp.certificateRefused")
           : isNotTeamLeadRefusal(startError)
             ? t("agentApp.notTeamLead")
-            : startError.message
+            : startError.message.includes("verification code does not match")
+              ? t("agentApp.codeWrong")
+              : startError.message
       );
       return;
     }
@@ -674,10 +677,18 @@ export default function MissionScreen() {
     );
   }
 
+  // The code works both ways (2026-12-23). The agent says the first two
+  // digits, so the client knows this is their agent; the client says
+  // the last two, and only with them does protection start. The agent's
+  // screen showed the whole code and the agent typed it back: nothing
+  // proved the two had met. (The server still hands the whole code to
+  // this app; the lock on the server is the next step.)
+  const codeToSay = (brief.verification_code ?? "").slice(0, 2);
+
   // The lead, arrived: the step of the code (and of the photos, in the
   // client's vehicle) is the task of this stage and sits right under it.
   const atMeeting = leads && brief.mission_status === "arrived";
-  const codeReady = enteredCode.length === 4;
+  const codeReady = enteredCode.length === 2;
   const awaitingReturn =
     brief.mission_status === "active" && Boolean(brief.round_trip_requested) && !brief.return_started_at;
   // The step this agent takes next, if there is one. One button, always
@@ -839,7 +850,7 @@ export default function MissionScreen() {
 
             <View style={s.card}>
               <Text style={s.label}>{t("agentApp.code")}</Text>
-              <Text style={s.quoteTotal}>{brief.verification_code}</Text>
+              <Text style={s.quoteTotal}>{codeToSay}</Text>
               <Text style={s.note}>{t("agentApp.codeHint")}</Text>
               <Text style={s.cardDesc}>{t("agentApp.codeConfirm")}</Text>
               <TextInput
@@ -850,11 +861,11 @@ export default function MissionScreen() {
                 value={enteredCode}
                 onChangeText={(text) => {
                   setEnteredCode(text);
-                  // The fourth digit is the last: the keyboard goes, and
+                  // The second digit is the last: the keyboard goes, and
                   // the button it was covering is there to press.
-                  if (text.length === 4) Keyboard.dismiss();
+                  if (text.length === 2) Keyboard.dismiss();
                 }}
-                maxLength={4}
+                maxLength={2}
                 keyboardType="number-pad"
               />
             </View>
@@ -922,7 +933,7 @@ export default function MissionScreen() {
           {brief.verification_code && brief.mission_status !== "active" && !atMeeting ? (
             <>
               <Text style={s.label}>{t("agentApp.code")}</Text>
-              <Text style={s.quoteTotal}>{brief.verification_code}</Text>
+              <Text style={s.quoteTotal}>{codeToSay}</Text>
               <Text style={s.note}>{t("agentApp.codeHint")}</Text>
             </>
           ) : null}
