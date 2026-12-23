@@ -59,7 +59,7 @@ update public.missions set status = 'enroute' where id = :'mission_u'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_u'::uuid;
 select public.start_mission_protection(
   :'mission_u'::uuid,
-  (select verification_code from public.missions where id = :'mission_u'::uuid)
+  tests.mission_code(:'mission_u'::uuid)
 );
 
 -- The price is shown before anything is created.
@@ -173,7 +173,7 @@ update public.missions set status = 'enroute' where id = :'mission_t'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_t'::uuid;
 select public.start_mission_protection(
   :'mission_t'::uuid,
-  (select verification_code from public.missions where id = :'mission_t'::uuid)
+  tests.mission_code(:'mission_t'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select public.request_mission_overage(:'mission_t'::uuid, 0.5);
@@ -250,7 +250,7 @@ update public.missions set status = 'enroute' where id = :'mission_v'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_v'::uuid;
 select public.start_mission_protection(
   :'mission_v'::uuid,
-  (select verification_code from public.missions where id = :'mission_v'::uuid)
+  tests.mission_code(:'mission_v'::uuid)
 );
 
 select tests.authenticate_as(:'alice_id'::uuid);
@@ -303,7 +303,7 @@ update public.missions set status = 'enroute' where id = :'mission_n'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_n'::uuid;
 select public.start_mission_protection(
   :'mission_n'::uuid,
-  (select verification_code from public.missions where id = :'mission_n'::uuid)
+  tests.mission_code(:'mission_n'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select is(
@@ -344,7 +344,7 @@ update public.missions set status = 'enroute' where id = :'mission_h'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_h'::uuid;
 select public.start_mission_protection(
   :'mission_h'::uuid,
-  (select verification_code from public.missions where id = :'mission_h'::uuid)
+  tests.mission_code(:'mission_h'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select (public.request_mission_overage(:'mission_h'::uuid, 1) ->> 'total')::numeric as ext_h \gset

@@ -180,7 +180,7 @@ update public.missions set status = 'enroute' where id = :'mission_done'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_done'::uuid;
 select public.start_mission_protection(
   :'mission_done'::uuid,
-  (select verification_code from public.missions where id = :'mission_done'::uuid)
+  tests.mission_code(:'mission_done'::uuid)
 );
 select public.complete_mission(:'mission_done'::uuid, 'all good');
 
@@ -243,7 +243,7 @@ update public.missions set status = 'enroute' where id = :'mission_overage'::uui
 update public.missions set status = 'arrived' where id = :'mission_overage'::uuid;
 select public.start_mission_protection(
   :'mission_overage'::uuid,
-  (select verification_code from public.missions where id = :'mission_overage'::uuid)
+  tests.mission_code(:'mission_overage'::uuid)
 );
 
 -- 10: the mission's own client can request a 2h extension, billed as
@@ -285,7 +285,7 @@ update public.missions set status = 'enroute' where id = :'mission_ride'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_ride'::uuid;
 select public.start_mission_protection(
   :'mission_ride'::uuid,
-  (select verification_code from public.missions where id = :'mission_ride'::uuid)
+  tests.mission_code(:'mission_ride'::uuid)
 );
 
 select tests.authenticate_as(:'alice_id'::uuid);

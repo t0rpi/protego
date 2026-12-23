@@ -41,7 +41,7 @@ update public.missions set status = 'arrived' where id = :'mission_id'::uuid;
 -- 1: zero photos
 select throws_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'mission_id'::text, :'mission_id'::text
   ),
   'P0001',
@@ -55,7 +55,7 @@ where mission_id = :'mission_id'::uuid;
 
 select throws_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'mission_id'::text, :'mission_id'::text
   ),
   'P0001',
@@ -76,7 +76,7 @@ select lives_ok(
 -- 4-5: protection starts once the checklist is complete
 select lives_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'mission_id'::text, :'mission_id'::text
   ),
   'starting protection succeeds once the 6-photo checklist is complete'

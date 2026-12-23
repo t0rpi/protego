@@ -84,7 +84,7 @@ update public.missions set status = 'enroute' where id = :'mission_l'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_l'::uuid;
 select public.start_mission_protection(
   :'mission_l'::uuid,
-  (select verification_code from public.missions where id = :'mission_l'::uuid)
+  tests.mission_code(:'mission_l'::uuid)
 );
 select tests.clear_authentication();
 select is(:'hold_l'::numeric, 495.00, 'before the coefficient, the reserve is one block at the price of the booking');
@@ -285,7 +285,7 @@ update public.missions set status = 'enroute' where id = :'mission_s'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_s'::uuid;
 select public.start_mission_protection(
   :'mission_s'::uuid,
-  (select verification_code from public.missions where id = :'mission_s'::uuid)
+  tests.mission_code(:'mission_s'::uuid)
 );
 select tests.clear_authentication();
 select is(
@@ -336,7 +336,7 @@ update public.missions set status = 'enroute' where id = :'mission_h'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_h'::uuid;
 select public.start_mission_protection(
   :'mission_h'::uuid,
-  (select verification_code from public.missions where id = :'mission_h'::uuid)
+  tests.mission_code(:'mission_h'::uuid)
 );
 select tests.clear_authentication();
 select is(:'hold_h'::numeric, 677.00, 'three hours (496.10) and one hour in reserve at the price of an extension (180.90)');

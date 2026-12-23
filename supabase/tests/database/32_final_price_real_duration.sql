@@ -66,7 +66,7 @@ select is(
 
 select public.start_mission_protection(
   :'mission_a'::uuid,
-  (select verification_code from public.missions where id = :'mission_a'::uuid)
+  tests.mission_code(:'mission_a'::uuid)
 );
 
 -- 3: the start of protection is recorded
@@ -134,7 +134,7 @@ update public.missions set status = 'enroute' where id = :'mission_b'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_b'::uuid;
 select public.start_mission_protection(
   :'mission_b'::uuid,
-  (select verification_code from public.missions where id = :'mission_b'::uuid)
+  tests.mission_code(:'mission_b'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '30 minutes' where id = :'mission_b'::uuid;
@@ -179,7 +179,7 @@ update public.missions set status = 'enroute' where id = :'mission_c'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_c'::uuid;
 select public.start_mission_protection(
   :'mission_c'::uuid,
-  (select verification_code from public.missions where id = :'mission_c'::uuid)
+  tests.mission_code(:'mission_c'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '5 hours' where id = :'mission_c'::uuid;
@@ -244,7 +244,7 @@ update public.missions set status = 'enroute' where id = :'mission_d'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_d'::uuid;
 select public.start_mission_protection(
   :'mission_d'::uuid,
-  (select verification_code from public.missions where id = :'mission_d'::uuid)
+  tests.mission_code(:'mission_d'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '2 hours' where id = :'mission_d'::uuid;

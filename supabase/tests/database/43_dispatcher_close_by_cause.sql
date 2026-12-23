@@ -375,7 +375,7 @@ update public.missions set status = 'enroute' where id = :'mission_k'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_k'::uuid;
 select public.start_mission_protection(
   :'mission_k'::uuid,
-  (select verification_code from public.missions where id = :'mission_k'::uuid)
+  tests.mission_code(:'mission_k'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '20 minutes' where id = :'mission_k'::uuid;

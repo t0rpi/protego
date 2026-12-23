@@ -356,7 +356,7 @@ select results_eq(
 
 select tests.authenticate_as(:'bob_id'::uuid);
 select throws_ok(
-  format('select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+  format('select public.start_mission_protection(%L, tests.mission_code(%L))',
          :'mission_a'::text, :'mission_a'::text),
   'PT004',
   null,
@@ -367,7 +367,7 @@ select tests.authenticate_as(:'dana_id'::uuid);
 select public.verify_agent_certificate(:'bob_id'::uuid, 'AB', '123457');
 select tests.authenticate_as(:'bob_id'::uuid);
 select lives_ok(
-  format('select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+  format('select public.start_mission_protection(%L, tests.mission_code(%L))',
          :'mission_a'::text, :'mission_a'::text),
   'verified again, he starts protection'
 );

@@ -121,6 +121,23 @@ create trigger agents_default_test_driving_licence
   before insert on public.agents
   for each row execute function tests.default_agent_driving_licence();
 
+-- The mission's code lives in mission_codes, where an agent cannot read
+-- it (20261223110001_mission_code_lock.sql). The test files written
+-- before that rule start protection as the agent with the code read from
+-- the mission's row, to test other things; they ask for it here instead,
+-- as the client would say it at the meeting.
+create or replace function tests.mission_code(p_mission_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.code::text from public.mission_codes c where c.mission_id = p_mission_id;
+$$;
+
+grant execute on function tests.mission_code(uuid) to anon, authenticated, service_role;
+
 -- A mission starts with no answer to the question about a known threat,
 -- and a mission without an answer cannot be quoted
 -- (20261217100001_threat_answer_required.sql). The test files written
