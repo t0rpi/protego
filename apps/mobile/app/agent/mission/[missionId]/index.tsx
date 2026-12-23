@@ -940,8 +940,19 @@ export default function MissionScreen() {
             height={220}
             labels={mapLabels(t)}
             markers={[
+              // White is the client's, gold is the agent, each with a
+              // word under it (the same marks as on the client's map).
               ...(routeInfo?.origin
-                ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
+                ? [
+                    {
+                      id: "origin",
+                      kind: "origin" as const,
+                      lat: routeInfo.origin.lat,
+                      lng: routeInfo.origin.lng,
+                      label: t("agentApp.mapClient"),
+                      caption: t("agentApp.mapClient"),
+                    },
+                  ]
                 : []),
               ...(routeInfo?.destination
                 ? [
@@ -950,10 +961,23 @@ export default function MissionScreen() {
                       kind: "destination" as const,
                       lat: routeInfo.destination.lat,
                       lng: routeInfo.destination.lng,
+                      label: t("agentApp.destination"),
+                      caption: t("agentApp.destination"),
                     },
                   ]
                 : []),
-              ...(ownPosition ? [{ id: "agent", kind: "agent" as const, lat: ownPosition.lat, lng: ownPosition.lng }] : []),
+              ...(ownPosition
+                ? [
+                    {
+                      id: "agent",
+                      kind: "agent" as const,
+                      lat: ownPosition.lat,
+                      lng: ownPosition.lng,
+                      label: t("agentApp.mapYou"),
+                      caption: t("agentApp.mapYou"),
+                    },
+                  ]
+                : []),
             ]}
             encodedPolyline={routeInfo?.polyline ?? null}
           />

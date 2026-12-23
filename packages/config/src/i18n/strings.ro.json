@@ -671,7 +671,10 @@
     "unfinishedBody": "Nu a fost căutat niciun agent. Poți relua rezervarea cu aceleași adrese sau poți renunța la ea.",
     "unfinishedResume": "Reia rezervarea",
     "unfinishedDropNote": "Rezervarea nu a fost confirmată: dacă renunți, nu plătești nimic.",
-    "teamProgress": "Echipa ta: {{accepted}} din {{needed}} agenți au acceptat"
+    "teamProgress": "Echipa ta: {{accepted}} din {{needed}} agenți au acceptat",
+    "mapMeeting": "Întâlnire",
+    "mapPickup": "Preluare",
+    "mapDestination": "Destinație"
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -924,7 +927,9 @@
       "high": "Mare"
     },
     "incidentSent": "Raportul a fost trimis la dispecerat.",
-    "backToMission": "Înapoi la misiune"
+    "backToMission": "Înapoi la misiune",
+    "mapYou": "Tu",
+    "mapClient": "Clientul"
   },
   "dispatcher": {
     "navMap": "Misiuni",

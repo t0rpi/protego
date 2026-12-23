@@ -21,9 +21,10 @@ import { decodePolyline, type LatLng, type MapMarker, type MapMarkerKind } from 
  * new one needs a paid-for map configuration we do not have.
  */
 
-const GOLD = "#C9A227";
 const GOLD_HI = "#E6C868";
 const DANGER = "#E5484D";
+const WARN = "#DE8B3F";
+const PLACE = "#FFFFFF";
 const INK = "#0B0C0E";
 
 /** The app's dark palette on Google's drawn map. Not used on satellite. */
@@ -129,15 +130,24 @@ const AGENT_GLYPH: Record<"car" | "person", string> = {
   person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7z"/>',
 };
 
+/**
+ * Who is who, by colour (founder, 2026-12-23: the agent and the client
+ * were two shades of gold, and nothing told a waiting mission apart):
+ * gold is the agent; white is a place of the client's, round where they
+ * meet and square where they are going; an amber ring is a mission
+ * still waiting for an agent; red is an alert and nothing else.
+ */
 function markerElement(
   kind: MapMarkerKind,
   label: string | undefined,
-  icon?: "car" | "person"
+  icon?: "car" | "person",
+  caption?: string
 ): HTMLDivElement {
   const live = kind === "agent" || kind === "sos";
-  const color = kind === "sos" ? DANGER : kind === "agent" ? GOLD_HI : GOLD;
+  const waiting = kind === "mission";
+  const color = kind === "sos" ? DANGER : kind === "agent" ? GOLD_HI : waiting ? WARN : PLACE;
   const glyph = kind === "agent" && icon ? AGENT_GLYPH[icon] : null;
-  const size = glyph ? 28 : live ? 18 : 14;
+  const size = glyph ? 28 : live || waiting ? 18 : 16;
 
   const wrap = document.createElement("div");
   wrap.style.cssText = "position:absolute;width:0;height:0;";
@@ -156,7 +166,10 @@ function markerElement(
   const pin = document.createElement("div");
   pin.style.cssText =
     `position:absolute;left:${-size / 2}px;top:${-size / 2}px;width:${size}px;height:${size}px;` +
-    `background:${color};border:2px solid ${INK};box-sizing:border-box;` +
+    (waiting
+      ? `background:${INK};border:4px solid ${color};`
+      : `background:${color};border:2px solid ${INK};`) +
+    `box-sizing:border-box;` +
     `border-radius:${kind === "destination" ? "3px" : "50%"};box-shadow:0 1px 4px rgba(0,0,0,.6);`;
   if (glyph) {
     // A car or a person inside the mark, so the client sees at a glance
@@ -167,6 +180,16 @@ function markerElement(
     pin.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="${INK}" aria-hidden="true">${glyph}</svg>`;
   }
   wrap.appendChild(pin);
+
+  if (caption) {
+    const text = document.createElement("div");
+    text.textContent = caption;
+    text.style.cssText =
+      `position:absolute;left:0;top:${size / 2 + 4}px;transform:translateX(-50%);white-space:nowrap;` +
+      `padding:1px 7px;border-radius:9px;background:rgba(11,12,14,.86);color:#fff;` +
+      `font:600 11px/1.5 Manrope,system-ui,sans-serif;pointer-events:none;`;
+    wrap.appendChild(text);
+  }
   return wrap;
 }
 
@@ -187,9 +210,15 @@ function htmlMarkers(
     constructor(marker: MapMarker) {
       super();
       this.position = new maps.LatLng(marker.lat, marker.lng);
-      this.element = markerElement(marker.kind, marker.label, marker.icon);
+      this.element = markerElement(marker.kind, marker.label, marker.icon, marker.caption);
       if (onMarkerPress) {
         this.element.style.cursor = "pointer";
+        this.element.setAttribute("role", "button");
+        // A mark is small; what is pressed is a square a finger or a
+        // pointer can hit.
+        const target = document.createElement("div");
+        target.style.cssText = "position:absolute;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%;";
+        this.element.insertBefore(target, this.element.firstChild);
         this.element.addEventListener("click", (event) => {
           event.stopPropagation();
           onMarkerPress(marker);
@@ -281,7 +310,7 @@ export function createProtegoMap(
       for (const marker of data.markers) {
         seen.add(marker.id);
         const existing = overlays.get(marker.id);
-        const drawnAs = `${marker.kind}:${marker.icon ?? ""}`;
+        const drawnAs = `${marker.kind}:${marker.icon ?? ""}:${marker.caption ?? ""}:${marker.label ?? ""}`;
         if (existing && existing.kind === drawnAs) {
           existing.overlay.setPosition(marker);
         } else {
