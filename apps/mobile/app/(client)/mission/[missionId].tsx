@@ -956,8 +956,12 @@ export default function ClientMissionScreen() {
                 <Text style={s.cardDesc}>{t("tracking.codeAsk")}</Text>
               ) : null}
             </View>
+            {/* Shown as its two halves: the agent says the first, the
+                client says the second (2026-12-23). */}
             <Text style={local.code} accessibilityLabel={`${t("tracking.codeLabel")}: ${mission.verification_code}`}>
-              {mission.verification_code}
+              {mission.verification_code.slice(0, 2)}
+              <Text style={local.codeGap}> · </Text>
+              {mission.verification_code.slice(2)}
             </Text>
           </Card>
         ) : null}
@@ -1320,6 +1324,9 @@ const local = StyleSheet.create({
     borderWidth: tokens.border.width,
     borderColor: tokens.color.semantic.border,
     backgroundColor: tokens.color.semantic.surfaceCard,
+  },
+  codeGap: {
+    color: tokens.color.semantic.textTertiary,
   },
   sosHint: {
     textAlign: "center",
