@@ -229,8 +229,6 @@ export default function BookingWizardScreen() {
   const [accompanyHourlyThresholdMinutes, setAccompanyHourlyThresholdMinutes] = useState(45);
   const [waitFreeMinutes, setWaitFreeMinutes] = useState(5);
   const [waitPerMinuteRate, setWaitPerMinuteRate] = useState<number | null>(null);
-  const [vehicleIncludedKmPerHour, setVehicleIncludedKmPerHour] = useState<number | null>(null);
-  const [vehicleKmSurchargeRate, setVehicleKmSurchargeRate] = useState<number | null>(null);
 
   // step: where/when
   const [pickupAddress, setPickupAddress] = useState("");
@@ -471,10 +469,11 @@ export default function BookingWizardScreen() {
   const [pricing, setPricing] = useState<PricingConfig | null>(null);
 
   // step: mobility (escort/hourly + protego_vehicle variant — optional
-  // estimated-km input, 2026-08-04 v2.4: feeds the new vehicle-km-surcharge
-  // line. Escort/Hourly never had a km concept before this; left blank, no
-  // surcharge line appears (compute_quote only adds it when input.km is set).
-  const [vehicleEstimatedKm, setVehicleEstimatedKm] = useState("");
+  // The client's own estimate of kilometres (2026-08-04) is no longer
+  // asked for (founder, 2026-12-23: "km ăia mai au acolo rostul?"). It
+  // was optional and nobody measured the real distance, so only a client
+  // who declared a long way paid for it. The rule itself stays in the
+  // price settings, unused, until kilometres are measured.
 
   // step: context
   // No answer until the client taps one: "No" used to be chosen in
@@ -890,8 +889,6 @@ export default function BookingWizardScreen() {
         setAccompanyHourlyThresholdMinutes(data.accompany_inside_hourly_threshold_minutes);
         setWaitFreeMinutes(data.wait_free_minutes);
         setWaitPerMinuteRate(data.wait_per_minute_rate);
-        setVehicleIncludedKmPerHour(data.vehicle_included_km_per_hour);
-        setVehicleKmSurchargeRate(data.vehicle_km_surcharge_rate);
         const includedMinutes = Number(data.accompany_inside_included_minutes);
         setRideOptions((options) => ({ ...options, accompanyMinutes: includedMinutes }));
         setPricing(pricingConfigFromRow(data));
@@ -1346,7 +1343,6 @@ export default function BookingWizardScreen() {
   // The whole booking as the review screen prices it, for all three
   // services: what the offer will say and what will be held. The server
   // works out the same from the same things when the button is pressed.
-  const vehicleKm = Number(vehicleEstimatedKm);
   const fullPreview =
     pricing === null || !startKnown
       ? null
@@ -1370,7 +1366,7 @@ export default function BookingWizardScreen() {
                 serviceKey,
                 agentCount,
                 hours: durationHours,
-                km: mobility === "protego_vehicle" && vehicleKm > 0 ? vehicleKm : null,
+                km: null,
                 mobility,
                 scheduledAt: previewStart,
                 now,
@@ -1391,7 +1387,7 @@ export default function BookingWizardScreen() {
             serviceKey,
             agentCount,
             hours: durationHours,
-            km: mobility === "protego_vehicle" && vehicleKm > 0 ? vehicleKm : null,
+            km: null,
             mobility: mobility ?? "on_foot",
             scheduledAt: previewStart,
             now,
@@ -1586,11 +1582,7 @@ export default function BookingWizardScreen() {
         party_size: partySize,
         scheduled_at: scheduledAt,
         duration_hours: isRide ? null : durationHours,
-        distance_km: isRide
-          ? Number(distanceKm) || null
-          : mobility === "protego_vehicle"
-            ? Number(vehicleEstimatedKm) || null
-            : null,
+        distance_km: isRide ? Number(distanceKm) || null : null,
         protected_person_id: selectedPersonId,
         agent_count: agentCount,
         // F4 recalibrated (2026-08-07, audit-findings.md): founder
@@ -2468,28 +2460,7 @@ export default function BookingWizardScreen() {
               </Text>
             ) : null}
 
-            {mobility === "protego_vehicle" && (
-              <View>
-                <Text style={s.note}>{t("booking.childSeatNote")}</Text>
-                <Text style={s.label}>{t("booking.vehKmEstimateLabel")}</Text>
-                <TextInput
-                  style={s.input}
-                  placeholder="0"
-                  placeholderTextColor={tokens.color.semantic.textTertiary}
-                  keyboardType="numeric"
-                  value={vehicleEstimatedKm}
-                  onChangeText={setVehicleEstimatedKm}
-                />
-                {vehicleIncludedKmPerHour !== null && vehicleKmSurchargeRate !== null ? (
-                  <Text style={s.note}>
-                    {t("booking.vehKmEstimateHint", {
-                      included: vehicleIncludedKmPerHour,
-                      rate: vehicleKmSurchargeRate,
-                    })}
-                  </Text>
-                ) : null}
-              </View>
-            )}
+            {mobility === "protego_vehicle" && <Text style={s.note}>{t("booking.childSeatNote")}</Text>}
 
             <OptionCard
               title={t("booking.vehClient")}
@@ -2497,13 +2468,8 @@ export default function BookingWizardScreen() {
               selected={mobility === "client_vehicle"}
               onPress={() => setMobility("client_vehicle")}
             />
-            <OptionCard
-              title={t("booking.onFoot")}
-              description={t("booking.onFootDesc")}
-              selected={mobility === "on_foot"}
-              onPress={() => setMobility("on_foot")}
-            />
-
+            {/* What a choice asks for opens right under that choice
+                (founder, 2026-12-23): these sat below "Pe jos". */}
             {mobility === "client_vehicle" && (
               <View style={s.card} accessibilityRole="radiogroup" accessibilityLabel={t("booking.whoDrives")}>
                 <Text style={s.cardTitle}>{t("booking.whoDrives")}</Text>
@@ -2571,6 +2537,13 @@ export default function BookingWizardScreen() {
                 </Pressable>
               </View>
             )}
+
+            <OptionCard
+              title={t("booking.onFoot")}
+              description={t("booking.onFootDesc")}
+              selected={mobility === "on_foot"}
+              onPress={() => setMobility("on_foot")}
+            />
 
             {whenAndWho}
 
