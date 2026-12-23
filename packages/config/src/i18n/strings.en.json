@@ -929,7 +929,11 @@
     "incidentSent": "The report was sent to dispatch.",
     "backToMission": "Back to the mission",
     "mapYou": "You",
-    "mapClient": "Client"
+    "mapClient": "Client",
+    "acceptAndGo": "Accept and set off to the client",
+    "acceptAndGoNote": "One press: you accept the mission and are marked as on the way to the client.",
+    "acceptedTitle": "Mission accepted",
+    "acceptedOnTheWay": "You are marked as on the way: the client and dispatch can see it. The exact address is below."
   },
   "dispatcher": {
     "navMap": "Missions",
