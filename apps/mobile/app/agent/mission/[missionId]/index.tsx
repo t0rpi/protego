@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Keyboard,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import {
   agentNavigationLeg,
@@ -17,7 +29,8 @@ import {
   isNotTeamLeadRefusal,
   isTeamMission,
 } from "@protego/domain";
-import { Banner, HoldPressable, Map } from "@protego/ui";
+import { Banner, HoldPressable, Map, tokens, ui } from "@protego/ui";
+import { MissionChat, type MissionChatMessage } from "../../../../lib/mission-chat";
 import { MissionTeamCard, useMissionTeam } from "../../../../lib/mission-team";
 import { describeAddons } from "../../../../lib/addons";
 import { formatTime } from "../../../../lib/format";
@@ -81,12 +94,16 @@ interface Checklist {
   photos: Partial<Record<VehiclePhotoKey, string>>;
 }
 
-interface ChatMessage {
-  id: string;
-  sender_id: string;
-  body: string;
-  created_at: string;
-}
+type ChatMessage = MissionChatMessage;
+
+/** How many of the others' messages the agent has seen, per mission, while the app stays open. */
+const seenByMission: Record<string, number> = {};
+/** How long the SOS button is held before the alert goes. */
+const SOS_HOLD_MS = 3000;
+/** The alert waits this long, at most, for the position asked for when the hold began. */
+const SOS_POSITION_WAIT_MS = 1000;
+/** How often the conversation is re-read while the mission is under way. */
+const CHAT_REFRESH_MS = 5000;
 
 /** Which wording the navigation line gets, by the part of the mission the agent is travelling on. */
 const NAVIGATION_LABEL_KEY = {
@@ -127,8 +144,17 @@ export default function MissionScreen() {
   const [reviewing, setReviewing] = useState(false);
   const [summary, setSummary] = useState("");
   const [incidentCount, setIncidentCount] = useState(0);
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageBody, setMessageBody] = useState("");
+  // The conversation has a screen of its own, opened from "Mesaj" (as
+  // on the client's side); the button counts what has not been read.
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenMessages, setSeenMessages] = useState(() => seenByMission[missionId ?? ""] ?? 0);
+  const markMessagesSeen = (count: number) => {
+    if (missionId) seenByMission[missionId] = count;
+    setSeenMessages(count);
+  };
   // null until the first reading of this mission has come back.
   const [locationState, setLocationState] = useState<DevicePositionResult["status"] | null>(null);
   // The agent's own last reading, for their own map. It is the same
@@ -140,7 +166,21 @@ export default function MissionScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [confirmLeave, setConfirmLeave] = useState(false);
   const sosHoldInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Where the agent is, asked for when the SOS hold begins so that it is
+  // there when the hold ends.
+  const sosAskedPosition = useRef<Promise<{ lat: number; lng: number } | null> | null>(null);
   const paidExtensionHours = useRef(0);
+
+  const loadMessages = useCallback(async () => {
+    if (!missionId) return;
+    const { data: chat, error: chatError } = await supabase
+      .from("mission_chat_messages")
+      .select("id, sender_id, body, created_at")
+      .eq("mission_id", missionId)
+      .order("created_at", { ascending: true });
+    // A reading that fails keeps the conversation that is on screen.
+    if (!chatError) setMessages(chat ?? []);
+  }, [missionId]);
 
   const load = useCallback(async () => {
     if (!missionId) return;
@@ -215,12 +255,7 @@ export default function MissionScreen() {
       .eq("mission_id", missionId);
     setIncidentCount(count ?? 0);
 
-    const { data: chat } = await supabase
-      .from("mission_chat_messages")
-      .select("id, sender_id, body, created_at")
-      .eq("mission_id", missionId)
-      .order("created_at", { ascending: true });
-    setMessages(chat ?? []);
+    await loadMessages();
 
     if (session) {
       const { data: openSos } = await supabase
@@ -234,7 +269,7 @@ export default function MissionScreen() {
         .maybeSingle();
       setSosEventId(openSos?.id ?? null);
     }
-  }, [missionId, session]);
+  }, [missionId, session, loadMessages]);
 
   useEffect(() => {
     // Simple fetch-on-mount/dependency-change pattern; no data-fetching
@@ -285,6 +320,18 @@ export default function MissionScreen() {
       }, ACTIVE_REFRESH_MS);
       return () => clearInterval(interval);
     }, [load, liveNow])
+  );
+  // The conversation is read more often than the rest: a line from the
+  // client ("sunt la intrarea din spate") should not wait a quarter of
+  // a minute to show on "Mesaj".
+  useFocusEffect(
+    useCallback(() => {
+      if (!liveNow) return;
+      const interval = setInterval(() => {
+        void loadMessages();
+      }, CHAT_REFRESH_MS);
+      return () => clearInterval(interval);
+    }, [loadMessages, liveNow])
   );
 
   async function advanceStatus(next: "enroute" | "arrived") {
@@ -356,14 +403,56 @@ export default function MissionScreen() {
       .insert({ mission_id: missionId, sender_id: session.user.id, body: messageBody });
     if (!sendError) {
       setMessageBody("");
-      load();
+      void loadMessages();
     }
+  }
+
+  function startSosHold() {
+    const start = Date.now();
+    setSosHoldProgress(0);
+    // Only if location is already allowed: a permission question under
+    // the finger would break the hold.
+    sosAskedPosition.current = getCurrentDevicePosition({ fresh: true, quiet: true }).then(
+      (result) => (result.status === "ok" ? { lat: result.lat, lng: result.lng } : null),
+      () => null
+    );
+    sosHoldInterval.current = setInterval(() => {
+      const elapsed = Date.now() - start;
+      setSosHoldProgress(Math.min(1, elapsed / SOS_HOLD_MS));
+      if (elapsed >= SOS_HOLD_MS) {
+        cancelSosHold();
+        void triggerEmergency();
+      }
+    }, 100);
+  }
+
+  function cancelSosHold() {
+    if (sosHoldInterval.current) clearInterval(sosHoldInterval.current);
+    sosHoldInterval.current = null;
+    setSosHoldProgress(0);
   }
 
   async function triggerEmergency() {
     if (!missionId) return;
-    const { data, error: sosError } = await supabase.rpc("trigger_sos", { p_mission_id: missionId });
-    if (!sosError) setSosEventId(data);
+    // The alert carries where the agent is: the reading asked for when
+    // the hold began, if it has come, otherwise the last one sent for
+    // the map. Until 2026-12-23 the agent's alert went with no position
+    // at all, and one that failed to go said nothing.
+    const asked = await Promise.race([
+      sosAskedPosition.current ?? Promise.resolve(null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), SOS_POSITION_WAIT_MS)),
+    ]);
+    const where = asked ?? ownPosition;
+    const { data, error: sosError } = await supabase.rpc("trigger_sos", {
+      p_mission_id: missionId,
+      p_lat: where?.lat ?? undefined,
+      p_lng: where?.lng ?? undefined,
+    });
+    if (sosError) {
+      setError(t("agentApp.sosFailed"));
+      return;
+    }
+    setSosEventId(data);
   }
 
   async function cancelEmergency() {
@@ -379,10 +468,7 @@ export default function MissionScreen() {
       delete nextPhotos[key];
     } else {
       // Mock capture (no camera/image-picker wired this milestone — see
-      // this file's header comment); Date.now() here is an event-handler
-      // side effect, not a render-time computation, but the lint rule
-      // can't tell the two apart statically.
-      // eslint-disable-next-line react-hooks/purity
+      // this file's header comment).
       nextPhotos[key] = `vehicle-checklists/${missionId}/${key}-${Date.now()}.jpg`;
     }
     const { error: photoError } = await supabase
@@ -566,9 +652,64 @@ export default function MissionScreen() {
     .filter(Boolean)
     .join(" · ");
 
+  const ownId = session?.user.id;
+  const othersMessages = messages.filter((message) => message.sender_id !== ownId).length;
+  const unread = Math.max(0, othersMessages - seenMessages);
+
+  if (chatOpen && liveNow) {
+    return (
+      <MissionChat
+        messages={messages}
+        ownId={ownId}
+        draft={messageBody}
+        onDraftChange={setMessageBody}
+        onSend={sendMessage}
+        emptyText={t("agentApp.chatEmpty")}
+        onBack={() => {
+          markMessagesSeen(othersMessages);
+          setChatOpen(false);
+        }}
+      />
+    );
+  }
+
+  // The lead, arrived: the step of the code (and of the photos, in the
+  // client's vehicle) is the task of this stage and sits right under it.
+  const atMeeting = leads && brief.mission_status === "arrived";
+  const codeReady = enteredCode.length === 4;
+  const awaitingReturn =
+    brief.mission_status === "active" && Boolean(brief.round_trip_requested) && !brief.return_started_at;
+  // The step this agent takes next, if there is one. One button, always
+  // in the same place at the bottom of the screen: it used to follow the
+  // brief, the map and the navigation, a screen and a half down (agent
+  // pass, 2026-12-22, point 8).
+  const primary: { label: string; onPress: () => void; disabled?: boolean; why?: string } | null = !leads
+    ? null
+    : brief.mission_status === "assigned"
+      ? { label: t("agentApp.goToClient"), onPress: () => void advanceStatus("enroute") }
+      : brief.mission_status === "enroute"
+        ? { label: t("agentApp.statusArrived"), onPress: () => void advanceStatus("arrived") }
+        : brief.mission_status === "arrived"
+          ? {
+              label: t("agentApp.statusStart"),
+              onPress: () => void startProtection(),
+              disabled: !checklistComplete || !codeReady,
+              why: !checklistComplete
+                ? t("agentApp.startNeedsPhotos")
+                : !codeReady
+                  ? t("agentApp.startNeedsCode")
+                  : undefined,
+            }
+          : brief.mission_status === "active"
+            ? awaitingReturn
+              ? { label: t("agentApp.startReturn"), onPress: () => void startReturn() }
+              : { label: t("agentApp.statusEnd"), onPress: () => setReviewing(true) }
+            : null;
+  const primaryOff = busy || Boolean(primary?.disabled);
+
   return (
     <View style={s.container}>
-      <ScrollView contentContainerStyle={s.scroll}>
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <Text style={s.title}>{t("agentApp.briefTitle")}</Text>
 
         {/* Where the mission stands and what it is, before anything
@@ -582,6 +723,14 @@ export default function MissionScreen() {
             {serviceLine ? <Text style={s.cardDesc}>{serviceLine}</Text> : null}
           </View>
         ) : null}
+
+        {/* The client's map shows nothing for this agent: say so, and how to fix it. */}
+        {tracking && locationState !== null && locationState !== "ok" ? (
+          <Banner tone="warn" title={t("agentApp.locationOffTitle")}>
+            {t("agentApp.locationOffBody")}
+          </Banner>
+        ) : null}
+
 
         {teamMission ? (
           <MissionTeamCard team={team} agentCount={brief.agent_count} accepted={brief.team_accepted} />
@@ -648,6 +797,62 @@ export default function MissionScreen() {
           </>
         ) : null}
 
+        {atMeeting ? (
+          <>
+            {brief.mobility === "client_vehicle" && checklist ? (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>{t("agentApp.checkTitle")}</Text>
+                <Text style={s.cardDesc}>{t("agentApp.checkIntro")}</Text>
+                <Text style={s.label}>
+                  {t("agentApp.consent")}: {checklist.consent_signed_at ? t("agentApp.consentSigned") : "—"}
+                </Text>
+                <Text style={s.label}>
+                  {t("agentApp.insurance")}: {checklist.insurance_confirmed ? t("agentApp.insuranceValid") : "—"}
+                </Text>
+                <Text style={s.label}>{t("agentApp.photosRequired")}</Text>
+                <View style={s.row}>
+                  {VEHICLE_CHECKLIST_PHOTO_KEYS.map((key) => (
+                    <Pressable
+                      key={key}
+                      style={[s.chip, checklist.photos[key] && s.chipSelected]}
+                      onPress={() => togglePhoto(key)}
+                    >
+                      <Text style={s.chipText}>
+                        {checklist.photos[key] ? "✓ " : ""}
+                        {t(PHOTO_LABEL_KEY[key])}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={s.note}>{t("agentApp.photosNote")}</Text>
+              </View>
+            ) : null}
+
+
+            <View style={s.card}>
+              <Text style={s.label}>{t("agentApp.code")}</Text>
+              <Text style={s.quoteTotal}>{brief.verification_code}</Text>
+              <Text style={s.note}>{t("agentApp.codeHint")}</Text>
+              <Text style={s.cardDesc}>{t("agentApp.codeConfirm")}</Text>
+              <TextInput
+                style={s.input}
+                placeholder={t("agentApp.code")}
+                placeholderTextColor="#6B7178"
+                accessibilityLabel={t("agentApp.codeConfirm")}
+                value={enteredCode}
+                onChangeText={(text) => {
+                  setEnteredCode(text);
+                  // The fourth digit is the last: the keyboard goes, and
+                  // the button it was covering is there to press.
+                  if (text.length === 4) Keyboard.dismiss();
+                }}
+                maxLength={4}
+                keyboardType="number-pad"
+              />
+            </View>
+          </>
+        ) : null}
+
         <View style={s.card}>
           {brief.client_full_name ? (
             <>
@@ -704,8 +909,9 @@ export default function MissionScreen() {
             </>
           ) : null}
           {/* The code is for the meeting. Once protection has started it
-              has done its work and only takes room. */}
-          {brief.verification_code && brief.mission_status !== "active" ? (
+              has done its work and only takes room; while the lead is at
+              the meeting it is in the card of that step, above. */}
+          {brief.verification_code && brief.mission_status !== "active" && !atMeeting ? (
             <>
               <Text style={s.label}>{t("agentApp.code")}</Text>
               <Text style={s.quoteTotal}>{brief.verification_code}</Text>
@@ -781,78 +987,14 @@ export default function MissionScreen() {
           </>
         ) : null}
 
-        {error ? <Text style={s.error}>{error}</Text> : null}
-
-        {leads && brief.mission_status === "assigned" ? (
-          <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={() => advanceStatus("enroute")} disabled={busy}>
-            {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.goToClient")}</Text>}
-          </Pressable>
-        ) : null}
-
-        {leads && brief.mission_status === "enroute" ? (
-          <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={() => advanceStatus("arrived")} disabled={busy}>
-            {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.statusArrived")}</Text>}
-          </Pressable>
-        ) : null}
-
-        {leads && brief.mission_status === "arrived" ? (
-          <>
-            {brief.mobility === "client_vehicle" && checklist ? (
-              <View style={s.card}>
-                <Text style={s.cardTitle}>{t("agentApp.checkTitle")}</Text>
-                <Text style={s.cardDesc}>{t("agentApp.checkIntro")}</Text>
-                <Text style={s.label}>
-                  {t("agentApp.consent")}: {checklist.consent_signed_at ? t("agentApp.consentSigned") : "—"}
-                </Text>
-                <Text style={s.label}>
-                  {t("agentApp.insurance")}: {checklist.insurance_confirmed ? t("agentApp.insuranceValid") : "—"}
-                </Text>
-                <Text style={s.label}>{t("agentApp.photosRequired")}</Text>
-                <View style={s.row}>
-                  {VEHICLE_CHECKLIST_PHOTO_KEYS.map((key) => (
-                    <Pressable
-                      key={key}
-                      style={[s.chip, checklist.photos[key] && s.chipSelected]}
-                      onPress={() => togglePhoto(key)}
-                    >
-                      <Text style={s.chipText}>
-                        {checklist.photos[key] ? "✓ " : ""}
-                        {t(PHOTO_LABEL_KEY[key])}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <Text style={s.note}>{t("agentApp.photosNote")}</Text>
-              </View>
-            ) : null}
-
-            <TextInput
-              style={s.input}
-              placeholder={t("agentApp.code")}
-              placeholderTextColor="#6B7178"
-              value={enteredCode}
-              onChangeText={setEnteredCode}
-              maxLength={4}
-              keyboardType="number-pad"
-            />
-            <Pressable
-              style={[s.button, (busy || !checklistComplete || enteredCode.length !== 4) && s.buttonDisabled]}
-              onPress={startProtection}
-              disabled={busy || !checklistComplete || enteredCode.length !== 4}
-            >
-              {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.statusStart")}</Text>}
-            </Pressable>
-          </>
-        ) : null}
-
         {/* Round trip: one tap when they set off back, so the client and
             the dispatcher see where the mission stands. Ending the
             mission stays available either way. */}
-        {leads && brief.mission_status === "active" && brief.round_trip_requested && !brief.return_started_at ? (
+        {leads && awaitingReturn ? (
           <>
             <Text style={s.note}>{t("agentApp.returnPendingNote")}</Text>
-            <Pressable style={s.button} onPress={startReturn} disabled={busy}>
-              <Text style={s.buttonText}>{t("agentApp.startReturn")}</Text>
+            <Pressable accessibilityRole="button" style={s.ghostButton} onPress={() => setReviewing(true)}>
+              <Text style={s.ghostButtonText}>{t("agentApp.statusEnd")}</Text>
             </Pressable>
           </>
         ) : null}
@@ -867,34 +1009,8 @@ export default function MissionScreen() {
           </Banner>
         ) : null}
 
-        {brief.mission_status === "active" ? (
-          <>
-            {leads ? (
-              <Pressable
-                style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButton : s.button}
-                onPress={() => setReviewing(true)}
-              >
-                <Text style={brief.round_trip_requested && !brief.return_started_at ? s.ghostButtonText : s.buttonText}>
-                  {t("agentApp.statusEnd")}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable style={s.ghostButton} onPress={() => router.push(`/agent/mission/${missionId}/incident`)}>
-              <Text style={s.ghostButtonText}>{t("agentApp.incidentTitle")}</Text>
-            </Pressable>
-          </>
-        ) : null}
 
-        {leads && ["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
-          <Text style={s.note}>{t("agentApp.statusHint")}</Text>
-        ) : null}
-
-        {/* The client's map shows nothing for this agent: say so, and how to fix it. */}
-        {tracking && locationState !== null && locationState !== "ok" ? (
-          <Banner tone="warn" title={t("agentApp.locationOffTitle")}>
-            {t("agentApp.locationOffBody")}
-          </Banner>
-        ) : null}
+        {leads && liveNow ? <Text style={s.note}>{t("agentApp.statusHint")}</Text> : null}
 
         {/* Ended while this screen was open: a dispatcher ended it in the
             agent's place (the agent's own ending leaves this screen). It
@@ -923,66 +1039,157 @@ export default function MissionScreen() {
           </>
         ) : null}
 
-        {["assigned", "enroute", "arrived", "active"].includes(brief.mission_status) ? (
-          <>
-            <Text style={s.label}>{t("chat.monitored")}</Text>
-            <View style={{ gap: 8 }}>
-              {messages.map((message) => (
-                <View key={message.id} style={[s.card, message.sender_id === session?.user.id ? s.cardSelected : null]}>
-                  <Text style={s.cardDesc}>{message.body}</Text>
-                </View>
-              ))}
-            </View>
-            <TextInput
-              style={s.input}
-              placeholder={t("chat.placeholder")}
-              placeholderTextColor="#6B7178"
-              value={messageBody}
-              onChangeText={setMessageBody}
-            />
-            <Pressable style={s.button} onPress={sendMessage}>
-              <Text style={s.buttonText}>{t("chat.send")}</Text>
-            </Pressable>
+      </ScrollView>
 
-            <Text style={s.note}>{t("legal.not112")}</Text>
+      {/* What the agent reaches for, always under the thumb: the step of
+          the mission, the conversation, the incident report and SOS. The
+          SOS button used to be the last thing on the screen, under the
+          conversation (agent pass, points 8 to 10). */}
+      {liveNow ? (
+        <View style={[local.dock, { paddingBottom: Math.max(insets.bottom, tokens.spacing[3]) }]}>
+          {error ? <Text style={s.error}>{error}</Text> : null}
+          {primary?.why ? <Text style={s.note}>{primary.why}</Text> : null}
+          {primary ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: primaryOff }}
+              aria-disabled={primaryOff}
+              style={[s.button, primaryOff && s.buttonDisabled]}
+              onPress={primary.onPress}
+              disabled={primaryOff}
+            >
+              {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{primary.label}</Text>}
+            </Pressable>
+          ) : null}
+          <View style={local.dockRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={unread > 0 ? t("tracking.messageUnread", { count: unread }) : t("tracking.message")}
+              style={local.dockAction}
+              onPress={() => {
+                markMessagesSeen(othersMessages);
+                setChatOpen(true);
+              }}
+            >
+              <Ionicons name="chatbubble-ellipses-outline" size={18} color={tokens.color.base.goldHi} />
+              <Text style={local.dockActionText}>{t("tracking.message")}</Text>
+              {unread > 0 ? (
+                <View style={local.badge}>
+                  <Text style={local.badgeText}>{unread}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            {brief.mission_status === "active" ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("agentApp.incidentTitle")}
+                style={local.dockAction}
+                onPress={() => router.push(`/agent/mission/${missionId}/incident`)}
+              >
+                <Ionicons name="document-text-outline" size={18} color={tokens.color.base.goldHi} />
+                <Text style={local.dockActionText}>{t("agentApp.incidentShort")}</Text>
+              </Pressable>
+            ) : null}
             <HoldPressable
               accessibilityRole="button"
               accessibilityLabel={t("sos.holdLabel")}
-              style={{
-                alignSelf: "center",
-                width: 58,
-                height: 58,
-                borderRadius: 29,
-                backgroundColor: "#E5484D",
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: 16,
-                opacity: 0.5 + sosHoldProgress * 0.5,
-              }}
-              onPressIn={() => {
-                const start = Date.now();
-                sosHoldInterval.current = setInterval(() => {
-                  const elapsed = Date.now() - start;
-                  setSosHoldProgress(Math.min(1, elapsed / 3000));
-                  if (elapsed >= 3000) {
-                    if (sosHoldInterval.current) clearInterval(sosHoldInterval.current);
-                    sosHoldInterval.current = null;
-                    setSosHoldProgress(0);
-                    triggerEmergency();
-                  }
-                }, 100);
-              }}
-              onPressOut={() => {
-                if (sosHoldInterval.current) clearInterval(sosHoldInterval.current);
-                sosHoldInterval.current = null;
-                setSosHoldProgress(0);
-              }}
+              style={local.sos}
+              onPressIn={startSosHold}
+              onPressOut={cancelSosHold}
             >
-              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>SOS</Text>
+              {/* The hold, filling from the left: three seconds to the end. */}
+              <View style={[local.sosFill, { width: `${Math.round(sosHoldProgress * 100)}%` }]} />
+              <Text style={local.sosText}>SOS</Text>
+              <Text style={local.sosHint}>{t("agentApp.sosHold")}</Text>
             </HoldPressable>
-          </>
-        ) : null}
-      </ScrollView>
+          </View>
+          <Text style={local.dock112}>{t("legal.not112")}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  dock: {
+    gap: tokens.spacing[2],
+    paddingHorizontal: tokens.spacing.gutter,
+    paddingTop: tokens.spacing[3],
+    borderTopWidth: tokens.border.width,
+    borderTopColor: tokens.color.semantic.border,
+    backgroundColor: tokens.color.semantic.surfaceApp,
+  },
+  dockRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: tokens.spacing[2],
+  },
+  dockAction: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: tokens.radius.md,
+    borderWidth: tokens.border.width,
+    borderColor: tokens.color.semantic.border,
+    backgroundColor: tokens.color.semantic.surfaceCard,
+  },
+  dockActionText: {
+    ...ui(700),
+    fontSize: tokens.typography.size.small,
+    color: tokens.color.semantic.textPrimary,
+  },
+  badge: {
+    position: "absolute",
+    top: 6,
+    right: 8,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: tokens.color.base.gold,
+  },
+  badgeText: {
+    ...ui(800),
+    fontSize: 11,
+    color: tokens.color.semantic.textOnGold,
+  },
+  sos: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.color.base.danger,
+  },
+  sosFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0, 0, 0, 0.3)",
+  },
+  sosText: {
+    ...ui(800),
+    fontSize: 15,
+    color: "#fff",
+  },
+  sosHint: {
+    ...ui(600),
+    fontSize: 11,
+    color: "#fff",
+  },
+  dock112: {
+    ...ui(500),
+    fontSize: tokens.typography.size.caption,
+    color: tokens.color.semantic.textSecondary,
+    textAlign: "center",
+  },
+});

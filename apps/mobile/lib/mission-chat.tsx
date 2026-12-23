@@ -21,6 +21,12 @@ interface MissionChatProps {
   onDraftChange: (text: string) => void;
   onSend: () => void;
   onBack: () => void;
+  /**
+   * What an empty conversation says. It names who reads what is
+   * written, and that differs by side: the client's default speaks of
+   * "the mission's agent", which an agent cannot be told.
+   */
+  emptyText?: string;
 }
 
 /**
@@ -30,7 +36,7 @@ interface MissionChatProps {
  * same conversation; the mission screen opens it from "Mesaj" and keeps
  * refreshing it while it is shown.
  */
-export function MissionChat({ messages, ownId, draft, onDraftChange, onSend, onBack }: MissionChatProps) {
+export function MissionChat({ messages, ownId, draft, onDraftChange, onSend, onBack, emptyText }: MissionChatProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const canSend = draft.trim().length > 0;
@@ -56,7 +62,9 @@ export function MissionChat({ messages, ownId, draft, onDraftChange, onSend, onB
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
       >
         <Text style={s.note}>{t("chat.monitored")}</Text>
-        {messages.length === 0 ? <Text style={[s.note, styles.empty]}>{t("tracking.chatEmpty")}</Text> : null}
+        {messages.length === 0 ? (
+          <Text style={[s.note, styles.empty]}>{emptyText ?? t("tracking.chatEmpty")}</Text>
+        ) : null}
         {messages.map((message) => {
           const own = message.sender_id === ownId;
           return (

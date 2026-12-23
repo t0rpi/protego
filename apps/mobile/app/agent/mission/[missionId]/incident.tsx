@@ -16,6 +16,11 @@ type Severity = "low" | "medium" | "high";
  * design/HANDOFF.md's strings; no design source enumerates the actual
  * option values, so these are a reasonable, disclosed placeholder set
  * rather than invented "confirmed" categories.
+ *
+ * What is stored are those values; what the agent reads are their names
+ * (agentApp.incidentKind.*, agentApp.severityLevel.*). Until 2026-12-23
+ * the screen showed the stored values themselves ("client_dispute",
+ * "low"), and after sending it repeated the label of the send button.
  */
 export default function IncidentReportScreen() {
   const { t } = useTranslation();
@@ -54,9 +59,9 @@ export default function IncidentReportScreen() {
       <View style={s.container}>
         <ScrollView contentContainerStyle={s.scroll}>
           <Text style={s.title}>{t("agentApp.incidentTitle")}</Text>
-          <Text style={s.note}>{t("agentApp.sendIncident")}</Text>
-          <Pressable style={s.button} onPress={() => router.back()}>
-            <Text style={s.buttonText}>{t("common.close")}</Text>
+          <Text style={s.note}>{t("agentApp.incidentSent")}</Text>
+          <Pressable accessibilityRole="button" style={s.button} onPress={() => router.back()}>
+            <Text style={s.buttonText}>{t("agentApp.backToMission")}</Text>
           </Pressable>
         </ScrollView>
       </View>
@@ -74,10 +79,12 @@ export default function IncidentReportScreen() {
           {(["client_dispute", "safety_concern", "vehicle_issue", "other"] as const).map((type) => (
             <Pressable
               key={type}
+              accessibilityRole="button"
+              accessibilityState={{ selected: incidentType === type }}
               style={[s.chip, incidentType === type && s.chipSelected]}
               onPress={() => setIncidentType(type)}
             >
-              <Text style={s.chipText}>{type}</Text>
+              <Text style={s.chipText}>{t(`agentApp.incidentKind.${type}`)}</Text>
             </Pressable>
           ))}
         </View>
@@ -87,10 +94,12 @@ export default function IncidentReportScreen() {
           {(["low", "medium", "high"] as const).map((level) => (
             <Pressable
               key={level}
+              accessibilityRole="button"
+              accessibilityState={{ selected: severity === level }}
               style={[s.chip, severity === level && s.chipSelected]}
               onPress={() => setSeverity(level)}
             >
-              <Text style={s.chipText}>{level}</Text>
+              <Text style={s.chipText}>{t(`agentApp.severityLevel.${level}`)}</Text>
             </Pressable>
           ))}
         </View>
@@ -99,6 +108,7 @@ export default function IncidentReportScreen() {
         <TextInput
           style={[s.input, { minHeight: 96 }]}
           multiline
+          accessibilityLabel={t("agentApp.whatHappened")}
           value={description}
           onChangeText={setDescription}
         />
@@ -108,11 +118,15 @@ export default function IncidentReportScreen() {
         {error ? <Text style={s.error}>{error}</Text> : null}
 
         <Pressable
+          accessibilityRole="button"
           style={[s.button, (busy || !description.trim()) && s.buttonDisabled]}
           onPress={submit}
           disabled={busy || !description.trim()}
         >
           {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.sendIncident")}</Text>}
+        </Pressable>
+        <Pressable accessibilityRole="button" style={s.ghostButton} onPress={() => router.back()}>
+          <Text style={s.ghostButtonText}>{t("agentApp.backToMission")}</Text>
         </Pressable>
       </ScrollView>
     </View>
