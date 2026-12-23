@@ -127,13 +127,16 @@ export default function OfferScreen() {
     return () => clearInterval(interval);
   }, [offerId, brief, resolved]);
 
+  // For now and for one agent: accepting is setting off.
+  const setsOffNow = Boolean(brief) && !brief?.scheduled_at && !isTeamMission(brief?.agent_count);
+
   async function accept() {
     if (!offerId || !brief) return;
     setBusy(true);
     setError(null);
     const { error: acceptError } = await supabase.rpc("accept_mission_offer", { p_offer_id: offerId });
-    setBusy(false);
     if (acceptError) {
+      setBusy(false);
       // A colleague accepted a moment earlier (PT003).
       if (acceptError.code === "PT003" || acceptError.message.includes("offer_taken")) {
         setResolved("taken");
@@ -142,12 +145,22 @@ export default function OfferScreen() {
       setError(isCertificateRefusal(acceptError) ? t("agentApp.certificateRefused") : acceptError.message);
       return;
     }
-    // P2c QA fix: this used to router.replace() straight to the mission
-    // screen with zero feedback — the founder's exact complaint was "no
-    // clear confirmation of what happens next" after accepting. Show an
-    // explicit accepted state first (agentApp.accepted was already
-    // written for this — it just wasn't wired into any screen yet).
+    // One press, not three (founder, 2026-12-23: "când pornește spre
+    // client parcă agentul apasă de 2 ori în 2 pași"). Accepting used to
+    // lead to a screen whose button said "Pornește spre client" but only
+    // opened the mission, where a second "Pornește spre client" did the
+    // setting off. Now a mission that is for now, with one agent, is
+    // accepted and set off for in the same press, as the button says;
+    // any other is accepted and its screen opens. What happened is said
+    // at the top of that screen (the confirmation the P2c fix asked for).
+    // Accepted: the countdown and the watch on the offer stop here.
     setResolved("accepted");
+    if (setsOffNow) {
+      // The same step the mission screen's button takes. If it does not
+      // go through, that button is still there.
+      await supabase.from("missions").update({ status: "enroute" }).eq("id", brief.mission_id);
+    }
+    router.replace(`/agent/mission/${brief.mission_id}?accepted=1`);
   }
 
   async function decline() {
@@ -159,6 +172,15 @@ export default function OfferScreen() {
   }
 
   if (!brief) {
+    return (
+      <View style={s.container}>
+        <ActivityIndicator color="#C9A227" />
+      </View>
+    );
+  }
+
+  // Accepted, and on the way to the mission's screen.
+  if (resolved === "accepted") {
     return (
       <View style={s.container}>
         <ActivityIndicator color="#C9A227" />
@@ -185,19 +207,6 @@ export default function OfferScreen() {
     );
   }
 
-  if (resolved === "accepted") {
-    return (
-      <View style={s.container}>
-        <ScrollView contentContainerStyle={s.scroll}>
-          <Text style={s.title}>{t("agentApp.offerTitle")}</Text>
-          <Text style={s.note}>{t("agentApp.accepted")}</Text>
-          <Pressable style={s.button} onPress={() => router.replace(`/agent/mission/${brief.mission_id}`)}>
-            <Text style={s.buttonText}>{t("agentApp.goToClient")}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-    );
-  }
 
   const addons = describeAddons(brief, t);
 
@@ -276,9 +285,19 @@ export default function OfferScreen() {
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 
-        <Pressable style={[s.button, busy && s.buttonDisabled]} onPress={accept} disabled={busy}>
-          {busy ? <ActivityIndicator color="#161307" /> : <Text style={s.buttonText}>{t("agentApp.accept")}</Text>}
+        <Pressable
+          accessibilityRole="button"
+          style={[s.button, busy && s.buttonDisabled]}
+          onPress={accept}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator color="#161307" />
+          ) : (
+            <Text style={s.buttonText}>{t(setsOffNow ? "agentApp.acceptAndGo" : "agentApp.accept")}</Text>
+          )}
         </Pressable>
+        {setsOffNow ? <Text style={s.note}>{t("agentApp.acceptAndGoNote")}</Text> : null}
         <Pressable style={s.ghostButton} onPress={decline} disabled={busy}>
           <Text style={s.ghostButtonText}>{t("agentApp.decline")}</Text>
         </Pressable>

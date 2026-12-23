@@ -133,7 +133,8 @@ const PHOTO_LABEL_KEY: Record<VehiclePhotoKey, string> = {
 export default function MissionScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const { missionId } = useLocalSearchParams<{ missionId: string }>();
+  // `accepted`: the offer was accepted a moment ago and led here.
+  const { missionId, accepted } = useLocalSearchParams<{ missionId: string; accepted?: string }>();
   const { session } = useAuth();
 
   const [brief, setBrief] = useState<Brief | null>(null);
@@ -716,6 +717,13 @@ export default function MissionScreen() {
             else: the stage was said only by the label of the button far
             down the screen, and the service not at all (agent pass,
             2026-12-22). */}
+        {/* Straight from the offer: what the press did. */}
+        {accepted === "1" && ["confirmed", "assigned", "enroute"].includes(brief.mission_status) ? (
+          <Banner tone="info" title={t("agentApp.acceptedTitle")}>
+            {t(brief.mission_status === "enroute" ? "agentApp.acceptedOnTheWay" : "agentApp.accepted")}
+          </Banner>
+        ) : null}
+
         {stageKey ? (
           <View style={s.card}>
             <Text style={s.label}>{t("agentApp.stageLabel")}</Text>

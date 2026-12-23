@@ -929,7 +929,11 @@
     "incidentSent": "Raportul a fost trimis la dispecerat.",
     "backToMission": "Înapoi la misiune",
     "mapYou": "Tu",
-    "mapClient": "Clientul"
+    "mapClient": "Clientul",
+    "acceptAndGo": "Accept și pornesc spre client",
+    "acceptAndGoNote": "Apeși o singură dată: accepți misiunea și ești trecut pe drum spre client.",
+    "acceptedTitle": "Misiune acceptată",
+    "acceptedOnTheWay": "Ești trecut „pe drum”: clientul și dispeceratul văd asta. Adresa exactă e mai jos."
   },
   "dispatcher": {
     "navMap": "Misiuni",
