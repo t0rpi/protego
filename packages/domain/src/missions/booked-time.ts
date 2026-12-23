@@ -52,3 +52,28 @@ export function bookedTimeStatus(input: BookedTimeInput): BookedTimeStatus {
     phase: msLeft <= warnMinutes * MS_PER_MINUTE ? "ending" : "running",
   };
 }
+
+/**
+ * Where a mission past its booked time stands against the interval held
+ * in reserve on the card (pricing_config.hold_extra_hours).
+ *
+ * Inside the reserve, the started intervals are still paid for. Past it
+ * nothing more can be charged, and no screen stopped the mission or
+ * called anyone: a founder's test mission ran 34 minutes past a
+ * 30-minute reserve with the console showing only "depășit cu 34 min"
+ * on its row (2026-12-23). The console calls the dispatcher at each of
+ * the two moments; a mission is never ended by a rule, only by a person.
+ */
+export type OverrunStage = "in_reserve" | "past_reserve";
+
+export interface OverrunStatus {
+  stage: OverrunStage;
+  /** Whole minutes of the reserve still unused; 0 once it is spent. */
+  reserveMinutesLeft: number;
+}
+
+export function overrunStatus(minutesOver: number, reserveHours: number): OverrunStatus {
+  const reserveMinutes = Math.round(Math.max(reserveHours, 0) * 60);
+  const left = reserveMinutes - Math.max(minutesOver, 0);
+  return left > 0 ? { stage: "in_reserve", reserveMinutesLeft: left } : { stage: "past_reserve", reserveMinutesLeft: 0 };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookedTimeStatus, EXTENSION_PROMPT_MINUTES } from "./booked-time";
+import { bookedTimeStatus, EXTENSION_PROMPT_MINUTES, overrunStatus } from "./booked-time";
 
 const start = new Date("2026-12-05T10:00:00Z");
 const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
@@ -59,5 +59,28 @@ describe("bookedTimeStatus", () => {
     const status = bookedTimeStatus({ startedAt: start, bookedHours: -1, paidExtensionHours: -2, now: at(1) });
     expect(status.endsAt.getTime()).toBe(start.getTime());
     expect(status.phase).toBe("over");
+  });
+});
+
+describe("overrunStatus", () => {
+  it("is inside the reserve while part of it is unused", () => {
+    expect(overrunStatus(0, 0.5)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 30 });
+    expect(overrunStatus(29, 0.5)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 1 });
+  });
+
+  it("is past the reserve from the minute it is spent", () => {
+    expect(overrunStatus(30, 0.5)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+    // The founder's test mission: 34 minutes past a 30-minute reserve.
+    expect(overrunStatus(34, 0.5)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+  });
+
+  it("works for a reserve of one hour", () => {
+    expect(overrunStatus(45, 1)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 15 });
+    expect(overrunStatus(60, 1)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+  });
+
+  it("has nothing in reserve when the city holds none", () => {
+    expect(overrunStatus(0, 0)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+    expect(overrunStatus(3, -1)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
   });
 });

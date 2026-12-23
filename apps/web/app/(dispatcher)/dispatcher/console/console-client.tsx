@@ -8,6 +8,7 @@ import {
   formatMoney,
   isCertificateRefusal,
   isChildRelation,
+  overrunStatus,
   summarizeFunnel,
   type FunnelRow,
   projectToUnit,
@@ -69,11 +70,32 @@ interface WaitingCounts {
   incidents: number;
 }
 
+/** An active mission past the time its client booked. Nothing ends such
+ * a mission but a person: the console calls the dispatcher when the
+ * booked time ends and once more when the reserve held on the card is
+ * spent (found on the founder's test mission, 2026-12-23). */
+interface OverrunRow {
+  id: string;
+  service_key: string;
+  city: string;
+  minutes_over: number;
+  /** Minutes of the reserve still unused; 0 once it is spent. */
+  reserve_minutes_left: number;
+  /** Past the reserve: time that can no longer be charged. */
+  past_reserve: boolean;
+}
+
 /** The lists whose new arrivals are announced, on any tab. */
-type ArrivalKind = "sos" | "risk" | "queue" | "incident";
-const NO_ARRIVALS: Record<ArrivalKind, number> = { sos: 0, risk: 0, queue: 0, incident: 0 };
-const ARRIVAL_TAB: Record<ArrivalKind, Tab> = { sos: "sos", risk: "risk", queue: "map", incident: "map" };
-const ARRIVAL_KINDS: ArrivalKind[] = ["sos", "risk", "incident", "queue"];
+type ArrivalKind = "sos" | "risk" | "overrun" | "queue" | "incident";
+const NO_ARRIVALS: Record<ArrivalKind, number> = { sos: 0, risk: 0, overrun: 0, queue: 0, incident: 0 };
+const ARRIVAL_TAB: Record<ArrivalKind, Tab> = {
+  sos: "sos",
+  risk: "risk",
+  overrun: "map",
+  queue: "map",
+  incident: "map",
+};
+const ARRIVAL_KINDS: ArrivalKind[] = ["sos", "risk", "overrun", "incident", "queue"];
 
 // An agent's incident report, in the words the agent chose from
 // (agentApp.incidentKind.*, agentApp.severityLevel.* in the app).
@@ -99,6 +121,8 @@ function arrivalsLine(arrived: Record<ArrivalKind, number>): string | null {
   if (arrived.risk > 0) {
     return arrived.risk === 1 ? "Misiune nouă cu risc ridicat" : `${arrived.risk} misiuni noi cu risc ridicat`;
   }
+  // One call when the booked time ends, one more when the reserve is spent.
+  if (arrived.overrun > 0) return "Misiune peste timpul rezervat";
   if (arrived.incident > 0) {
     return arrived.incident === 1 ? "Raport de incident nou" : `${arrived.incident} rapoarte de incident noi`;
   }
@@ -321,6 +345,73 @@ function formatElapsed(createdAt: string, now: Date): string {
   return `${Math.floor(hours / 24)} zile`;
 }
 
+interface TimedMissionRow {
+  id: string;
+  city: string;
+  started_at: string | null;
+  duration_hours: number | null;
+  service_id: string;
+  services: { key: string } | null;
+}
+
+/**
+ * The active missions past their booked time, each with where it stands
+ * against the reserve held on the card. Null when the reserve could not
+ * be read: a mission said to be "inside the reserve" on a guess would be
+ * worse than a strip that says its numbers are old.
+ *
+ * The server is asked about a mission only once its booked hours have
+ * passed (an extension may still move the end), and the reserve is read
+ * only when at least one mission is past its time.
+ */
+async function readOverruns(
+  supabase: ReturnType<typeof createClient>,
+  rows: TimedMissionRow[]
+): Promise<OverrunRow[] | null> {
+  const now = new Date();
+  const late: { row: TimedMissionRow; minutesOver: number }[] = [];
+  for (const row of rows) {
+    const serviceKey = row.services?.key ?? "";
+    if (!TIME_SERVICES.has(serviceKey) || !row.started_at || !row.duration_hours) continue;
+    const startedAt = new Date(row.started_at);
+    const bookedHours = Number(row.duration_hours);
+    if (bookedTimeStatus({ startedAt, bookedHours, now }).phase !== "over") continue;
+    const { data: paidExtensionHours } = await supabase.rpc("mission_paid_extension_hours", { p_mission_id: row.id });
+    const paidHours = Number(paidExtensionHours);
+    const time = bookedTimeStatus({
+      startedAt,
+      bookedHours,
+      paidExtensionHours: Number.isFinite(paidHours) && paidHours > 0 ? paidHours : 0,
+      now,
+    });
+    if (time.phase === "over") late.push({ row, minutesOver: time.minutesOver });
+  }
+  if (late.length === 0) return [];
+
+  // The reserve is a price setting (pricing_config.hold_extra_hours),
+  // read from the server each time and never written here as a number.
+  const { data: reserves, error } = await supabase
+    .from("pricing_config")
+    .select("service_id, city, hold_extra_hours")
+    .in("service_id", Array.from(new Set(late.map(({ row }) => row.service_id))));
+  if (error) return null;
+
+  return late
+    .map(({ row, minutesOver }) => {
+      const reserve = (reserves ?? []).find((r) => r.service_id === row.service_id && r.city === row.city);
+      const status = overrunStatus(minutesOver, Number(reserve?.hold_extra_hours ?? 0));
+      return {
+        id: row.id,
+        service_key: row.services?.key ?? "",
+        city: row.city,
+        minutes_over: minutesOver,
+        reserve_minutes_left: status.reserveMinutesLeft,
+        past_reserve: status.stage === "past_reserve",
+      };
+    })
+    .sort((a, b) => Number(b.past_reserve) - Number(a.past_reserve) || b.minutes_over - a.minutes_over);
+}
+
 export function ConsoleClient() {
   const [tab, setTab] = useState<Tab>("map");
   const [now, setNow] = useState(() => new Date());
@@ -396,6 +487,7 @@ export function ConsoleClient() {
     setArrived((prev) => ({
       sos: key === "sos" ? 0 : prev.sos,
       risk: key === "risk" ? 0 : prev.risk,
+      overrun: key === "map" ? 0 : prev.overrun,
       queue: key === "map" ? 0 : prev.queue,
       incident: key === "map" ? 0 : prev.incident,
     }));
@@ -448,6 +540,10 @@ export function ConsoleClient() {
   // a minute) and the strip says its numbers are old: a console showing
   // a calm zero while it hears nothing is the worst failure it can have.
   const [missedChecks, setMissedChecks] = useState(0);
+  // Active missions past their booked time, read with the counts.
+  const [overruns, setOverruns] = useState<OverrunRow[]>([]);
+  // The mission a line of the strip asked to open, for the first tab.
+  const [missionToOpen, setMissionToOpen] = useState<{ id: string; asked: number } | null>(null);
   const knownWaiting = useRef<Record<ArrivalKind, Set<string>> | null>(null);
   const checkingWaiting = useRef(false);
   const checkWaiting = useCallback(async () => {
@@ -460,7 +556,7 @@ export function ConsoleClient() {
     try {
       const supabase = createClient();
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const [sos, risk, queue, active, incident] = await Promise.all([
+      const [sos, risk, queue, active, incident, timed] = await Promise.all([
         supabase.from("shield_events").select("id").in("status", ["open", "acknowledged"]),
         supabase.from("missions").select("id").eq("status", "review"),
         supabase.from("missions").select("id").eq("status", "confirmed"),
@@ -472,14 +568,27 @@ export function ConsoleClient() {
         // console read these until 2026-12-23: the agent's app said
         // "the report goes to dispatch" and it went nowhere.
         supabase.from("incident_reports").select("id").gte("created_at", dayAgo),
+        // Missions under protection: the ones whose booked time can run out.
+        supabase
+          .from("missions")
+          .select("id, city, started_at, duration_hours, service_id, services(key)")
+          .eq("status", "active"),
       ]);
-      if (sos.error || risk.error || queue.error || active.error || incident.error) {
+      if (sos.error || risk.error || queue.error || active.error || incident.error || timed.error) {
+        setMissedChecks((n) => n + 1);
+        return;
+      }
+      const over = await readOverruns(supabase, (timed.data ?? []) as unknown as TimedMissionRow[]);
+      if (over === null) {
         setMissedChecks((n) => n + 1);
         return;
       }
       const seen: Record<ArrivalKind, Set<string>> = {
         sos: new Set((sos.data ?? []).map((row) => row.id)),
         risk: new Set((risk.data ?? []).map((row) => row.id)),
+        // Two moments per mission, each announced once: the booked time
+        // is over, and the reserve is spent.
+        overrun: new Set(over.flatMap((row) => (row.past_reserve ? [`${row.id}:over`, `${row.id}:reserve`] : [`${row.id}:over`]))),
         queue: new Set((queue.data ?? []).map((row) => row.id)),
         incident: new Set((incident.data ?? []).map((row) => row.id)),
       };
@@ -500,6 +609,7 @@ export function ConsoleClient() {
         active: active.count ?? 0,
         incidents: seen.incident.size,
       });
+      setOverruns(over);
       setWaitingAsOf(new Date());
       setMissedChecks(0);
     } catch {
@@ -555,7 +665,17 @@ export function ConsoleClient() {
       count: waiting?.queue ?? null,
       fresh: arrived.queue,
     },
-    { key: "active", tab: "map", label: "Misiuni cu agent, de urmărit", count: waiting?.active ?? null, fresh: 0 },
+    {
+      key: "active",
+      tab: "map",
+      label:
+        overruns.length > 0
+          ? `Misiuni cu agent · ${overruns.length} peste timpul rezervat`
+          : "Misiuni cu agent, de urmărit",
+      count: waiting?.active ?? null,
+      fresh: arrived.overrun,
+      urgent: overruns.length > 0,
+    },
     {
       key: "incident",
       tab: "map",
@@ -651,6 +771,37 @@ export function ConsoleClient() {
             </button>
           ))}
         </div>
+        {/* A mission past its booked time: who to call and what can be
+            done, on every tab, until the client extends or the mission
+            is ended. */}
+        {overruns.map((row) => (
+          <div
+            key={row.id}
+            role="alert"
+            className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--danger)]/10 px-3 py-2 text-sm"
+          >
+            <p>
+              <span className="font-semibold text-[var(--danger)]">
+                {row.past_reserve ? "A trecut și de rezerva plătită" : "Timpul rezervat s-a încheiat"}
+              </span>{" "}
+              · {serviceLabel(row.service_key)} · {row.city} · depășit cu {row.minutes_over} min.{" "}
+              {row.past_reserve
+                ? "De acum timpul nu mai poate fi încasat. Sună agentul acum: clientul prelungește din aplicație sau, dacă e în siguranță, încheie tu misiunea în locul agentului."
+                : `Sună agentul: clientul prelungește din aplicație sau misiunea se încheie. Din rezerva plătită ${
+                    row.reserve_minutes_left === 1 ? "mai e un minut" : `mai sunt ${row.reserve_minutes_left} min`
+                  }.`}
+            </p>
+            <button
+              onClick={() => {
+                selectTab("map");
+                setMissionToOpen({ id: row.id, asked: Date.now() });
+              }}
+              className="rounded-md border border-[var(--danger)] px-3 py-1 text-sm font-semibold text-[var(--text-primary)]"
+            >
+              Deschide misiunea
+            </button>
+          </div>
+        ))}
         {missedChecks >= 3 ? (
           <p role="alert" className="mt-2 rounded-md bg-[var(--danger)] px-3 py-2 text-sm font-semibold text-white">
             {waitingAsOf
@@ -683,7 +834,14 @@ export function ConsoleClient() {
 
       <p className="mb-6 text-sm text-[var(--text-secondary)]">{TAB_SUBTITLE[tab]}</p>
 
-      {tab === "map" ? <MapQueueTab onOpenSos={() => selectTab("sos")} /> : null}
+      {tab === "map" ? (
+        <MapQueueTab
+          onOpenSos={() => selectTab("sos")}
+          overruns={overruns}
+          missionToOpen={missionToOpen}
+          onMissionOpened={() => setMissionToOpen(null)}
+        />
+      ) : null}
       {tab === "sos" ? <SosTab /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "agents" ? <AgentsTab /> : null}
@@ -934,7 +1092,21 @@ function TravelBadge({ mobility }: { mobility: string | null | undefined }) {
   );
 }
 
-function MapQueueTab({ onOpenSos }: { onOpenSos: () => void }) {
+function MapQueueTab({
+  onOpenSos,
+  overruns,
+  missionToOpen,
+  onMissionOpened,
+}: {
+  onOpenSos: () => void;
+  /** Active missions past their booked time, read by the shell. */
+  overruns: OverrunRow[];
+  /** A mission the strip above asked to open. */
+  missionToOpen: { id: string; asked: number } | null;
+  /** The request has been served: this tab is built again each time it
+   * is opened, and must not open the same details every time. */
+  onMissionOpened: () => void;
+}) {
   const supabase = createClient();
   const [active, setActive] = useState<ActiveMissionRow[]>([]);
   const [queue, setQueue] = useState<QueueRow[]>([]);
@@ -998,6 +1170,16 @@ function MapQueueTab({ onOpenSos }: { onOpenSos: () => void }) {
   }, [detailId, detailStatus, closeCause]);
   const shownClosePreview =
     closePreview && closePreview.missionId === detailId && closePreview.cause === closeCause ? closePreview : null;
+
+  // A line of the strip above asked for a mission: its details open.
+  const askedToOpen = missionToOpen?.asked ?? null;
+  useEffect(() => {
+    if (!missionToOpen) return;
+    void openDetail(missionToOpen.id);
+    onMissionOpened();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedToOpen]);
+  const detailOverrun = overruns.find((row) => row.id === detailId) ?? null;
 
   async function openDetail(missionId: string) {
     setDetailId(missionId);
@@ -1673,9 +1855,13 @@ function MapQueueTab({ onOpenSos }: { onOpenSos: () => void }) {
                 <td className="py-2">{m.city}</td>
                 <td className="py-2">{m.agent_name ?? "—"}</td>
                 <td className="py-2">
-                  {m.minutes_over !== null ? (
+                  {/* The minutes and the reserve come from the same reading
+                      (the shell's, when it has one): two clocks on one
+                      badge once showed "4 min · peste rezerva plătită". */}
+                  {overruns.some((row) => row.id === m.id) || m.minutes_over !== null ? (
                     <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
-                      depășit cu {m.minutes_over} min
+                      depășit cu {overruns.find((row) => row.id === m.id)?.minutes_over ?? m.minutes_over} min
+                      {overruns.some((row) => row.id === m.id && row.past_reserve) ? " · peste rezerva plătită" : ""}
                     </span>
                   ) : m.ends_at !== null ? (
                     <span>
@@ -1812,6 +1998,17 @@ function MapQueueTab({ onOpenSos }: { onOpenSos: () => void }) {
                 <p>
                   <span className="text-[var(--text-secondary)]">Stare:</span> {missionStatusLabel(detail.status)}
                 </p>
+                {detailOverrun ? (
+                  <p role="alert" className="rounded border border-[var(--danger)] p-2 text-[var(--danger)]">
+                    {detailOverrun.past_reserve
+                      ? `Timpul rezervat s-a încheiat de ${detailOverrun.minutes_over} min și rezerva plătită s-a terminat: timpul de acum nu mai poate fi încasat. Sună agentul. Dacă clientul nu prelungește din aplicație și e în siguranță, încheie misiunea mai jos, la „Protecția se oprește aici”.`
+                      : `Timpul rezervat s-a încheiat de ${detailOverrun.minutes_over} min. Sună agentul: clientul prelungește din aplicație sau misiunea se încheie. Din rezerva plătită ${
+                          detailOverrun.reserve_minutes_left === 1
+                            ? "mai e un minut"
+                            : `mai sunt ${detailOverrun.reserve_minutes_left} min`
+                        }.`}
+                  </p>
+                ) : null}
                 <p>
                   <span className="text-[var(--text-secondary)]">Client:</span>{" "}
                   {detail.client_name ?? "—"} · nivel verificare {detail.verification_level ?? "?"}
