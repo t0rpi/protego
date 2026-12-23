@@ -50,6 +50,8 @@ Dispeceratul este singurul punct uman care: asignează misiuni manual, monitoriz
 - Dispecerul/echipa de operațiuni verifică documentele încărcate (atestat, cazier, CI, permis, asigurare) înainte de a aproba trecerea la statusul „activ".
 - Documentele cu expirare declanșează alerte automate; la expirare fără reînnoire, agentul e blocat automat din alocări — dispecerul nu poate suprascrie manual această blocare fără o procedură explicită de excepție (de definit, nu implicit permisă).
 
+- **Permisul de conducere (din 2026-12-23).** În fila „Agenți” dispecerul înregistrează, după original, data până la care e valabil permisul agentului (numărul permisului nu se păstrează). Regula, aplicată de server: o misiune la care conduce agentul (vehicul PROTEGO, sau mașina clientului cu agentul la volan) se trimite doar unui agent cu permisul verificat și neexpirat. Un agent fără permis verificat primește misiuni pe jos, misiuni la care clientul își conduce singur mașina și un loc într-o echipă (ultimul loc liber al unei echipe cu mașină e păstrat pentru un agent care conduce). Retragerea verificării cere un motiv scris și rămâne în jurnalul de audit. Serviciul e protecție, nu transport: agentul care conduce e tot agent de protecție, iar încadrarea legală a agentului la volanul mașinii clientului rămâne întrebare pentru avocat.
+
 ## 7. Plăți — vizibilitate operațională
 
 - Dispeceratul are vizibilitate asupra preautorizărilor, capturilor și refund-urilor legate de misiuni, pentru a putea răspunde la întrebări ale clienților sau agenților în timp real.

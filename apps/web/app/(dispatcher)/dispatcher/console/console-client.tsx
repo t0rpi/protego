@@ -7,6 +7,9 @@ import {
   decodePolyline,
   formatMoney,
   isCertificateRefusal,
+  isDrivingLicenceRefusal,
+  mayBeOfferedMission,
+  whoDrives,
   isChildRelation,
   overrunStatus,
   summarizeFunnel,
@@ -108,11 +111,19 @@ const INCIDENT_KIND_LABEL: Record<string, string> = {
 const INCIDENT_SEVERITY_LABEL: Record<string, string> = { low: "mică", medium: "medie", high: "mare" };
 
 /** How the agent travels with the client, and whether the agent drives:
- * a mission with a car needs an agent who drives (founder, 2026-12-23). */
-function travelLabel(mobility: string | null | undefined): { text: string; drives: boolean } {
-  if (mobility === "protego_vehicle") return { text: "cu vehicul PROTEGO", drives: true };
-  if (mobility === "client_vehicle") return { text: "cu mașina clientului", drives: true };
-  return { text: "pe jos", drives: false };
+ * a mission where the agent is at the wheel needs an agent with a
+ * verified driving licence; with the client's own car the client may be
+ * the one who drives (founder, 2026-12-23). */
+function travelLabel(
+  mobility: string | null | undefined,
+  clientDrives: boolean | null | undefined
+): { text: string; drives: boolean } {
+  const drives = whoDrives(mobility, clientDrives) === "agent";
+  if (mobility === "protego_vehicle") return { text: "cu vehicul PROTEGO", drives };
+  if (mobility === "client_vehicle") {
+    return { text: drives ? "cu mașina clientului" : "cu mașina clientului · conduce clientul", drives };
+  }
+  return { text: "pe jos", drives };
 }
 
 /** What the blinking title and the pill in the header say about them: the alert first. */
@@ -141,7 +152,7 @@ const TAB_SUBTITLE: Record<Tab, string> = {
   sos: "Preia alerta, sună imediat, bifează pașii protocolului, apoi închide cu jurnal completat.",
   risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
   agents:
-    "Un agent primește oferte doar după ce i-ai verificat atestatul profesional după original. Seria și numărul înregistrate aici sunt arătate clientului la care merge agentul.",
+    "Un agent primește oferte doar după ce i-ai verificat atestatul profesional după original. Seria și numărul înregistrate aici sunt arătate clientului la care merge agentul. Tot aici înregistrezi permisul de conducere: fără el, agentul nu primește misiuni la care conduce.",
   messages:
     "Ce scriu clienții despre o misiune încheiată sau anulată. Citește, sună clientul dacă e nevoie, apoi marchează mesajul ca preluat.",
   handover: "Lasă un sumar scris pentru dispecerul care preia tura după tine.",
@@ -861,6 +872,8 @@ interface ActiveMissionRow {
   city: string;
   service_key: string;
   mobility: string | null;
+  /** With the client's own car: the client is at the wheel. */
+  client_drives: boolean;
   /** The meeting point the client confirmed on the map; null without one. */
   pickup: { lat: number; lng: number } | null;
   agent_name: string | null;
@@ -1004,6 +1017,8 @@ interface QueueRow {
   id: string;
   service_key: string;
   mobility: string | null;
+  /** With the client's own car: the client is at the wheel. */
+  client_drives: boolean;
   pickup: { lat: number; lng: number } | null;
   city: string;
   elevated_priority: boolean;
@@ -1027,6 +1042,18 @@ interface AgentOption extends AgentSuggestionInput {
   /** False until the company has verified the agent's professional
    * certificate ("Agenți" tab): the server sends such an agent no offer. */
   has_verified_certificate: boolean;
+  /** True while the company has the agent's driving licence verified and
+   * unexpired: without it the server sends the agent no mission on
+   * which the agent drives alone. */
+  can_drive: boolean;
+}
+
+const NO_LICENCE_MESSAGE =
+  "La misiunea asta conduce agentul, iar agentul ales nu are permisul verificat. Alege un agent care conduce sau înregistrează-i permisul, după original, în fila „Agenți”.";
+
+/** Today's date in Romania, YYYY-MM-DD: what a licence's date is compared with. */
+function todayInRomania(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bucharest" }).format(new Date());
 }
 
 const NO_CERTIFICATE_MESSAGE =
@@ -1068,6 +1095,7 @@ interface QueueDetail {
   agent_preference: string | null;
   dress_code: string | null;
   mobility: string | null;
+  client_drives: boolean;
   service_key: string | null;
   /** Null while the client has not answered the question; such a mission
    * cannot be quoted, so it never reaches the queue. */
@@ -1081,8 +1109,14 @@ interface QueueDetail {
 }
 
 /** "pe jos", or with which car: a mission with a car needs an agent who drives. */
-function TravelBadge({ mobility }: { mobility: string | null | undefined }) {
-  const travel = travelLabel(mobility);
+function TravelBadge({
+  mobility,
+  clientDrives,
+}: {
+  mobility: string | null | undefined;
+  clientDrives: boolean | null | undefined;
+}) {
+  const travel = travelLabel(mobility, clientDrives);
   return travel.drives ? (
     <span className="rounded-full border border-[var(--warn)] px-2 py-0.5 text-xs text-[var(--warn)]">
       {travel.text} · agent care conduce
@@ -1191,7 +1225,7 @@ function MapQueueTab({
     const { data: m } = await supabase
       .from("missions")
       .select(
-        "status, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, context_threat_known, context_kind, context_details, client_id, services(key)"
+        "status, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, party_size, agent_count, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, protected_person_id, distance_km, scheduled_at, agent_preference, dress_code, mobility, client_drives, context_threat_known, context_kind, context_details, client_id, services(key)"
       )
       .eq("id", missionId)
       .single();
@@ -1230,6 +1264,7 @@ function MapQueueTab({
       agent_preference: m.agent_preference,
       dress_code: m.dress_code,
       mobility: m.mobility,
+      client_drives: m.client_drives ?? false,
       service_key: (m as unknown as { services: { key: string } | null }).services?.key ?? null,
       context_threat_known: m.context_threat_known,
       context_kind: m.context_kind,
@@ -1372,7 +1407,7 @@ function MapQueueTab({
   async function load() {
     const { data: activeMissions, error: activeError } = await supabase
       .from("missions")
-      .select("id, status, city, started_at, duration_hours, mobility, pickup_lat, pickup_lng, services(key)")
+      .select("id, status, city, started_at, duration_hours, mobility, client_drives, pickup_lat, pickup_lng, services(key)")
       .in("status", ["assigned", "enroute", "arrived", "active"]);
     if (activeError) return;
 
@@ -1403,6 +1438,7 @@ function MapQueueTab({
         city: m.city,
         service_key: (m as unknown as { services: { key: string } | null }).services?.key ?? "",
         mobility: m.mobility,
+        client_drives: m.client_drives ?? false,
         pickup: m.pickup_lat !== null && m.pickup_lng !== null ? { lat: m.pickup_lat, lng: m.pickup_lng } : null,
         agent_name: offer
           ? agentDisplayName(
@@ -1422,7 +1458,7 @@ function MapQueueTab({
 
     const { data: missions, error: queueError } = await supabase
       .from("missions")
-      .select("id, city, elevated_priority, created_at, agent_count, mobility, pickup_lat, pickup_lng, services(key)")
+      .select("id, city, elevated_priority, created_at, agent_count, mobility, client_drives, pickup_lat, pickup_lng, services(key)")
       .eq("status", "confirmed")
       .order("elevated_priority", { ascending: false })
       .order("created_at", { ascending: true });
@@ -1459,6 +1495,7 @@ function MapQueueTab({
       id: row.id,
       service_key: (row as unknown as { services: { key: string } }).services.key,
       mobility: row.mobility,
+      client_drives: row.client_drives ?? false,
       pickup: row.pickup_lat !== null && row.pickup_lng !== null ? { lat: row.pickup_lat, lng: row.pickup_lng } : null,
       city: row.city,
       elevated_priority: row.elevated_priority,
@@ -1518,8 +1555,11 @@ function MapQueueTab({
     // from the list the moment they're on a mission.
     const { data: agentRows } = await supabase
       .from("agents")
-      .select("id, rating, badges, is_available, certificate_verified_at, profiles(full_name)")
+      .select(
+        "id, rating, badges, is_available, certificate_verified_at, driving_licence_verified_at, driving_licence_valid_until, profiles(full_name)"
+      )
       .eq("status", "active");
+    const today = todayInRomania();
     setAgents(
       (agentRows ?? []).map((row) => {
         const badges = Array.isArray(row.badges) ? (row.badges as string[]) : [];
@@ -1531,6 +1571,10 @@ function MapQueueTab({
           hasVehicle: badges.includes("vehicle"),
           is_available: row.is_available,
           has_verified_certificate: row.certificate_verified_at !== null,
+          can_drive:
+            row.driving_licence_verified_at !== null &&
+            row.driving_licence_valid_until !== null &&
+            row.driving_licence_valid_until >= today,
         };
       })
     );
@@ -1609,7 +1653,9 @@ function MapQueueTab({
           ? NO_HOLD_MESSAGE
           : isCertificateRefusal(error)
             ? NO_CERTIFICATE_MESSAGE
-            : `Eroare: ${error.message}`
+            : isDrivingLicenceRefusal(error)
+              ? NO_LICENCE_MESSAGE
+              : `Eroare: ${error.message}`
     );
     await load();
   }
@@ -1628,7 +1674,7 @@ function MapQueueTab({
       );
     } else if (!sent) {
       setMessage(
-        "Niciun agent nu poate primi acum oferta: sunt indisponibili, pe altă misiune, fără atestat verificat sau o au deja. Alege un agent din listă sau așteaptă."
+        "Niciun agent nu poate primi acum oferta: sunt indisponibili, pe altă misiune, fără atestat verificat, fără permis verificat (la o misiune la care conduce agentul) sau o au deja. Alege un agent din listă sau așteaptă."
       );
     } else {
       const seconds = offerSeconds[city];
@@ -1738,7 +1784,7 @@ function MapQueueTab({
                   ) : null}
                 </td>
                 <td className="py-2">
-                  <TravelBadge mobility={row.mobility} />
+                  <TravelBadge mobility={row.mobility} clientDrives={row.client_drives} />
                 </td>
                 <td className="py-2">{row.city}</td>
                 <td className="py-2 text-xs text-[var(--text-secondary)]">
@@ -1752,31 +1798,52 @@ function MapQueueTab({
                   ) : null}
                 </td>
                 <td className="py-2" onClick={(e) => e.stopPropagation()}>
+                  {/* The closed list keeps a set width: its longest line
+                      ("fără permis verificat, nu poate conduce") pushed
+                      the table off a 1024-wide screen. Opened, the list
+                      shows every line whole. */}
                   <select
-                    className="rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1"
+                    className="w-56 max-w-full rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1"
                     value={selectedAgent[row.id] ?? ""}
                     onChange={(e) => setSelectedAgent((prev) => ({ ...prev, [row.id]: e.target.value }))}
                   >
                     <option value="">— alege agent —</option>
-                    {ranked.map((a) => (
-                      <option
-                        key={a.agentId}
-                        value={a.agentId}
-                        disabled={
-                          !a.is_available || !a.has_verified_certificate || row.accepted_agent_ids.includes(a.agentId)
-                        }
-                      >
-                        {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} insigne
-                        {a.hasVehicle ? " · cu mașină" : ""} ·{" "}
-                        {row.accepted_agent_ids.includes(a.agentId)
-                          ? "a acceptat, e în echipă"
-                          : !a.has_verified_certificate
-                          ? "fără atestat verificat"
-                          : a.is_available
-                            ? "disponibil"
-                            : "ocupat"}
-                      </option>
-                    ))}
+                    {ranked.map((a) => {
+                      // Alone on a mission where the agent drives: only an
+                      // agent with a verified licence (the server refuses
+                      // the others; the list does not offer them).
+                      const mayGo = mayBeOfferedMission({
+                        mobility: row.mobility,
+                        clientDrives: row.client_drives,
+                        agentCount: row.agent_count,
+                        agentCanDrive: a.can_drive,
+                      });
+                      return (
+                        <option
+                          key={a.agentId}
+                          value={a.agentId}
+                          disabled={
+                            !a.is_available ||
+                            !a.has_verified_certificate ||
+                            !mayGo ||
+                            row.accepted_agent_ids.includes(a.agentId)
+                          }
+                        >
+                          {agentDisplayName(a.full_name, a.agentId)} · ★{a.rating ?? "—"} · {a.badgeCount} insigne
+                          {a.hasVehicle ? " · cu mașină" : ""}
+                          {a.can_drive ? " · conduce" : ""} ·{" "}
+                          {row.accepted_agent_ids.includes(a.agentId)
+                            ? "a acceptat, e în echipă"
+                            : !a.has_verified_certificate
+                              ? "fără atestat verificat"
+                              : !mayGo
+                                ? "fără permis verificat, nu poate conduce"
+                                : a.is_available
+                                  ? "disponibil"
+                                  : "ocupat"}
+                        </option>
+                      );
+                    })}
                   </select>
                 </td>
                 <td className="py-2" onClick={(e) => e.stopPropagation()}>
@@ -1849,7 +1916,7 @@ function MapQueueTab({
               >
                 <td className="py-2">{serviceLabel(m.service_key)}</td>
                 <td className="py-2">
-                  <TravelBadge mobility={m.mobility} />
+                  <TravelBadge mobility={m.mobility} clientDrives={m.client_drives} />
                 </td>
                 <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
@@ -1948,7 +2015,7 @@ function MapQueueTab({
               <span className="font-semibold">
                 {picked.kind === "agent" ? (pickedActive.agent_name ?? "Agent") : "Locul clientului"}
               </span>{" "}
-              · {serviceLabel(pickedActive.service_key)}, {travelLabel(pickedActive.mobility).text} ·{" "}
+              · {serviceLabel(pickedActive.service_key)}, {travelLabel(pickedActive.mobility, pickedActive.client_drives).text} ·{" "}
               {missionStatusLabel(pickedActive.status)}
               {picked.kind === "client" && pickedActive.agent_name ? ` · agent: ${pickedActive.agent_name}` : ""}{" "}
               <button onClick={() => openDetail(pickedActive.id)} className="ml-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs">
@@ -1958,7 +2025,7 @@ function MapQueueTab({
           ) : pickedWaiting ? (
             <span>
               <span className="font-semibold">Misiune care așteaptă un agent</span> · {serviceLabel(pickedWaiting.service_key)},{" "}
-              {travelLabel(pickedWaiting.mobility).text} · așteaptă de {formatElapsed(pickedWaiting.created_at, now)}{" "}
+              {travelLabel(pickedWaiting.mobility, pickedWaiting.client_drives).text} · așteaptă de {formatElapsed(pickedWaiting.created_at, now)}{" "}
               <button onClick={() => openDetail(pickedWaiting.id)} className="ml-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs">
                 Deschide misiunea
               </button>
@@ -2083,6 +2150,11 @@ function MapQueueTab({
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Mobilitate:</span> {mobilityLabel(detail.mobility)}
+                  {whoDrives(detail.mobility, detail.client_drives) === "agent"
+                    ? " · conduce agentul"
+                    : whoDrives(detail.mobility, detail.client_drives) === "client"
+                      ? " · conduce clientul"
+                      : ""}
                   {/* Protect Ride no longer asks for a dress code or an agent
                       preference, so the stored defaults are not shown as if
                       the client had chosen them. */}

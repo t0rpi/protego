@@ -420,6 +420,11 @@ export default function BookingWizardScreen() {
   const [mobility, setMobility] = useState<Mobility | null>(
     serviceKey === "protect_ride" ? "protego_vehicle" : presetOwnVehicle ? "client_vehicle" : null
   );
+  // With the client's own car: who drives it. Never preselected: an
+  // agent at the wheel needs a driving licence verified by the company
+  // and the three conditions below; a client at the wheel needs neither
+  // (founder, 2026-12-23).
+  const [clientDrives, setClientDrives] = useState<boolean | null>(null);
   const [vehicleConsent, setVehicleConsent] = useState(false);
   const [vehicleInsurance, setVehicleInsurance] = useState(false);
   const [vehicleSignature, setVehicleSignature] = useState(false);
@@ -1489,7 +1494,9 @@ export default function BookingWizardScreen() {
   const canContinueMobility =
     mobility !== null &&
     !overOneVehicle &&
-    (mobility !== "client_vehicle" || (vehicleConsent && vehicleInsurance && vehicleSignature));
+    (mobility !== "client_vehicle" ||
+      clientDrives === true ||
+      (clientDrives === false && vehicleConsent && vehicleInsurance && vehicleSignature));
 
   // How many agents the configuration recommends for a party: one, or
   // two from second_agent_from_party_size people on — never more than
@@ -1596,6 +1603,7 @@ export default function BookingWizardScreen() {
         // canContinueMobility already guarantees mobility is set by the
         // time this runs; the fallback is unreachable defense in depth.
         mobility: mobility ?? "on_foot",
+        client_drives: mobility === "client_vehicle" && clientDrives === true,
         context_threat_known: hasKnownThreat,
         context_kind: contextKind,
         context_details: contextDetails || null,
@@ -1612,7 +1620,8 @@ export default function BookingWizardScreen() {
       return;
     }
 
-    if (mobility === "client_vehicle") {
+    // The consent for the car is for an agent at its wheel.
+    if (mobility === "client_vehicle" && clientDrives !== true) {
       const { error: checklistError } = await supabase.from("mission_vehicle_checklists").upsert({
         mission_id: missionId,
         consent_signed_at: vehicleConsent ? new Date().toISOString() : null,
@@ -2496,6 +2505,43 @@ export default function BookingWizardScreen() {
             />
 
             {mobility === "client_vehicle" && (
+              <View style={s.card} accessibilityRole="radiogroup" accessibilityLabel={t("booking.whoDrives")}>
+                <Text style={s.cardTitle}>{t("booking.whoDrives")}</Text>
+                <Pressable
+                  style={s.row}
+                  accessibilityRole="radio"
+                  accessibilityLabel={t("booking.agentDrives")}
+                  accessibilityState={{ checked: clientDrives === false }}
+                  aria-checked={clientDrives === false}
+                  onPress={() => setClientDrives(false)}
+                >
+                  <Ionicons
+                    name={clientDrives === false ? "radio-button-on" : "radio-button-off"}
+                    size={18}
+                    color={tokens.color.base.goldHi}
+                  />
+                  <Text style={s.chipText}>{t("booking.agentDrives")}</Text>
+                </Pressable>
+                <Pressable
+                  style={s.row}
+                  accessibilityRole="radio"
+                  accessibilityLabel={t("booking.clientDrives")}
+                  accessibilityState={{ checked: clientDrives === true }}
+                  aria-checked={clientDrives === true}
+                  onPress={() => setClientDrives(true)}
+                >
+                  <Ionicons
+                    name={clientDrives === true ? "radio-button-on" : "radio-button-off"}
+                    size={18}
+                    color={tokens.color.base.goldHi}
+                  />
+                  <Text style={s.chipText}>{t("booking.clientDrives")}</Text>
+                </Pressable>
+                {clientDrives === true ? <Text style={s.cardDesc}>{t("booking.clientDrivesDesc")}</Text> : null}
+              </View>
+            )}
+
+            {mobility === "client_vehicle" && clientDrives === false && (
               <View style={s.card}>
                 <Text style={s.cardTitle}>{t("booking.clientVehTitle")}</Text>
                 <Text style={s.cardDesc}>{t("booking.clientVehRules")}</Text>
@@ -2531,6 +2577,8 @@ export default function BookingWizardScreen() {
             {error ? <Text style={s.error}>{error}</Text> : null}
             {mobility === null ? (
               <Text style={s.note}>{t("booking.chooseMobilityHint")}</Text>
+            ) : mobility === "client_vehicle" && clientDrives === null ? (
+              <Text style={s.note}>{t("booking.chooseDriverHint")}</Text>
             ) : mobility === "client_vehicle" && !canContinueMobility ? (
               <Text style={s.note}>{t("booking.confirmVehicleHint")}</Text>
             ) : null}
@@ -2616,7 +2664,9 @@ export default function BookingWizardScreen() {
                         mobility === "protego_vehicle"
                           ? "booking.vehProtego"
                           : mobility === "client_vehicle"
-                            ? "booking.vehClient"
+                            ? clientDrives === true
+                              ? "booking.reviewClientDrives"
+                              : "booking.reviewAgentDrives"
                             : "booking.onFoot"
                       ),
                       whenLabel,

@@ -130,6 +130,9 @@ export type Database = {
           certificate_verified_at: string | null
           certificate_verified_by: string | null
           created_at: string
+          driving_licence_valid_until: string | null
+          driving_licence_verified_at: string | null
+          driving_licence_verified_by: string | null
           iban: string | null
           id: string
           is_available: boolean
@@ -145,6 +148,9 @@ export type Database = {
           certificate_verified_at?: string | null
           certificate_verified_by?: string | null
           created_at?: string
+          driving_licence_valid_until?: string | null
+          driving_licence_verified_at?: string | null
+          driving_licence_verified_by?: string | null
           iban?: string | null
           id: string
           is_available?: boolean
@@ -160,6 +166,9 @@ export type Database = {
           certificate_verified_at?: string | null
           certificate_verified_by?: string | null
           created_at?: string
+          driving_licence_valid_until?: string | null
+          driving_licence_verified_at?: string | null
+          driving_licence_verified_by?: string | null
           iban?: string | null
           id?: string
           is_available?: boolean
@@ -828,6 +837,7 @@ export type Database = {
           agent_count: number
           agent_preference: Database["public"]["Enums"]["mission_agent_preference"]
           city: string
+          client_drives: boolean
           client_id: string
           close_cause: string | null
           close_fee: number | null
@@ -867,6 +877,7 @@ export type Database = {
           agent_count?: number
           agent_preference?: Database["public"]["Enums"]["mission_agent_preference"]
           city: string
+          client_drives?: boolean
           client_id: string
           close_cause?: string | null
           close_fee?: number | null
@@ -906,6 +917,7 @@ export type Database = {
           agent_count?: number
           agent_preference?: Database["public"]["Enums"]["mission_agent_preference"]
           city?: string
+          client_drives?: boolean
           client_id?: string
           close_cause?: string | null
           close_fee?: number | null
@@ -2031,8 +2043,11 @@ export type Database = {
         Row: {
           accompany_inside_minutes: number | null
           agent_count: number | null
+          agent_drives: boolean | null
           agent_id: string | null
+          can_drive: boolean | null
           city: string | null
+          client_drives: boolean | null
           client_full_name: string | null
           context_details: string | null
           context_kind:
@@ -2160,6 +2175,7 @@ export type Database = {
         Args: { p_agent_id: string }
         Returns: boolean
       }
+      agent_can_drive: { Args: { p_agent_id: string }; Returns: boolean }
       agent_has_verified_certificate: {
         Args: { p_agent_id: string }
         Returns: boolean
@@ -2178,6 +2194,10 @@ export type Database = {
         Returns: undefined
       }
       clear_agent_certificate: {
+        Args: { p_agent_id: string; p_reason: string }
+        Returns: number
+      }
+      clear_agent_driving_licence: {
         Args: { p_agent_id: string; p_reason: string }
         Returns: number
       }
@@ -2332,6 +2352,13 @@ export type Database = {
         Args: { p_mission_id: string }
         Returns: Json
       }
+      mission_needs_driver: {
+        Args: {
+          p_client_drives: boolean
+          p_mobility: Database["public"]["Enums"]["mission_mobility"]
+        }
+        Returns: boolean
+      }
       mission_paid_extension_count: {
         Args: { p_mission_id: string }
         Returns: number
@@ -2475,6 +2502,10 @@ export type Database = {
       }
       verify_agent_certificate: {
         Args: { p_agent_id: string; p_number: string; p_series: string }
+        Returns: undefined
+      }
+      verify_agent_driving_licence: {
+        Args: { p_agent_id: string; p_valid_until: string }
         Returns: undefined
       }
     }

@@ -18,7 +18,9 @@ import {
   agentNavigationLeg,
   bookedTimeStatus,
   extensionStepAmount,
+  agentAtTheWheel,
   isCertificateRefusal,
+  isDrivingLicenceRefusal,
   navigationLinks,
   timeAmount,
   TRACKING_PERSIST_INTERVAL_SECONDS,
@@ -44,6 +46,7 @@ import { bookingStyles as s } from "../../../../lib/booking-styles";
 import {
   AGENT_MISSION_STATUS_KEY,
   AGENT_MOBILITY_KEY,
+  AT_THE_WHEEL_KEY,
   CONTEXT_KIND_KEY,
   PERSON_RELATION_KEY,
   SERVICE_TITLE_KEY,
@@ -52,6 +55,10 @@ import {
 interface Brief {
   mission_status: string;
   mobility: string;
+  /** With the client's own car: the client is at the wheel, not the agent. */
+  client_drives: boolean;
+  /** Whether the company has this agent's driving licence verified and unexpired. */
+  can_drive: boolean;
   pickup_address: string | null;
   /** The exact pickup point the client confirmed on the map; null without it. */
   pickup_lat: number | null;
@@ -188,7 +195,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead"
+        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead, client_drives, can_drive"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -212,6 +219,8 @@ export default function MissionScreen() {
         ? {
             mission_status: data.mission_status ?? "",
             mobility: data.mobility ?? "",
+            client_drives: data.client_drives ?? false,
+            can_drive: data.can_drive ?? false,
             pickup_address: data.pickup_address,
             pickup_lat: data.pickup_lat ?? null,
             pickup_lng: data.pickup_lng ?? null,
@@ -241,7 +250,9 @@ export default function MissionScreen() {
         : null
     );
 
-    if (data?.mobility === "client_vehicle") {
+    // The consent and the photos are for an agent at the wheel of the
+    // client's car; when the client drives there is nothing to check.
+    if (data?.mobility === "client_vehicle" && !data.client_drives) {
       const { data: c } = await supabase
         .from("mission_vehicle_checklists")
         .select("consent_signed_at, insurance_confirmed, photos")
@@ -499,7 +510,9 @@ export default function MissionScreen() {
       setError(
         isCertificateRefusal(startError)
           ? t("agentApp.certificateRefused")
-          : isNotTeamLeadRefusal(startError)
+          : isDrivingLicenceRefusal(startError)
+            ? t("agentApp.licenceRefused")
+            : isNotTeamLeadRefusal(startError)
             ? t("agentApp.notTeamLead")
             : startError.message.includes("verification code does not match")
               ? t("agentApp.codeWrong")
@@ -655,6 +668,13 @@ export default function MissionScreen() {
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const atTheWheel = agentAtTheWheel({
+    mobility: brief.mobility,
+    clientDrives: brief.client_drives,
+    agentCount: brief.agent_count,
+    agentCanDrive: brief.can_drive,
+  });
 
   const ownId = session?.user.id;
   const othersMessages = messages.filter((message) => message.sender_id !== ownId).length;
@@ -818,7 +838,7 @@ export default function MissionScreen() {
 
         {atMeeting ? (
           <>
-            {brief.mobility === "client_vehicle" && checklist ? (
+            {brief.mobility === "client_vehicle" && !brief.client_drives && checklist ? (
               <View style={s.card}>
                 <Text style={s.cardTitle}>{t("agentApp.checkTitle")}</Text>
                 <Text style={s.cardDesc}>{t("agentApp.checkIntro")}</Text>
@@ -942,7 +962,13 @@ export default function MissionScreen() {
             {CONTEXT_KIND_KEY[brief.context_kind] ? t(CONTEXT_KIND_KEY[brief.context_kind]) : brief.context_kind}
             {brief.context_details ? ` — ${brief.context_details}` : ""}
           </Text>
-          {brief.mobility === "client_vehicle" ? (
+          {atTheWheel ? (
+            <>
+              <Text style={s.label}>{t("agentApp.drivesLabel")}</Text>
+              <Text style={s.cardDesc}>{t(AT_THE_WHEEL_KEY[atTheWheel])}</Text>
+            </>
+          ) : null}
+          {brief.mobility === "client_vehicle" && !brief.client_drives ? (
             <>
               <Text style={s.label}>{t("agentApp.rules")}</Text>
               <Text style={s.cardDesc}>{t("booking.clientVehRules")}</Text>

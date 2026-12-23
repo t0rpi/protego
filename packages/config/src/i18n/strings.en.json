@@ -322,7 +322,7 @@
     "vehicleSeats": "One car seats {{seats}}, agents included, and you are {{total}}. Choose fewer people or fewer agents, or go on foot or with your own car.",
     "included": "included",
     "vehClient": "My vehicle",
-    "vehClientDesc": "The agent drives your car.",
+    "vehClientDesc": "You go in your own car. You choose who drives.",
     "onFoot": "On foot / on site",
     "onFootDesc": "No vehicle — protection at an event or on a walking route.",
     "clientVehTitle": "Your vehicle — 3 conditions",
@@ -465,7 +465,14 @@
     "optionsHeading": "Anything else for the ride?",
     "reviewRoute": "Route",
     "reviewChoices": "Your choices",
-    "contextAdd": "+ Tell the agent what the ride is for (optional)"
+    "contextAdd": "+ Tell the agent what the ride is for (optional)",
+    "whoDrives": "Who drives your car?",
+    "agentDrives": "The agent drives",
+    "clientDrives": "I drive",
+    "clientDrivesDesc": "You stay at the wheel and the agent rides next to you. No consent for the car is needed.",
+    "chooseDriverHint": "Say who drives to continue.",
+    "reviewClientDrives": "My vehicle, I drive",
+    "reviewAgentDrives": "My vehicle, the agent drives"
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",
@@ -773,7 +780,7 @@
     "whenAt": "{{day}}, at {{time}}",
     "stageLabel": "Where you are",
     "mobilityProtego": "PROTEGO vehicle",
-    "mobilityClient": "The client's car, you drive",
+    "mobilityClient": "The client's car",
     "mobilityOnFoot": "On foot",
     "missionStatus": {
       "assigned": "Accepted · head to the client",
@@ -934,7 +941,16 @@
     "acceptAndGoNote": "One press: you accept the mission and are marked as on the way to the client.",
     "acceptedTitle": "Mission accepted",
     "acceptedOnTheWay": "You are marked as on the way: the client and dispatch can see it. The exact address is below.",
-    "codeWrong": "The digits do not match. Ask the client to tell you them once more."
+    "codeWrong": "The digits do not match. Ask the client to tell you them once more.",
+    "drivesLabel": "Who drives",
+    "drivesYou": "You drive.",
+    "drivesClient": "The client drives their own car. You ride next to them.",
+    "drivesYouOrTeammate": "One of you drives. Your licence is verified, so it may be you.",
+    "drivesTeammate": "A teammate with a licence drives. You do not drive.",
+    "licenceRefused": "On this mission the agent drives, and the company has no verified licence for you. Call dispatch.",
+    "teamNeedsDriver": "The last place on the team is for an agent who drives. Stay available for the next offer.",
+    "tripLength": "Length of the way",
+    "tripKm": "about {{km}} km"
   },
   "dispatcher": {
     "navMap": "Missions",
