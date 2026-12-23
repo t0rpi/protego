@@ -351,8 +351,6 @@
     "priceNight": "tarif de noapte",
     "priceSoFar": "Preț: {{price}}, {{caption}}",
     "accompanyHourlySuggestion": "Pentru o ședere lungă există și Agent dedicat: agentul rămâne cu tine cât ai nevoie.",
-    "vehKmEstimateLabel": "Kilometraj estimat (opțional)",
-    "vehKmEstimateHint": "Primele {{included}} km/oră sunt incluse; peste, se aplică {{rate}} lei/km.",
     "threatQ": "Te-a amenințat cineva sau te temi de cineva anume?",
     "threatHint": "Dacă da, te sună un dispecer înainte să confirmăm.",
     "threatUnanswered": "Răspunde cu „Da” sau „Nu” la întrebarea despre amenințare ca să continui.",

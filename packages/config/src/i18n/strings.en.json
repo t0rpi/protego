@@ -351,8 +351,6 @@
     "priceNight": "night rate",
     "priceSoFar": "Price: {{price}}, {{caption}}",
     "accompanyHourlySuggestion": "For a long stay there is also the Dedicated Agent: the agent stays with you for as long as you need.",
-    "vehKmEstimateLabel": "Estimated mileage (optional)",
-    "vehKmEstimateHint": "The first {{included}} km/hour are included; beyond that, {{rate}} lei/km applies.",
     "threatQ": "Has anyone threatened you, or are you afraid of someone in particular?",
     "threatHint": "If so, a dispatcher calls you before we confirm.",
     "threatUnanswered": "Answer “Yes” or “No” to the question about a threat to go on.",
