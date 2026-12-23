@@ -186,7 +186,7 @@ update public.missions set status = 'enroute' where id = :'mission_r'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_r'::uuid;
 select public.start_mission_protection(
   :'mission_r'::uuid,
-  (select verification_code from public.missions where id = :'mission_r'::uuid)
+  tests.mission_code(:'mission_r'::uuid)
 );
 
 select tests.authenticate_as(:'alice_id'::uuid);
@@ -275,7 +275,7 @@ update public.missions set status = 'enroute' where id = :'mission_s'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_s'::uuid;
 select public.start_mission_protection(
   :'mission_s'::uuid,
-  (select verification_code from public.missions where id = :'mission_s'::uuid)
+  tests.mission_code(:'mission_s'::uuid)
 );
 select throws_ok(
   format('select public.start_mission_return(%L)', :'mission_s'::text),

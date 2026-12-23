@@ -132,7 +132,7 @@ update public.missions set status = 'enroute' where id = :'mission_a'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_a'::uuid;
 select public.start_mission_protection(
   :'mission_a'::uuid,
-  (select verification_code from public.missions where id = :'mission_a'::uuid)
+  tests.mission_code(:'mission_a'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '50 minutes' where id = :'mission_a'::uuid;
@@ -188,7 +188,7 @@ update public.missions set status = 'enroute' where id = :'mission_b'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_b'::uuid;
 select public.start_mission_protection(
   :'mission_b'::uuid,
-  (select verification_code from public.missions where id = :'mission_b'::uuid)
+  tests.mission_code(:'mission_b'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '100 minutes' where id = :'mission_b'::uuid;
@@ -238,7 +238,7 @@ update public.missions set status = 'enroute' where id = :'mission_c'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_c'::uuid;
 select public.start_mission_protection(
   :'mission_c'::uuid,
-  (select verification_code from public.missions where id = :'mission_c'::uuid)
+  tests.mission_code(:'mission_c'::uuid)
 );
 -- The client asks for two extensions and pays for one of them.
 select tests.authenticate_as(:'alice_id'::uuid);
@@ -329,7 +329,7 @@ update public.missions set status = 'enroute' where id = :'mission_d'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_d'::uuid;
 select public.start_mission_protection(
   :'mission_d'::uuid,
-  (select verification_code from public.missions where id = :'mission_d'::uuid)
+  tests.mission_code(:'mission_d'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '20 minutes' where id = :'mission_d'::uuid;
@@ -367,7 +367,7 @@ update public.missions set status = 'enroute' where id = :'mission_e'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_e'::uuid;
 select public.start_mission_protection(
   :'mission_e'::uuid,
-  (select verification_code from public.missions where id = :'mission_e'::uuid)
+  tests.mission_code(:'mission_e'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '50 minutes' where id = :'mission_e'::uuid;

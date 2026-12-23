@@ -63,7 +63,7 @@ update public.missions set status = 'enroute' where id = :'mission_a'::uuid;
 select public.record_mission_location(:'mission_a'::uuid, 47.05, 21.93);
 update public.missions set status = 'arrived' where id = :'mission_a'::uuid;
 select public.start_mission_protection(
-  :'mission_a'::uuid, (select verification_code from public.missions where id = :'mission_a'::uuid)
+  :'mission_a'::uuid, tests.mission_code(:'mission_a'::uuid)
 );
 
 set local role anon;
@@ -132,7 +132,7 @@ select public.accept_mission_offer(:'offer_b'::uuid);
 update public.missions set status = 'enroute' where id = :'mission_b'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_b'::uuid;
 select public.start_mission_protection(
-  :'mission_b'::uuid, (select verification_code from public.missions where id = :'mission_b'::uuid)
+  :'mission_b'::uuid, tests.mission_code(:'mission_b'::uuid)
 );
 select tests.clear_authentication();
 insert into public.incident_reports (mission_id, agent_id, incident_type, severity, description)

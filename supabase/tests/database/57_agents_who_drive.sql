@@ -224,7 +224,7 @@ select throws_ok(
 );
 select lives_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'m_client_drives', :'m_client_drives'
   ),
   'the client drives: protection starts with no photos of the car and no licence'
@@ -322,7 +322,7 @@ select is(
 select tests.authenticate_as(:'dan_id'::uuid);
 select throws_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'m_car', :'m_car'
   ),
   'PT010', null,
@@ -339,7 +339,7 @@ select ok(not public.agent_can_drive(:'dan_id'::uuid), 'a licence past its date 
 select tests.authenticate_as(:'dan_id'::uuid);
 select throws_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'m_car', :'m_car'
   ),
   'PT010', null,
@@ -350,7 +350,7 @@ select public.verify_agent_driving_licence(:'dan_id'::uuid, current_date + 900);
 select tests.authenticate_as(:'dan_id'::uuid);
 select lives_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'m_car', :'m_car'
   ),
   'verified again: protection starts'
@@ -411,7 +411,7 @@ update public.missions set status = 'enroute' where id = :'m_team'::uuid;
 update public.missions set status = 'arrived' where id = :'m_team'::uuid;
 select lives_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'m_team', :'m_team'
   ),
   'a team with one driver starts protection, whoever leads it'

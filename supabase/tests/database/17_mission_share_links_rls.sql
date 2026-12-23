@@ -106,7 +106,7 @@ select tests.authenticate_as(:'bob_id'::uuid);
 update public.missions set status = 'arrived' where id = :'mission_id'::uuid;
 select public.start_mission_protection(
   :'mission_id'::uuid,
-  (select verification_code from public.missions where id = :'mission_id'::uuid)
+  tests.mission_code(:'mission_id'::uuid)
 );
 select public.complete_mission(:'mission_id'::uuid, 'done, no incidents');
 

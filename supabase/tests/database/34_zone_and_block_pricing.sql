@@ -313,7 +313,7 @@ update public.missions set status = 'enroute' where id = :'mission_r'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_r'::uuid;
 select public.start_mission_protection(
   :'mission_r'::uuid,
-  (select verification_code from public.missions where id = :'mission_r'::uuid)
+  tests.mission_code(:'mission_r'::uuid)
 );
 select public.complete_mission(:'mission_r'::uuid, 'city mission') as done_r \gset
 select tests.clear_authentication();
@@ -352,7 +352,7 @@ update public.missions set status = 'enroute' where id = :'mission_e'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_e'::uuid;
 select public.start_mission_protection(
   :'mission_e'::uuid,
-  (select verification_code from public.missions where id = :'mission_e'::uuid)
+  tests.mission_code(:'mission_e'::uuid)
 );
 select tests.clear_authentication();
 update public.missions set started_at = now() - interval '50 minutes' where id = :'mission_e'::uuid;

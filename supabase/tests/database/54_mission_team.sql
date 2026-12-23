@@ -190,7 +190,7 @@ select lives_ok(
 
 -- 26-27: the code is taken by the lead
 select tests.clear_authentication();
-select verification_code as code2 from public.missions where id = :'m2'::uuid \gset
+select tests.mission_code(:'m2'::uuid) as code2 \gset
 select tests.authenticate_as(:'carl_id'::uuid);
 select throws_ok(
   format('select public.start_mission_protection(%L, %L)', :'m2'::text, :'code2'),

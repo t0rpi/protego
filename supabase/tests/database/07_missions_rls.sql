@@ -26,7 +26,7 @@ select is(
 );
 
 select ok(
-  (select verification_code from public.missions where id = :'normal_mission_id'::uuid) ~ '^[0-9]{4}$',
+  tests.mission_code(:'normal_mission_id'::uuid) ~ '^[0-9]{4}$',
   'a 4-digit verification_code is generated automatically'
 );
 

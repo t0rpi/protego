@@ -52,7 +52,7 @@ update public.missions set status = 'enroute' where id = :'mission_l'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_l'::uuid;
 select public.start_mission_protection(
   :'mission_l'::uuid,
-  (select verification_code from public.missions where id = :'mission_l'::uuid)
+  tests.mission_code(:'mission_l'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select (public.request_mission_overage(:'mission_l'::uuid, 0.5) ->> 'total')::numeric as ext_l \gset
@@ -174,7 +174,7 @@ update public.missions set status = 'enroute' where id = :'mission_n'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_n'::uuid;
 select public.start_mission_protection(
   :'mission_n'::uuid,
-  (select verification_code from public.missions where id = :'mission_n'::uuid)
+  tests.mission_code(:'mission_n'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select (public.request_mission_overage(:'mission_n'::uuid, 0.5) ->> 'total')::numeric as ext_n \gset
@@ -220,7 +220,7 @@ update public.missions set status = 'enroute' where id = :'mission_r'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_r'::uuid;
 select public.start_mission_protection(
   :'mission_r'::uuid,
-  (select verification_code from public.missions where id = :'mission_r'::uuid)
+  tests.mission_code(:'mission_r'::uuid)
 );
 select tests.clear_authentication();
 set local role service_role;

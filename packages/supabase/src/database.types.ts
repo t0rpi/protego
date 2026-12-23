@@ -529,6 +529,32 @@ export type Database = {
           },
         ]
       }
+      mission_codes: {
+        Row: {
+          code: string
+          created_at: string
+          mission_id: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          mission_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          mission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_codes_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: true
+            referencedRelation: "missions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_offers: {
         Row: {
           agent_id: string

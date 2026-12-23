@@ -187,7 +187,7 @@ select lives_ok(
 -- 20: protection active, as before
 select tests.authenticate_as(:'bob_id'::uuid);
 select public.start_mission_protection(
-  :'mission_a'::uuid, (select verification_code from public.missions where id = :'mission_a'::uuid)
+  :'mission_a'::uuid, tests.mission_code(:'mission_a'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select lives_ok(

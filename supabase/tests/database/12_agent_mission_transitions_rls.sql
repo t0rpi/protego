@@ -155,7 +155,7 @@ select throws_ok(
 
 select lives_ok(
   format(
-    'select public.start_mission_protection(%L, (select verification_code from public.missions where id = %L))',
+    'select public.start_mission_protection(%L, tests.mission_code(%L))',
     :'mission_a'::text, :'mission_a'::text
   ),
   'starting protection with the correct code succeeds'
@@ -243,7 +243,7 @@ select throws_ok(
 -- 12: raw bypass of active -> done, once legitimately active
 select public.start_mission_protection(
   :'mission_b'::uuid,
-  (select verification_code from public.missions where id = :'mission_b'::uuid)
+  tests.mission_code(:'mission_b'::uuid)
 );
 
 select throws_ok(
@@ -316,7 +316,7 @@ update public.missions set status = 'enroute' where id = :'mission_g'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_g'::uuid;
 select public.start_mission_protection(
   :'mission_g'::uuid,
-  (select verification_code from public.missions where id = :'mission_g'::uuid)
+  tests.mission_code(:'mission_g'::uuid)
 );
 
 select throws_ok(

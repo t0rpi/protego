@@ -147,12 +147,19 @@ function PaymentStepInner({
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const { data: mission } = await supabase
         .from("missions")
-        .select("status, verification_code")
+        .select("status")
         .eq("id", missionId)
         .single();
       if (mission?.status === "confirmed") {
+        // The code lives apart from the mission (mission_codes), where
+        // only the client and the dispatcher can read it.
+        const { data: codeRow } = await supabase
+          .from("mission_codes")
+          .select("code")
+          .eq("mission_id", missionId)
+          .maybeSingle();
         settle("idle");
-        onSuccess(mission.verification_code ?? null);
+        onSuccess(codeRow?.code ?? null);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 800));

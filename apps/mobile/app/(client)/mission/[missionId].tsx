@@ -52,7 +52,6 @@ interface MissionInfo {
   pickup_lat: number | null;
   pickup_lng: number | null;
   destination_address: string | null;
-  verification_code: string | null;
   mobility: string;
   city: string;
   wait_at_destination_minutes: number | null;
@@ -164,6 +163,11 @@ export default function ClientMissionScreen() {
   // `undefined` = never loaded yet, `null` = a load was attempted and
   // failed/found nothing — only the former shows the spinner now.
   const [mission, setMission] = useState<MissionInfo | null | undefined>(undefined);
+  // The mission's code, read from where only its client can read it,
+  // kept with the mission it belongs to: a code is never shown on the
+  // screen of another mission.
+  const [codeOfMission, setCodeOfMission] = useState<{ missionId: string; code: string } | null>(null);
+  const missionCode = codeOfMission && codeOfMission.missionId === missionId ? codeOfMission.code : null;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ lines: ReceiptLine[]; total: number; isNight: boolean } | null>(null);
   // What the bank confirmed as taken from the card, once the mission is
@@ -244,12 +248,30 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, verification_code, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, agent_count, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
+      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, agent_count, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
       setTimeout(() => resolve({ data: null, error: { message: "timeout" } }), 10000)
     );
+    // The code is kept apart from the mission, where only its client
+    // and the dispatcher can read it (the agent is given two digits and
+    // learns the other two from the client, 2026-12-23). It is asked
+    // for on its own and shown when it comes: the mission never waits
+    // for it. (Waiting for both let an answer that came late hold the
+    // whole screen back, a cancelled booking still showing "Reia
+    // rezervarea".)
+    void supabase
+      .from("mission_codes")
+      .select("code")
+      .eq("mission_id", missionId)
+      .maybeSingle()
+      .then(({ data, error: codeError }) => {
+        // An answer that did not come leaves what is on screen; an
+        // answer with no code takes the card away.
+        if (codeError) return;
+        setCodeOfMission(data?.code ? { missionId, code: data.code } : null);
+      });
     const { data: m, error: missionError } = await Promise.race([missionQuery, timeout]);
 
     if (missionError || !m) {
@@ -946,7 +968,7 @@ export default function ClientMissionScreen() {
 
         {/* The mission code, next to who is coming (J1): what the client
             asks the agent for at the door. */}
-        {!over && !unfinished && mission.verification_code ? (
+        {!over && !unfinished && missionCode ? (
           <Card style={local.codeCard}>
             <View style={local.codeText}>
               <Text style={local.codeLabel}>{t("tracking.codeLabel")}</Text>
@@ -958,10 +980,10 @@ export default function ClientMissionScreen() {
             </View>
             {/* Shown as its two halves: the agent says the first, the
                 client says the second (2026-12-23). */}
-            <Text style={local.code} accessibilityLabel={`${t("tracking.codeLabel")}: ${mission.verification_code}`}>
-              {mission.verification_code.slice(0, 2)}
+            <Text style={local.code} accessibilityLabel={`${t("tracking.codeLabel")}: ${missionCode}`}>
+              {missionCode.slice(0, 2)}
               <Text style={local.codeGap}> · </Text>
-              {mission.verification_code.slice(2)}
+              {missionCode.slice(2)}
             </Text>
           </Card>
         ) : null}

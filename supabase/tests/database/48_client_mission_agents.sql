@@ -157,7 +157,7 @@ select tests.authenticate_as(:'carl_id'::uuid);
 update public.missions set status = 'enroute' where id = :'mission_a'::uuid;
 update public.missions set status = 'arrived' where id = :'mission_a'::uuid;
 select public.start_mission_protection(
-  :'mission_a'::uuid, (select verification_code from public.missions where id = :'mission_a'::uuid)
+  :'mission_a'::uuid, tests.mission_code(:'mission_a'::uuid)
 );
 select tests.authenticate_as(:'alice_id'::uuid);
 select results_eq(
