@@ -340,6 +340,16 @@ export default function AgentHomeScreen() {
             ) : null}
 
             {missionCard && !missionUnderWay ? missionCard : null}
+
+            {/* An agent who is on and has nothing yet: say what the
+                empty screen is waiting for. */}
+            {agent.status === "active" &&
+            agent.is_available &&
+            certificate.state !== "missing" &&
+            !offerBanner &&
+            !missionCard ? (
+              <Text style={s.note}>{t("agentApp.noOfferNow")}</Text>
+            ) : null}
           </>
         ) : (
           <Text style={s.note}>{t("agentApp.blockedNote")}</Text>

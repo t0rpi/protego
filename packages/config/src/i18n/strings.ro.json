@@ -853,7 +853,7 @@
     "photosNote": "Fotografiile ajung automat în raportul misiunii, cu marcaj de timp.",
     "checkCta": "Confirmă checklist-ul — pornim",
     "incidentTitle": "Raport de incident",
-    "incidentNote": "Raportul ajunge instant la dispecerat. Pentru pericol imediat folosește butonul de urgență, nu formularul.",
+    "incidentNote": "Raportul ajunge la dispecerat. Dacă ești în pericol acum, nu completa formularul: ține apăsat SOS.",
     "incidentType": "Tipul incidentului",
     "severity": "Gravitate",
     "whatHappened": "Ce s-a întâmplat",
@@ -903,7 +903,28 @@
     "teamLeadNote": "Ești șeful de echipă: tu apeși pașii misiunii pentru toată echipa.",
     "teamMemberNote": "Pașii misiunii îi apasă șeful de echipă. Tu vezi aici starea, poți scrie, poți raporta un incident și poți apăsa SOS.",
     "notTeamLead": "Pasul acesta îl apasă șeful de echipă.",
-    "offerTeam": "Misiune în echipă: {{count}} agenți"
+    "offerTeam": "Misiune în echipă: {{count}} agenți",
+    "chatEmpty": "Niciun mesaj încă. Ce scrii aici ajunge la client și la dispecerat.",
+    "incidentShort": "Incident",
+    "sosHold": "ține 3 secunde",
+    "sosFailed": "Alerta nu a plecat. Ține apăsat din nou, iar dacă ești în pericol sună la 112.",
+    "startNeedsCode": "Scrie mai sus codul de 4 cifre ca să poți începe protecția.",
+    "startNeedsPhotos": "Fă întâi fotografiile mașinii clientului, mai sus.",
+    "codeConfirm": "După ce clientul a recunoscut codul, scrie-l aici",
+    "noOfferNow": "Nicio ofertă acum. Când dispeceratul îți trimite una, apare aici.",
+    "incidentKind": {
+      "client_dispute": "Neînțelegere cu clientul",
+      "safety_concern": "Pericol sau amenințare",
+      "vehicle_issue": "Problemă cu mașina",
+      "other": "Altceva"
+    },
+    "severityLevel": {
+      "low": "Mică",
+      "medium": "Medie",
+      "high": "Mare"
+    },
+    "incidentSent": "Raportul a fost trimis la dispecerat.",
+    "backToMission": "Înapoi la misiune"
   },
   "dispatcher": {
     "navMap": "Misiuni",

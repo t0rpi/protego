@@ -853,7 +853,7 @@
     "photosNote": "Photos go automatically into the mission report, timestamped.",
     "checkCta": "Confirm checklist — let's go",
     "incidentTitle": "Incident report",
-    "incidentNote": "The report reaches dispatch instantly. For immediate danger use the emergency button, not the form.",
+    "incidentNote": "The report goes to dispatch. If you are in danger now, do not fill in the form: hold SOS.",
     "incidentType": "Incident type",
     "severity": "Severity",
     "whatHappened": "What happened",
@@ -903,7 +903,28 @@
     "teamLeadNote": "You are the team lead: you press the mission steps for the whole team.",
     "teamMemberNote": "The mission steps are pressed by the team lead. Here you see the state, you can write, report an incident and press SOS.",
     "notTeamLead": "This step is pressed by the team lead.",
-    "offerTeam": "Team mission: {{count}} agents"
+    "offerTeam": "Team mission: {{count}} agents",
+    "chatEmpty": "No messages yet. What you write here reaches the client and the dispatch team.",
+    "incidentShort": "Incident",
+    "sosHold": "hold 3 seconds",
+    "sosFailed": "The alert was not sent. Hold again, and if you are in danger call 112.",
+    "startNeedsCode": "Enter the 4-digit code above to start protection.",
+    "startNeedsPhotos": "Take the photos of the client's vehicle first, above.",
+    "codeConfirm": "Once the client has recognised the code, enter it here",
+    "noOfferNow": "No offer right now. When dispatch sends you one, it appears here.",
+    "incidentKind": {
+      "client_dispute": "Disagreement with the client",
+      "safety_concern": "Danger or threat",
+      "vehicle_issue": "Vehicle problem",
+      "other": "Something else"
+    },
+    "severityLevel": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "incidentSent": "The report was sent to dispatch.",
+    "backToMission": "Back to the mission"
   },
   "dispatcher": {
     "navMap": "Missions",
