@@ -22,6 +22,12 @@ export interface MapMarker {
    * plain mark. The schematic map has only the plain mark.
    */
   icon?: "car" | "person";
+  /**
+   * A word or two written under the mark on the real map ("Agentul",
+   * "Întâlnire"), for the maps where who is who has to be read at a
+   * glance. The schematic map has no captions.
+   */
+  caption?: string;
 }
 
 export interface LatLng {

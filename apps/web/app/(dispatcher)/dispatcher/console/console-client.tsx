@@ -65,18 +65,42 @@ interface WaitingCounts {
   risk: number;
   queue: number;
   active: number;
+  /** Incident reports the agents have sent in the last 24 hours. */
+  incidents: number;
 }
 
-/** The three lists whose new arrivals are announced, on any tab. */
-type ArrivalKind = "sos" | "risk" | "queue";
-const NO_ARRIVALS: Record<ArrivalKind, number> = { sos: 0, risk: 0, queue: 0 };
-const ARRIVAL_TAB: Record<ArrivalKind, Tab> = { sos: "sos", risk: "risk", queue: "map" };
+/** The lists whose new arrivals are announced, on any tab. */
+type ArrivalKind = "sos" | "risk" | "queue" | "incident";
+const NO_ARRIVALS: Record<ArrivalKind, number> = { sos: 0, risk: 0, queue: 0, incident: 0 };
+const ARRIVAL_TAB: Record<ArrivalKind, Tab> = { sos: "sos", risk: "risk", queue: "map", incident: "map" };
+const ARRIVAL_KINDS: ArrivalKind[] = ["sos", "risk", "incident", "queue"];
+
+// An agent's incident report, in the words the agent chose from
+// (agentApp.incidentKind.*, agentApp.severityLevel.* in the app).
+const INCIDENT_KIND_LABEL: Record<string, string> = {
+  client_dispute: "Neînțelegere cu clientul",
+  safety_concern: "Pericol sau amenințare",
+  vehicle_issue: "Problemă cu mașina",
+  other: "Altceva",
+};
+const INCIDENT_SEVERITY_LABEL: Record<string, string> = { low: "mică", medium: "medie", high: "mare" };
+
+/** How the agent travels with the client, and whether the agent drives:
+ * a mission with a car needs an agent who drives (founder, 2026-12-23). */
+function travelLabel(mobility: string | null | undefined): { text: string; drives: boolean } {
+  if (mobility === "protego_vehicle") return { text: "cu vehicul PROTEGO", drives: true };
+  if (mobility === "client_vehicle") return { text: "cu mașina clientului", drives: true };
+  return { text: "pe jos", drives: false };
+}
 
 /** What the blinking title and the pill in the header say about them: the alert first. */
 function arrivalsLine(arrived: Record<ArrivalKind, number>): string | null {
   if (arrived.sos > 0) return arrived.sos === 1 ? "Alertă SOS nouă" : `${arrived.sos} alerte SOS noi`;
   if (arrived.risk > 0) {
     return arrived.risk === 1 ? "Misiune nouă cu risc ridicat" : `${arrived.risk} misiuni noi cu risc ridicat`;
+  }
+  if (arrived.incident > 0) {
+    return arrived.incident === 1 ? "Raport de incident nou" : `${arrived.incident} rapoarte de incident noi`;
   }
   if (arrived.queue > 0) {
     return arrived.queue === 1 ? "Misiune nouă de trimis unui agent" : `${arrived.queue} misiuni noi de trimis unui agent`;
@@ -152,6 +176,8 @@ function DispatcherMap(props: {
   encodedPolyline?: string | null;
   height?: number;
   emptyMessage?: string;
+  /** A press on a mark: the console says who it is. */
+  onMarkerPress?: (marker: MapMarker) => void;
 }) {
   const height = props.height ?? 260;
   return (
@@ -160,18 +186,30 @@ function DispatcherMap(props: {
       encodedPolyline={props.encodedPolyline}
       height={height}
       emptyNote={props.emptyMessage ?? EMPTY_MAP_MESSAGE}
+      onMarkerPress={props.onMarkerPress}
       fallback={<DispatcherMapSchematic {...props} height={height} />}
     />
   );
 }
 
+// The colours of the real map (packages/ui, maps/google-map.ts): gold is
+// an agent, white a place of the client's, amber a mission still
+// waiting for an agent, red an alert.
 const MAP_MARKER_COLOR: Record<MapMarker["kind"], string> = {
-  origin: "var(--gold)",
-  destination: "var(--gold)",
+  origin: "#FFFFFF",
+  destination: "#FFFFFF",
   agent: "var(--gold)",
-  mission: "var(--gold)",
+  mission: "var(--warn)",
   sos: "var(--danger)",
 };
+
+/** What each colour on the console's map is, under the map. */
+const MAP_LEGEND: { color: string; ring?: boolean; text: string }[] = [
+  { color: "var(--gold)", text: "agent în misiune" },
+  { color: "#FFFFFF", text: "locul clientului" },
+  { color: "var(--warn)", ring: true, text: "misiune care așteaptă un agent" },
+  { color: "var(--danger)", text: "alertă SOS" },
+];
 
 /**
  * Pass B (2026-08-07) — design/HANDOFF.md §6 Map slot, web side: same
@@ -193,11 +231,13 @@ function DispatcherMapSchematic({
   encodedPolyline,
   height = 260,
   emptyMessage = EMPTY_MAP_MESSAGE,
+  onMarkerPress,
 }: {
   markers: MapMarker[];
   encodedPolyline?: string | null;
   height?: number;
   emptyMessage?: string;
+  onMarkerPress?: (marker: MapMarker) => void;
 }) {
   const route = encodedPolyline ? decodePolyline(encodedPolyline) : [];
   const boundsPoints = [...markers.map((m) => ({ lat: m.lat, lng: m.lng })), ...route];
@@ -244,8 +284,11 @@ function DispatcherMapSchematic({
             <div
               key={marker.id}
               className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${unit.x * 100}%`, top: `${unit.y * 100}%` }}
+              style={{ left: `${unit.x * 100}%`, top: `${unit.y * 100}%`, cursor: onMarkerPress ? "pointer" : undefined }}
               title={marker.label ?? marker.kind}
+              role={onMarkerPress ? "button" : undefined}
+              aria-label={marker.label ?? marker.kind}
+              onClick={onMarkerPress ? () => onMarkerPress(marker) : undefined}
             >
               {isLive ? (
                 <div
@@ -354,6 +397,7 @@ export function ConsoleClient() {
       sos: key === "sos" ? 0 : prev.sos,
       risk: key === "risk" ? 0 : prev.risk,
       queue: key === "map" ? 0 : prev.queue,
+      incident: key === "map" ? 0 : prev.incident,
     }));
   }
 
@@ -415,7 +459,8 @@ export function ConsoleClient() {
     checkingWaiting.current = true;
     try {
       const supabase = createClient();
-      const [sos, risk, queue, active] = await Promise.all([
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [sos, risk, queue, active, incident] = await Promise.all([
         supabase.from("shield_events").select("id").in("status", ["open", "acknowledged"]),
         supabase.from("missions").select("id").eq("status", "review"),
         supabase.from("missions").select("id").eq("status", "confirmed"),
@@ -423,8 +468,12 @@ export function ConsoleClient() {
           .from("missions")
           .select("id", { count: "exact", head: true })
           .in("status", ["assigned", "enroute", "arrived", "active"]),
+        // What the agents report from a mission. No screen of the
+        // console read these until 2026-12-23: the agent's app said
+        // "the report goes to dispatch" and it went nowhere.
+        supabase.from("incident_reports").select("id").gte("created_at", dayAgo),
       ]);
-      if (sos.error || risk.error || queue.error || active.error) {
+      if (sos.error || risk.error || queue.error || active.error || incident.error) {
         setMissedChecks((n) => n + 1);
         return;
       }
@@ -432,18 +481,25 @@ export function ConsoleClient() {
         sos: new Set((sos.data ?? []).map((row) => row.id)),
         risk: new Set((risk.data ?? []).map((row) => row.id)),
         queue: new Set((queue.data ?? []).map((row) => row.id)),
+        incident: new Set((incident.data ?? []).map((row) => row.id)),
       };
       // The sound and the "nou" mark are for what arrived since the last
       // check, never for what was already there when the console opened.
       const before = knownWaiting.current;
       if (before) {
-        for (const kind of ["sos", "risk", "queue"] as const) {
+        for (const kind of ARRIVAL_KINDS) {
           const fresh = Array.from(seen[kind]).filter((id) => !before[kind].has(id)).length;
           if (fresh > 0) announce(kind, fresh);
         }
       }
       knownWaiting.current = seen;
-      setWaiting({ sos: seen.sos.size, risk: seen.risk.size, queue: seen.queue.size, active: active.count ?? 0 });
+      setWaiting({
+        sos: seen.sos.size,
+        risk: seen.risk.size,
+        queue: seen.queue.size,
+        active: active.count ?? 0,
+        incidents: seen.incident.size,
+      });
       setWaitingAsOf(new Date());
       setMissedChecks(0);
     } catch {
@@ -501,6 +557,13 @@ export function ConsoleClient() {
     },
     { key: "active", tab: "map", label: "Misiuni cu agent, de urmărit", count: waiting?.active ?? null, fresh: 0 },
     {
+      key: "incident",
+      tab: "map",
+      label: "Rapoarte de incident, ultimele 24 de ore",
+      count: waiting?.incidents ?? null,
+      fresh: arrived.incident,
+    },
+    {
       key: "messages",
       tab: "messages",
       label: "Mesaje de la clienți",
@@ -527,7 +590,7 @@ export function ConsoleClient() {
           {arrivedLine !== null ? (
             <button
               onClick={() =>
-                selectTab(ARRIVAL_TAB[arrived.sos > 0 ? "sos" : arrived.risk > 0 ? "risk" : "queue"])
+                selectTab(ARRIVAL_TAB[ARRIVAL_KINDS.find((kind) => arrived[kind] > 0) ?? "queue"])
               }
               className="animate-pulse rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white"
               title="Apasă ca să o vezi"
@@ -554,7 +617,7 @@ export function ConsoleClient() {
         <h1 className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
           Ce te așteaptă acum
         </h1>
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
           {waitingTiles.map((tile) => (
             <button
               key={tile.key}
@@ -620,7 +683,7 @@ export function ConsoleClient() {
 
       <p className="mb-6 text-sm text-[var(--text-secondary)]">{TAB_SUBTITLE[tab]}</p>
 
-      {tab === "map" ? <MapQueueTab /> : null}
+      {tab === "map" ? <MapQueueTab onOpenSos={() => selectTab("sos")} /> : null}
       {tab === "sos" ? <SosTab /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "agents" ? <AgentsTab /> : null}
@@ -638,6 +701,10 @@ interface ActiveMissionRow {
   id: string;
   status: string;
   city: string;
+  service_key: string;
+  mobility: string | null;
+  /** The meeting point the client confirmed on the map; null without one. */
+  pickup: { lat: number; lng: number } | null;
   agent_name: string | null;
   position: { lat: number; lng: number } | null;
   /** Minutes past the end of the booked time, paid extensions included.
@@ -753,9 +820,33 @@ function closePreviewSentence(preview: ClosePreview): string {
   return client + agent;
 }
 
+/** An open alert that came with a position, for the console's map. */
+interface SosPoint {
+  id: string;
+  lat: number;
+  lng: number;
+  created_at: string;
+}
+
+/** An incident report sent by an agent from a mission. */
+interface IncidentRow {
+  id: string;
+  mission_id: string;
+  agent_id: string;
+  incident_type: string;
+  severity: string;
+  description: string;
+  created_at: string;
+}
+
+/** The mark of the console's map that was pressed: `kind:id` (see the markers below). */
+type PickedMark = { kind: "agent" | "client" | "wait" | "sos"; id: string };
+
 interface QueueRow {
   id: string;
   service_key: string;
+  mobility: string | null;
+  pickup: { lat: number; lng: number } | null;
   city: string;
   elevated_priority: boolean;
   created_at: string;
@@ -831,10 +922,31 @@ interface QueueDetail {
   status: string;
 }
 
-function MapQueueTab() {
+/** "pe jos", or with which car: a mission with a car needs an agent who drives. */
+function TravelBadge({ mobility }: { mobility: string | null | undefined }) {
+  const travel = travelLabel(mobility);
+  return travel.drives ? (
+    <span className="rounded-full border border-[var(--warn)] px-2 py-0.5 text-xs text-[var(--warn)]">
+      {travel.text} · agent care conduce
+    </span>
+  ) : (
+    <span className="text-xs text-[var(--text-secondary)]">{travel.text}</span>
+  );
+}
+
+function MapQueueTab({ onOpenSos }: { onOpenSos: () => void }) {
   const supabase = createClient();
   const [active, setActive] = useState<ActiveMissionRow[]>([]);
   const [queue, setQueue] = useState<QueueRow[]>([]);
+  // Open alerts with a position, and what the agents have reported in
+  // the last seven days: both shown on this tab (2026-12-23).
+  const [sosPoints, setSosPoints] = useState<SosPoint[]>([]);
+  const [incidents, setIncidents] = useState<IncidentRow[]>([]);
+  const [incidentsRead, setIncidentsRead] = useState(false);
+  const [incidentAgentNames, setIncidentAgentNames] = useState<Record<string, string | null>>({});
+  // The missions on screen, by kind of service: all of them, or one kind.
+  const [category, setCategory] = useState<string>("all");
+  const [picked, setPicked] = useState<PickedMark | null>(null);
   // Whether each list has been read at least once. "No mission" is said
   // only about a list the server has answered for; when an answer does
   // not arrive, what is on screen stays (the strip above says since when).
@@ -1078,7 +1190,7 @@ function MapQueueTab() {
   async function load() {
     const { data: activeMissions, error: activeError } = await supabase
       .from("missions")
-      .select("id, status, city, started_at, duration_hours, services(key)")
+      .select("id, status, city, started_at, duration_hours, mobility, pickup_lat, pickup_lng, services(key)")
       .in("status", ["assigned", "enroute", "arrived", "active"]);
     if (activeError) return;
 
@@ -1107,6 +1219,9 @@ function MapQueueTab() {
         id: m.id,
         status: m.status,
         city: m.city,
+        service_key: (m as unknown as { services: { key: string } | null }).services?.key ?? "",
+        mobility: m.mobility,
+        pickup: m.pickup_lat !== null && m.pickup_lng !== null ? { lat: m.pickup_lat, lng: m.pickup_lng } : null,
         agent_name: offer
           ? agentDisplayName(
               (agentRow as unknown as { profiles: { full_name: string | null } | null } | null)?.profiles?.full_name ??
@@ -1125,7 +1240,7 @@ function MapQueueTab() {
 
     const { data: missions, error: queueError } = await supabase
       .from("missions")
-      .select("id, city, elevated_priority, created_at, agent_count, services(key)")
+      .select("id, city, elevated_priority, created_at, agent_count, mobility, pickup_lat, pickup_lng, services(key)")
       .eq("status", "confirmed")
       .order("elevated_priority", { ascending: false })
       .order("created_at", { ascending: true });
@@ -1161,6 +1276,8 @@ function MapQueueTab() {
     const newQueue: QueueRow[] = (missions ?? []).map((row, index) => ({
       id: row.id,
       service_key: (row as unknown as { services: { key: string } }).services.key,
+      mobility: row.mobility,
+      pickup: row.pickup_lat !== null && row.pickup_lng !== null ? { lat: row.pickup_lat, lng: row.pickup_lng } : null,
       city: row.city,
       elevated_priority: row.elevated_priority,
       created_at: row.created_at,
@@ -1173,6 +1290,42 @@ function MapQueueTab() {
     // A new arrival is announced by the console's shell, on any tab.
     setQueue(newQueue);
     setQueueRead(true);
+
+    // Open alerts that came with a position, for the map. An answer
+    // that does not arrive leaves the marks as they were.
+    const { data: alertRows, error: alertError } = await supabase
+      .from("shield_events")
+      .select("id, lat, lng, created_at")
+      .in("status", ["open", "acknowledged"])
+      .not("lat", "is", null)
+      .not("lng", "is", null);
+    if (!alertError) {
+      setSosPoints(
+        (alertRows ?? []).flatMap((row) =>
+          row.lat !== null && row.lng !== null
+            ? [{ id: row.id, lat: row.lat, lng: row.lng, created_at: row.created_at }]
+            : []
+        )
+      );
+    }
+
+    // What the agents have reported, the newest first.
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: incidentRows, error: incidentError } = await supabase
+      .from("incident_reports")
+      .select("id, mission_id, agent_id, incident_type, severity, description, created_at")
+      .gte("created_at", weekAgo)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (!incidentError) {
+      setIncidents(incidentRows ?? []);
+      setIncidentsRead(true);
+      const agentIds = Array.from(new Set((incidentRows ?? []).map((row) => row.agent_id)));
+      if (agentIds.length > 0) {
+        const { data: people } = await supabase.from("profiles").select("id, full_name").in("id", agentIds);
+        if (people) setIncidentAgentNames(Object.fromEntries(people.map((person) => [person.id, person.full_name])));
+      }
+    }
 
     const { data: settings } = await supabase.from("dispatch_settings").select("city, offer_seconds");
     setOfferSeconds(Object.fromEntries((settings ?? []).map((row) => [row.city, row.offer_seconds])));
@@ -1211,6 +1364,52 @@ function MapQueueTab() {
   }, []);
 
   const ranked = rankAgentSuggestions(agents);
+
+  // The missions by kind of service, so the dispatcher can look at one
+  // kind at a time (founder, 2026-12-23: "să vedem pe categorii ce
+  // misiuni sunt"). The kinds are the services on screen right now.
+  const serviceKeys = Array.from(new Set([...queue, ...active].map((row) => row.service_key).filter(Boolean)));
+  const shownCategory = category === "all" || serviceKeys.includes(category) ? category : "all";
+  const inCategory = (row: { service_key: string }) => shownCategory === "all" || row.service_key === shownCategory;
+  const shownQueue = queue.filter(inCategory);
+  const shownActive = active.filter(inCategory);
+
+  // The marks of the map: an agent on a mission (gold), the place of
+  // that mission's client (white), a mission waiting for an agent
+  // (amber ring), an open alert (red). Each says what it is on hover,
+  // and in the line under the map when pressed.
+  const mapMarkers: MapMarker[] = [
+    ...shownActive.flatMap((m): MapMarker[] =>
+      m.pickup
+        ? [{ id: `client:${m.id}`, kind: "origin", lat: m.pickup.lat, lng: m.pickup.lng, label: `Locul clientului · ${serviceLabel(m.service_key)}` }]
+        : []
+    ),
+    ...shownQueue.flatMap((row): MapMarker[] =>
+      row.pickup
+        ? [{ id: `wait:${row.id}`, kind: "mission", lat: row.pickup.lat, lng: row.pickup.lng, label: `Misiune care așteaptă un agent · ${serviceLabel(row.service_key)}` }]
+        : []
+    ),
+    ...shownActive.flatMap((m): MapMarker[] =>
+      m.position
+        ? [
+            {
+              id: `agent:${m.id}`,
+              kind: "agent",
+              lat: m.position.lat,
+              lng: m.position.lng,
+              icon: m.mobility === "protego_vehicle" ? "car" : "person",
+              label: `${m.agent_name ?? "Agent"} · ${missionStatusLabel(m.status)}`,
+            },
+          ]
+        : []
+    ),
+    ...sosPoints.map(
+      (alert): MapMarker => ({ id: `sos:${alert.id}`, kind: "sos", lat: alert.lat, lng: alert.lng, label: "Alertă SOS" })
+    ),
+  ];
+  const pickedActive = picked && (picked.kind === "agent" || picked.kind === "client") ? active.find((m) => m.id === picked.id) : null;
+  const pickedWaiting = picked?.kind === "wait" ? queue.find((row) => row.id === picked.id) : null;
+  const pickedAlert = picked?.kind === "sos" ? sosPoints.find((alert) => alert.id === picked.id) : null;
 
   async function sendOffer(missionId: string) {
     const agentId = selectedAgent[missionId];
@@ -1290,13 +1489,38 @@ function MapQueueTab() {
         </ol>
       </details>
 
+      {/* One kind of service at a time, when there is more than one. */}
+      {serviceKeys.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Misiunile pe feluri de serviciu">
+          <span className="text-[var(--text-secondary)]">Arată:</span>
+          {["all", ...serviceKeys].map((key) => {
+            const count = key === "all" ? queue.length + active.length : [...queue, ...active].filter((row) => row.service_key === key).length;
+            return (
+              <button
+                key={key}
+                onClick={() => setCategory(key)}
+                aria-pressed={shownCategory === key}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                  shownCategory === key
+                    ? "border-[var(--gold)] text-[var(--gold)]"
+                    : "border-[var(--border)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {key === "all" ? "Toate" : serviceLabel(key)} · {count}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       <section>
-        <h2 className="mb-2 text-lg font-semibold">Misiuni care așteaptă un agent · {queue.length}</h2>
+        <h2 className="mb-2 text-lg font-semibold">Misiuni care așteaptă un agent · {shownQueue.length}</h2>
         {message ? <p className="mb-2 text-sm text-[var(--gold)]">{message}</p> : null}
-        <table className="w-full border-collapse text-sm">
+        <table className="w-full border-collapse text-sm [&_td]:pr-3 [&_th]:pr-3">
           <thead>
             <tr className="border-b border-[var(--border)] text-left">
               <th className="py-2">Serviciu</th>
+              <th className="py-2">Cum se merge</th>
               <th className="py-2">Oraș</th>
               <th className="py-2">Așteaptă de</th>
               <th className="py-2">Prioritate</th>
@@ -1305,14 +1529,14 @@ function MapQueueTab() {
             </tr>
           </thead>
           <tbody>
-            {queue.length === 0 ? (
+            {shownQueue.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-3 text-[var(--text-secondary)]">
+                <td colSpan={7} className="py-3 text-[var(--text-secondary)]">
                   {queueRead ? "Nicio misiune plătită nu așteaptă un agent." : "Se citește lista…"}
                 </td>
               </tr>
             ) : null}
-            {queue.map((row) => (
+            {shownQueue.map((row) => (
               <tr
                 key={row.id}
                 className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
@@ -1330,6 +1554,9 @@ function MapQueueTab() {
                       fără bani blocați
                     </span>
                   ) : null}
+                </td>
+                <td className="py-2">
+                  <TravelBadge mobility={row.mobility} />
                 </td>
                 <td className="py-2">{row.city}</td>
                 <td className="py-2 text-xs text-[var(--text-secondary)]">
@@ -1412,10 +1639,12 @@ function MapQueueTab() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-lg font-semibold">Misiuni cu agent · {active.length}</h2>
-        <table className="w-full border-collapse text-sm">
+        <h2 className="mb-2 text-lg font-semibold">Misiuni cu agent · {shownActive.length}</h2>
+        <table className="w-full border-collapse text-sm [&_td]:pr-3 [&_th]:pr-3">
           <thead>
             <tr className="border-b border-[var(--border)] text-left">
+              <th className="py-2">Serviciu</th>
+              <th className="py-2">Cum se merge</th>
               <th className="py-2">Unde a ajuns</th>
               <th className="py-2">Oraș</th>
               <th className="py-2">Agent</th>
@@ -1423,19 +1652,23 @@ function MapQueueTab() {
             </tr>
           </thead>
           <tbody>
-            {active.length === 0 ? (
+            {shownActive.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-3 text-[var(--text-secondary)]">
+                <td colSpan={6} className="py-3 text-[var(--text-secondary)]">
                   {activeRead ? "Nicio misiune nu are agent acum." : "Se citește lista…"}
                 </td>
               </tr>
             ) : null}
-            {active.map((m) => (
+            {shownActive.map((m) => (
               <tr
                 key={m.id}
                 className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
                 onClick={() => openDetail(m.id)}
               >
+                <td className="py-2">{serviceLabel(m.service_key)}</td>
+                <td className="py-2">
+                  <TravelBadge mobility={m.mobility} />
+                </td>
                 <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
                 <td className="py-2">{m.agent_name ?? "—"}</td>
@@ -1463,19 +1696,98 @@ function MapQueueTab() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-lg font-semibold">Harta: unde sunt agenții aflați în misiune</h2>
+        <h2 className="mb-2 text-lg font-semibold">Rapoarte de incident de la agenți · {incidents.length}</h2>
+        {incidents.length === 0 ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            {incidentsRead ? "Niciun raport de incident în ultimele 7 zile." : "Se citește lista…"}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {incidents.map((report) => (
+              <li key={report.id} className="rounded-md border border-[var(--border)] p-3 text-sm">
+                <p>
+                  <span className={`font-semibold ${report.severity === "high" ? "text-[var(--danger)]" : ""}`}>
+                    {INCIDENT_KIND_LABEL[report.incident_type] ?? report.incident_type}
+                  </span>{" "}
+                  · gravitate {INCIDENT_SEVERITY_LABEL[report.severity] ?? report.severity} ·{" "}
+                  {agentDisplayName(incidentAgentNames[report.agent_id] ?? null, report.agent_id)} · acum{" "}
+                  {formatElapsed(report.created_at, now)}
+                </p>
+                <p className="mt-1 whitespace-pre-line text-[var(--text-secondary)]">{report.description}</p>
+                <button
+                  onClick={() => openDetail(report.mission_id)}
+                  className="mt-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs"
+                >
+                  Deschide misiunea #{report.mission_id.slice(0, 8)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+          Ce scriu agenții la „Incident”, din timpul misiunii, din ultimele 7 zile. Nu e o alarmă: alarmele sunt la
+          „Alerte SOS”.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">Harta: agenți, clienți, misiuni care așteaptă, alerte</h2>
         <DispatcherMap
-          height={260}
-          markers={active
-            .filter((m): m is ActiveMissionRow & { position: { lat: number; lng: number } } => m.position !== null)
-            .map((m) => ({
-              id: m.id,
-              kind: "agent",
-              lat: m.position.lat,
-              lng: m.position.lng,
-              label: `${m.agent_name ?? "agent"} · ${missionStatusLabel(m.status)}`,
-            }))}
+          height={340}
+          markers={mapMarkers}
+          emptyMessage="Nimic de pus pe hartă acum: nicio misiune cu loc confirmat și nicio alertă cu poziție."
+          onMarkerPress={(marker) => {
+            const [kind, ...rest] = marker.id.split(":");
+            if (kind === "agent" || kind === "client" || kind === "wait" || kind === "sos") {
+              setPicked({ kind, id: rest.join(":") });
+            }
+          }}
         />
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]" aria-label="Ce înseamnă culorile">
+          {MAP_LEGEND.map((item) => (
+            <li key={item.text} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="inline-block h-3 w-3 rounded-full"
+                style={item.ring ? { border: `3px solid ${item.color}` } : { backgroundColor: item.color, border: "1px solid #0B0C0E" }}
+              />
+              {item.text}
+            </li>
+          ))}
+        </ul>
+        {/* Who the pressed mark is, and the way to its mission or alert. */}
+        <div className="mt-2 min-h-10 rounded-md border border-[var(--border)] px-3 py-2 text-sm" aria-live="polite">
+          {pickedActive && picked ? (
+            <span>
+              <span className="font-semibold">
+                {picked.kind === "agent" ? (pickedActive.agent_name ?? "Agent") : "Locul clientului"}
+              </span>{" "}
+              · {serviceLabel(pickedActive.service_key)}, {travelLabel(pickedActive.mobility).text} ·{" "}
+              {missionStatusLabel(pickedActive.status)}
+              {picked.kind === "client" && pickedActive.agent_name ? ` · agent: ${pickedActive.agent_name}` : ""}{" "}
+              <button onClick={() => openDetail(pickedActive.id)} className="ml-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+                Deschide misiunea
+              </button>
+            </span>
+          ) : pickedWaiting ? (
+            <span>
+              <span className="font-semibold">Misiune care așteaptă un agent</span> · {serviceLabel(pickedWaiting.service_key)},{" "}
+              {travelLabel(pickedWaiting.mobility).text} · așteaptă de {formatElapsed(pickedWaiting.created_at, now)}{" "}
+              <button onClick={() => openDetail(pickedWaiting.id)} className="ml-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+                Deschide misiunea
+              </button>
+            </span>
+          ) : pickedAlert ? (
+            <span>
+              <span className="font-semibold text-[var(--danger)]">Alertă SOS</span> · de {formatElapsed(pickedAlert.created_at, now)}{" "}
+              <button onClick={onOpenSos} className="ml-2 rounded-md border border-[var(--danger)] px-3 py-1 text-xs">
+                Deschide alertele
+              </button>
+            </span>
+          ) : (
+            <span className="text-[var(--text-secondary)]">Apasă pe un punct de pe hartă ca să vezi cine e.</span>
+          )}
+        </div>
       </section>
 
       {detailId ? (

@@ -27,11 +27,14 @@ export interface MapProps {
   labels?: { satellite: string; map: string; zoomIn?: string; zoomOut?: string };
 }
 
+// The same colours as the real map (maps/google-map.ts): gold is the
+// agent, white a place of the client's, amber a mission still waiting
+// for an agent, red an alert.
 const MARKER_COLOR: Record<MapMarkerKind, string> = {
-  origin: tokens.color.base.gold,
-  destination: tokens.color.base.gold,
+  origin: "#FFFFFF",
+  destination: "#FFFFFF",
   agent: tokens.color.base.gold,
-  mission: tokens.color.base.gold,
+  mission: tokens.color.base.warn,
   sos: tokens.color.base.danger,
 };
 

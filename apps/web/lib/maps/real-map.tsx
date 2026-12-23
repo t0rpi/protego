@@ -31,6 +31,7 @@ export function RealMap({
   height,
   emptyNote,
   fallback,
+  onMarkerPress,
 }: {
   markers: MapMarker[];
   encodedPolyline?: string | null;
@@ -38,9 +39,17 @@ export function RealMap({
   /** Shown over the map while there is nothing to mark on it. */
   emptyNote?: string;
   fallback: ReactNode;
+  /** A press on a mark. With it, the marks are buttons. */
+  onMarkerPress?: (marker: MapMarker) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const controller = useRef<ProtegoMapController | null>(null);
+  // The map is made once; what a press does is read when it happens.
+  const press = useRef(onMarkerPress);
+  useEffect(() => {
+    press.current = onMarkerPress;
+  });
+  const pressable = Boolean(onMarkerPress);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [satellite, setSatellite] = useState(false);
@@ -57,7 +66,11 @@ export function RealMap({
     loadGoogleMaps(BROWSER_KEY)
       .then((maps) => {
         if (cancelled || !host.current) return;
-        controller.current = createProtegoMap(maps, host.current);
+        controller.current = createProtegoMap(
+          maps,
+          host.current,
+          pressable ? { onMarkerPress: (marker) => press.current?.(marker) } : {}
+        );
         setReady(true);
       })
       .catch(() => {
@@ -70,7 +83,7 @@ export function RealMap({
       controller.current?.destroy();
       controller.current = null;
     };
-  }, []);
+  }, [pressable]);
 
   // Every render hands the map what to show; the controller only touches
   // what changed.

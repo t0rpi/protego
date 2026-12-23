@@ -806,8 +806,20 @@ export default function ClientMissionScreen() {
                 height={300}
                 labels={mapLabels(t)}
                 markers={[
+                  // Each mark says what it is, in a word under it: the
+                  // client's places are white, the agent is gold, so the
+                  // client can watch the agent come (founder, 2026-12-23).
                   ...(routeInfo?.origin
-                    ? [{ id: "origin", kind: "origin" as const, lat: routeInfo.origin.lat, lng: routeInfo.origin.lng }]
+                    ? [
+                        {
+                          id: "origin",
+                          kind: "origin" as const,
+                          lat: routeInfo.origin.lat,
+                          lng: routeInfo.origin.lng,
+                          label: t(mission.service_key === "protect_ride" ? "tracking.mapPickup" : "tracking.mapMeeting"),
+                          caption: t(mission.service_key === "protect_ride" ? "tracking.mapPickup" : "tracking.mapMeeting"),
+                        },
+                      ]
                     : []),
                   ...(routeInfo?.destination
                     ? [
@@ -816,6 +828,8 @@ export default function ClientMissionScreen() {
                           kind: "destination" as const,
                           lat: routeInfo.destination.lat,
                           lng: routeInfo.destination.lng,
+                          label: t("tracking.mapDestination"),
+                          caption: t("tracking.mapDestination"),
                         },
                       ]
                     : []),
@@ -830,6 +844,7 @@ export default function ClientMissionScreen() {
                           // vehicle, a person otherwise.
                           icon: mission.mobility === "protego_vehicle" ? ("car" as const) : ("person" as const),
                           label: t("tracking.agentOnMap"),
+                          caption: t("tracking.agentOnMap"),
                         },
                       ]
                     : []),

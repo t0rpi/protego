@@ -671,7 +671,10 @@
     "unfinishedBody": "No agent was looked for. You can resume the booking with the same addresses or give it up.",
     "unfinishedResume": "Resume the booking",
     "unfinishedDropNote": "The booking was not confirmed: if you give it up, you pay nothing.",
-    "teamProgress": "Your team: {{accepted}} of {{needed}} agents have accepted"
+    "teamProgress": "Your team: {{accepted}} of {{needed}} agents have accepted",
+    "mapMeeting": "Meeting point",
+    "mapPickup": "Pickup",
+    "mapDestination": "Destination"
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -924,7 +927,9 @@
       "high": "High"
     },
     "incidentSent": "The report was sent to dispatch.",
-    "backToMission": "Back to the mission"
+    "backToMission": "Back to the mission",
+    "mapYou": "You",
+    "mapClient": "Client"
   },
   "dispatcher": {
     "navMap": "Missions",

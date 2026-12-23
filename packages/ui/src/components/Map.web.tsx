@@ -31,6 +31,7 @@ export function Map(props: MapProps) {
   const host = useRef<View>(null);
   const controller = useRef<ProtegoMapController | null>(null);
   const press = useRef(onMarkerPress);
+  const pressable = Boolean(onMarkerPress);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [satellite, setSatellite] = useState(false);
@@ -52,9 +53,13 @@ export function Map(props: MapProps) {
       .then((maps) => {
         const node = host.current as unknown as HTMLElement | null;
         if (cancelled || !node) return;
-        controller.current = createProtegoMap(maps, node, {
-          onMarkerPress: (marker) => press.current?.(marker),
-        });
+        // Marks are buttons only on a screen that does something with a
+        // press; elsewhere they are pictures with a name.
+        controller.current = createProtegoMap(
+          maps,
+          node,
+          pressable ? { onMarkerPress: (marker) => press.current?.(marker) } : {}
+        );
         setReady(true);
       })
       .catch(() => {
@@ -67,7 +72,7 @@ export function Map(props: MapProps) {
       controller.current?.destroy();
       controller.current = null;
     };
-  }, [browserKey]);
+  }, [browserKey, pressable]);
 
   // Every render hands the map what to show; the controller only touches
   // what changed.
