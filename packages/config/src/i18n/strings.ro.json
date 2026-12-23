@@ -322,7 +322,7 @@
     "vehicleSeats": "Într-o mașină încap {{seats}} persoane, cu tot cu agenți, iar voi sunteți {{total}}. Alege mai puține persoane sau mai puțini agenți, ori mergeți pe jos sau cu mașina ta.",
     "included": "inclus",
     "vehClient": "Vehiculul meu",
-    "vehClientDesc": "Agentul conduce mașina ta.",
+    "vehClientDesc": "Mergeți cu mașina ta. Tu alegi cine conduce.",
     "onFoot": "Pe jos / la locație",
     "onFootDesc": "Fără vehicul — protecție la eveniment sau traseu pietonal.",
     "clientVehTitle": "Vehiculul tău — 3 condiții",
@@ -465,7 +465,14 @@
     "optionsHeading": "Ce mai vrei la drum?",
     "reviewRoute": "Traseu",
     "reviewChoices": "Alegerile tale",
-    "contextAdd": "+ Spune-i agentului pentru ce e drumul (opțional)"
+    "contextAdd": "+ Spune-i agentului pentru ce e drumul (opțional)",
+    "whoDrives": "Cine conduce mașina ta?",
+    "agentDrives": "Conduce agentul",
+    "clientDrives": "Conduc eu",
+    "clientDrivesDesc": "Tu rămâi la volan, iar agentul stă lângă tine. Nu e nevoie de acordul pentru mașină.",
+    "chooseDriverHint": "Spune cine conduce, ca să continui.",
+    "reviewClientDrives": "Vehiculul meu, conduc eu",
+    "reviewAgentDrives": "Vehiculul meu, conduce agentul"
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",
@@ -773,7 +780,7 @@
     "whenAt": "{{day}}, ora {{time}}",
     "stageLabel": "Unde ești",
     "mobilityProtego": "Vehicul PROTEGO",
-    "mobilityClient": "Mașina clientului, o conduci tu",
+    "mobilityClient": "Mașina clientului",
     "mobilityOnFoot": "Pe jos",
     "missionStatus": {
       "assigned": "Acceptată · pornește spre client",
@@ -934,7 +941,16 @@
     "acceptAndGoNote": "Apeși o singură dată: accepți misiunea și ești trecut pe drum spre client.",
     "acceptedTitle": "Misiune acceptată",
     "acceptedOnTheWay": "Ești trecut „pe drum”: clientul și dispeceratul văd asta. Adresa exactă e mai jos.",
-    "codeWrong": "Cifrele nu se potrivesc. Cere-i clientului să ți le mai spună o dată."
+    "codeWrong": "Cifrele nu se potrivesc. Cere-i clientului să ți le mai spună o dată.",
+    "drivesLabel": "Cine conduce",
+    "drivesYou": "Tu conduci.",
+    "drivesClient": "Clientul conduce mașina lui. Tu stai lângă el.",
+    "drivesYouOrTeammate": "Unul dintre voi conduce. Tu ai permisul verificat, deci poți fi tu.",
+    "drivesTeammate": "Conduce un coleg cu permis. Tu nu conduci.",
+    "licenceRefused": "La misiunea asta conduce agentul, iar firma nu are permisul tău verificat. Sună dispeceratul.",
+    "teamNeedsDriver": "Ultimul loc din echipă e pentru un agent care conduce. Rămâi disponibil pentru următoarea ofertă.",
+    "tripLength": "Lungimea drumului",
+    "tripKm": "aproximativ {{km}} km"
   },
   "dispatcher": {
     "navMap": "Misiuni",

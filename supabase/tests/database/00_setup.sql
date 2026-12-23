@@ -93,6 +93,34 @@ create trigger agents_default_test_certificate
   before insert on public.agents
   for each row execute function tests.default_agent_certificate();
 
+-- A mission on which the agent drives goes only to an agent whose
+-- driving licence the company has verified
+-- (20261223100001_agents_who_drive.sql). The test files written before
+-- that rule send agents on missions with a car to test other things, so
+-- every agent a test creates gets a licence valid for years. A test
+-- about the rule itself asks for an agent without one:
+--   select set_config('tests.agent_without_driving_licence', 'on', true);
+create or replace function tests.default_agent_driving_licence()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(current_setting('tests.agent_without_driving_licence', true), '') = 'on' then
+    return NEW;
+  end if;
+  if NEW.driving_licence_valid_until is null then
+    NEW.driving_licence_valid_until := (current_date + interval '5 years')::date;
+  end if;
+  return NEW;
+end;
+$$;
+
+-- Named to run before agents_stamp_driving_licence, which then stamps it.
+drop trigger if exists agents_default_test_driving_licence on public.agents;
+create trigger agents_default_test_driving_licence
+  before insert on public.agents
+  for each row execute function tests.default_agent_driving_licence();
+
 -- A mission starts with no answer to the question about a known threat,
 -- and a mission without an answer cannot be quoted
 -- (20261217100001_threat_answer_required.sql). The test files written

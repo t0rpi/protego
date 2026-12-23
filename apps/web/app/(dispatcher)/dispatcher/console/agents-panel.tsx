@@ -5,6 +5,9 @@ import {
   CERTIFICATE_NUMBER_MAX,
   CERTIFICATE_SERIES_MAX,
   certificateEntryProblem,
+  drivingLicenceEntryProblem,
+  drivingLicenceState,
+  isLicenceExpiredRefusal,
   verifiedCertificate,
   type CertificateEntryProblem,
   type VerifiedCertificate,
@@ -31,6 +34,21 @@ interface AgentRecord {
   certificate: VerifiedCertificate | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
+  /** The driving licence the company has verified: the date until which
+   * it is valid (YYYY-MM-DD), or null when none is on record. */
+  licenceValidUntil: string | null;
+  licenceVerifiedAt: string | null;
+  licenceVerifiedBy: string | null;
+}
+
+/** Today's date in Romania, YYYY-MM-DD: what a licence's date is compared with. */
+function todayInRomania(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bucharest" }).format(new Date());
+}
+
+function shortDate(day: string): string {
+  const [year, month, date] = day.split("-");
+  return `${date}.${month}.${year}`;
 }
 
 const ACCOUNT_STATUS_LABEL: Record<string, string> = {
@@ -67,7 +85,7 @@ export function AgentsTab() {
     const { data, error } = await supabase
       .from("agents")
       .select(
-        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, profiles(full_name)"
+        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, driving_licence_valid_until, driving_licence_verified_at, driving_licence_verified_by, profiles(full_name)"
       )
       .order("created_at", { ascending: true });
     if (error || !data) {
@@ -85,10 +103,17 @@ export function AgentsTab() {
         : null,
       verifiedAt: row.certificate_verified_at,
       verifiedBy: row.certificate_verified_by,
+      licenceValidUntil: row.driving_licence_verified_at ? row.driving_licence_valid_until : null,
+      licenceVerifiedAt: row.driving_licence_verified_at,
+      licenceVerifiedBy: row.driving_licence_verified_by,
     }));
     setAgents(records);
 
-    const verifierIds = [...new Set(records.map((record) => record.verifiedBy).filter((id): id is string => !!id))];
+    const verifierIds = [
+      ...new Set(
+        records.flatMap((record) => [record.verifiedBy, record.licenceVerifiedBy]).filter((id): id is string => !!id)
+      ),
+    ];
     if (verifierIds.length === 0) return;
     const { data: verifiers } = await supabase.from("profiles").select("id, full_name").in("id", verifierIds);
     setVerifierNames(
@@ -202,6 +227,7 @@ export function AgentsTab() {
               <th className="py-2">Cont</th>
               <th className="py-2">Atestat profesional</th>
               <th className="py-2"></th>
+              <th className="py-2">Permis de conducere</th>
             </tr>
           </thead>
           <tbody>
@@ -338,11 +364,234 @@ export function AgentsTab() {
                       </div>
                     ) : null}
                   </td>
+                  <td className="py-3 pl-4">
+                    <DrivingLicenceCell
+                      agent={agent}
+                      verifier={agent.licenceVerifiedBy ? verifierNames[agent.licenceVerifiedBy] : undefined}
+                      onChanged={async (text) => {
+                        setMessage(text);
+                        await load();
+                      }}
+                    />
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The agent's driving licence, as the company has verified it. A mission
+ * on which the agent drives (a PROTEGO vehicle, or the client's car with
+ * the agent at the wheel) goes only to an agent with a verified licence
+ * that has not expired; without one the agent still gets missions on
+ * foot, missions where the client drives, and a place on a team
+ * (founder, 2026-12-23; 20261223100001_agents_who_drive.sql). Only the
+ * date is kept, not the licence number: the company needs to know it saw
+ * a valid licence, nothing more.
+ */
+function DrivingLicenceCell({
+  agent,
+  verifier,
+  onChanged,
+}: {
+  agent: AgentRecord;
+  verifier: string | undefined;
+  onChanged: (message: string) => Promise<void>;
+}) {
+  const supabase = createClient();
+  const [mode, setMode] = useState<"verify" | "withdraw" | null>(null);
+  const [validUntil, setValidUntil] = useState("");
+  const [sawOriginal, setSawOriginal] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const today = todayInRomania();
+  const state = drivingLicenceState(agent.licenceValidUntil, today);
+  const name = agentDisplayName(agent.fullName, agent.id);
+
+  function open(next: "verify" | "withdraw") {
+    setMode(next);
+    setValidUntil(agent.licenceValidUntil ?? "");
+    setSawOriginal(false);
+    setReason("");
+    setError(null);
+  }
+
+  async function verify() {
+    const problem = drivingLicenceEntryProblem(validUntil, today);
+    if (problem === "missing") {
+      setError("Alege data până la care e valabil permisul, cum scrie pe el.");
+      return;
+    }
+    if (problem === "expired") {
+      setError("Permisul a expirat. Un permis expirat nu se înregistrează.");
+      return;
+    }
+    if (!sawOriginal) {
+      setError("Bifează că ai văzut originalul. Fără el, permisul nu se înregistrează ca verificat.");
+      return;
+    }
+    setBusy(true);
+    const { error: rpcError } = await supabase.rpc("verify_agent_driving_licence", {
+      p_agent_id: agent.id,
+      p_valid_until: validUntil.trim(),
+    });
+    setBusy(false);
+    if (rpcError) {
+      setError(
+        isLicenceExpiredRefusal(rpcError)
+          ? "Permisul a expirat. Un permis expirat nu se înregistrează."
+          : `Nu s-a înregistrat: ${rpcError.message}`
+      );
+      return;
+    }
+    setMode(null);
+    await onChanged(
+      `Permisul lui ${name} este înregistrat ca verificat, valabil până la ${shortDate(validUntil.trim())}. De acum poate primi misiuni la care conduce agentul.`
+    );
+  }
+
+  async function withdraw() {
+    if (reason.trim() === "") {
+      setError("Scrie motivul. Rămâne în jurnal lângă numele tău.");
+      return;
+    }
+    setBusy(true);
+    const { data: inProgress, error: rpcError } = await supabase.rpc("clear_agent_driving_licence", {
+      p_agent_id: agent.id,
+      p_reason: reason,
+    });
+    setBusy(false);
+    if (rpcError) {
+      setError(`Nu s-a retras: ${rpcError.message}`);
+      return;
+    }
+    setMode(null);
+    const held = Number(inProgress ?? 0);
+    await onChanged(
+      held > 0
+        ? `Verificarea permisului lui ${name} a fost retrasă. Nu mai primește misiuni la care conduce agentul. Are ${
+            held === 1 ? "o misiune cu mașina acceptată și neîncheiată" : `${held} misiuni cu mașina acceptate și neîncheiate`
+          }: hotărăște acum ce faci cu ${held === 1 ? "ea" : "ele"}, din „Misiuni”.`
+        : `Verificarea permisului lui ${name} a fost retrasă. Nu mai primește misiuni la care conduce agentul; primește în continuare misiuni pe jos, cu clientul la volan sau în echipă.`
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {state === "valid" && agent.licenceValidUntil ? (
+        <>
+          <p>valabil până la {shortDate(agent.licenceValidUntil)}</p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            verificat
+            {agent.licenceVerifiedAt
+              ? ` la ${new Date(agent.licenceVerifiedAt).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}`
+              : ""}
+            {verifier ? ` de ${verifier}` : ""}
+          </p>
+        </>
+      ) : state === "expired" && agent.licenceValidUntil ? (
+        <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white">
+          expirat la {shortDate(agent.licenceValidUntil)} · nu mai conduce
+        </span>
+      ) : (
+        <span className="rounded-full border border-[var(--warn)] px-3 py-1 text-xs text-[var(--warn)]">
+          fără permis verificat · nu conduce
+        </span>
+      )}
+      {/* Said only of an agent who gets offers at all: without a verified
+          certificate there are none, with or without a licence. */}
+      {state !== "valid" && agent.certificate ? (
+        <p className="max-w-xs text-xs text-[var(--text-secondary)]">
+          Primește misiuni pe jos, cu clientul la volan sau un loc în echipă.
+        </p>
+      ) : null}
+
+      {mode === null ? (
+        <div className="mt-1 flex flex-col items-start gap-1">
+          <button onClick={() => open("verify")} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+            {state === "none" ? "Înregistrează permisul" : "Schimbă data permisului"}
+          </button>
+          {state !== "none" ? (
+            <button onClick={() => open("withdraw")} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+              Retrage permisul
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mode === "verify" ? (
+        <div className="mt-2 flex max-w-xs flex-col gap-2 rounded-md border border-[var(--border)] p-3">
+          <label className="flex flex-col gap-1 text-xs">
+            Valabil până la (cum scrie pe permis)
+            <input
+              type="date"
+              aria-label={`Permisul lui ${name}: valabil până la`}
+              className="w-44 rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-sm"
+              value={validUntil}
+              min={today}
+              onChange={(e) => setValidUntil(e.target.value)}
+            />
+          </label>
+          <label className="flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={sawOriginal}
+              onChange={(e) => setSawOriginal(e.target.checked)}
+            />
+            <span>Am văzut permisul original, categoria B, și este al acestui agent.</span>
+          </label>
+          <p className="text-xs text-[var(--text-secondary)]">Numărul permisului nu se păstrează, doar data.</p>
+          {error ? <p className="text-xs text-[var(--danger)]">{error}</p> : null}
+          <div className="flex gap-2">
+            <button
+              onClick={verify}
+              disabled={busy}
+              className="rounded-md bg-[var(--gold)] px-3 py-1 text-xs font-semibold text-[var(--text-on-gold)] disabled:opacity-50"
+            >
+              {busy ? "Se înregistrează…" : "Înregistrează permisul"}
+            </button>
+            <button onClick={() => setMode(null)} disabled={busy} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+              Renunț
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {mode === "withdraw" ? (
+        <div className="mt-2 flex max-w-xs flex-col gap-2 rounded-md border border-[var(--border)] p-3">
+          <p className="text-xs text-[var(--text-secondary)]">
+            După retragere agentul nu mai primește misiuni la care conduce, până când permisul e verificat din nou.
+          </p>
+          <textarea
+            aria-label={`Motivul retragerii permisului lui ${name}`}
+            className="min-h-16 rounded border border-[var(--border)] bg-[var(--surface-card)] p-2 text-sm"
+            placeholder="Motivul retragerii"
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          {error ? <p className="text-xs text-[var(--danger)]">{error}</p> : null}
+          <div className="flex gap-2">
+            <button
+              onClick={withdraw}
+              disabled={busy}
+              className="rounded-md bg-[var(--danger)] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              {busy ? "Se retrage…" : "Retrage permisul"}
+            </button>
+            <button onClick={() => setMode(null)} disabled={busy} className="rounded-md border border-[var(--border)] px-3 py-1 text-xs">
+              Renunț
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );

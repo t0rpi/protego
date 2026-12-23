@@ -2,11 +2,19 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { formatOfferCountdown, isCertificateRefusal, isTeamMission, secondsUntilOfferExpires } from "@protego/domain";
+import {
+  agentAtTheWheel,
+  formatOfferCountdown,
+  isCertificateRefusal,
+  isDrivingLicenceRefusal,
+  isTeamMission,
+  isTeamNeedsDriverRefusal,
+  secondsUntilOfferExpires,
+} from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
-import { AGENT_MOBILITY_KEY, DRESS_CODE_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
+import { AGENT_MOBILITY_KEY, AT_THE_WHEEL_KEY, DRESS_CODE_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 import { formatDayLabel, formatTime } from "../../../lib/format";
 
 interface Brief {
@@ -14,10 +22,16 @@ interface Brief {
   service_key: string;
   city: string;
   duration_hours: number | null;
+  /** The length of the way, for a mission sold by distance; null otherwise. */
+  distance_km: number | null;
   /** When the client wants it to start; null means now. */
   scheduled_at: string | null;
   dress_code: string;
   mobility: string;
+  /** With the client's own car: the client is at the wheel, not the agent. */
+  client_drives: boolean;
+  /** Whether the company has this agent's driving licence verified and unexpired. */
+  can_drive: boolean;
   party_size: number | null;
   /** More than one: a team mission, which starts when every agent asked for has accepted. */
   agent_count: number | null;
@@ -58,7 +72,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested"
+        "mission_id, service_key, city, duration_hours, distance_km, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, client_drives, can_drive"
       )
       .eq("offer_id", offerId)
       .single()
@@ -69,9 +83,12 @@ export default function OfferScreen() {
           service_key: data.service_key ?? "",
           city: data.city ?? "",
           duration_hours: data.duration_hours,
+          distance_km: data.distance_km ?? null,
           scheduled_at: data.scheduled_at ?? null,
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",
+          client_drives: data.client_drives ?? false,
+          can_drive: data.can_drive ?? false,
           party_size: data.party_size,
           agent_count: data.agent_count,
           offer_expires_at: data.offer_expires_at ?? new Date().toISOString(),
@@ -129,6 +146,14 @@ export default function OfferScreen() {
 
   // For now and for one agent: accepting is setting off.
   const setsOffNow = Boolean(brief) && !brief?.scheduled_at && !isTeamMission(brief?.agent_count);
+  const atTheWheel = brief
+    ? agentAtTheWheel({
+        mobility: brief.mobility,
+        clientDrives: brief.client_drives,
+        agentCount: brief.agent_count,
+        agentCanDrive: brief.can_drive,
+      })
+    : null;
 
   async function accept() {
     if (!offerId || !brief) return;
@@ -142,7 +167,15 @@ export default function OfferScreen() {
         setResolved("taken");
         return;
       }
-      setError(isCertificateRefusal(acceptError) ? t("agentApp.certificateRefused") : acceptError.message);
+      setError(
+        isCertificateRefusal(acceptError)
+          ? t("agentApp.certificateRefused")
+          : isDrivingLicenceRefusal(acceptError)
+            ? t("agentApp.licenceRefused")
+            : isTeamNeedsDriverRefusal(acceptError)
+              ? t("agentApp.teamNeedsDriver")
+              : acceptError.message
+      );
       return;
     }
     // One press, not three (founder, 2026-12-23: "când pornește spre
@@ -247,6 +280,17 @@ export default function OfferScreen() {
             </>
           ) : null}
 
+          {/* How long the way is, where the mission is one way to go:
+              the agent weighs the offer by it (founder, 2026-12-23). */}
+          {brief.service_key === "protect_ride" && brief.distance_km && Number(brief.distance_km) > 0 ? (
+            <>
+              <Text style={s.label}>{t("agentApp.tripLength")}</Text>
+              <Text style={s.cardDesc}>
+                {t("agentApp.tripKm", { km: Math.max(1, Math.round(Number(brief.distance_km))) })}
+              </Text>
+            </>
+          ) : null}
+
           {brief.party_size ? (
             <>
               <Text style={s.label}>{t("agentApp.partySize")}</Text>
@@ -281,6 +325,15 @@ export default function OfferScreen() {
 
           <Text style={s.label}>{t("agentApp.vehicle")}</Text>
           <Text style={s.cardDesc}>{AGENT_MOBILITY_KEY[brief.mobility] ? t(AGENT_MOBILITY_KEY[brief.mobility]) : brief.mobility}</Text>
+
+          {/* Before accepting, the agent knows whether they will drive
+              (founder, 2026-12-23). */}
+          {atTheWheel ? (
+            <>
+              <Text style={s.label}>{t("agentApp.drivesLabel")}</Text>
+              <Text style={s.cardDesc}>{t(AT_THE_WHEEL_KEY[atTheWheel])}</Text>
+            </>
+          ) : null}
         </View>
 
         {error ? <Text style={s.error}>{error}</Text> : null}

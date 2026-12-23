@@ -187,3 +187,14 @@ export type { Audience, EntranceVerdict } from "./entrance/audience";
 export { agentTeamRole, isNotTeamLeadRefusal, isTeamMission, teamProgress } from "./missions/team";
 export type { AgentTeamRole, TeamProgress } from "./missions/team";
 export { blockDurationChoices } from "./pricing/duration-choices";
+export {
+  agentAtTheWheel,
+  drivingLicenceEntryProblem,
+  drivingLicenceState,
+  isDrivingLicenceRefusal,
+  isLicenceExpiredRefusal,
+  isTeamNeedsDriverRefusal,
+  mayBeOfferedMission,
+  whoDrives,
+} from "./agents/driving";
+export type { AgentAtTheWheel, DrivingLicenceState, WhoDrives } from "./agents/driving";
