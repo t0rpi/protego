@@ -691,7 +691,10 @@
     "mapMeeting": "Întâlnire",
     "mapPickup": "Preluare",
     "mapDestination": "Destinație",
-    "roundTripWaitingElsewhere": "Dus-întors: agentul te așteaptă și te duce apoi la {{address}}."
+    "roundTripWaitingElsewhere": "Dus-întors: agentul te așteaptă și te duce apoi la {{address}}.",
+    "reserveLeft": "Rezerva blocată pe card mai acoperă {{minutes}}.",
+    "reserveOverTitle": "Rezerva plătită s-a terminat",
+    "reserveOver": "Timpul plătit s-a terminat, cu tot cu rezerva blocată pe card. Dacă vrei ca agentul să rămână cu tine, prelungește acum. Altfel, spune-i că încheiați misiunea. Dispeceratul vede depășirea."
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -966,7 +969,10 @@
     "returnStartedBodyElsewhere": "Ai pornit înapoi la {{time}}. Încheie misiunea când ajungeți la {{address}}.",
     "returnPendingNoteElsewhere": "Misiune dus-întors, cu întoarcerea la {{address}}. Când clientul e gata de plecare, apasă „Pornim înapoi”.",
     "addonRoundTripElsewhere": "Dus-întors: la final duci clientul la altă adresă: {{address}}",
-    "addonRoundTripElsewhereOffer": "Dus-întors: la final duci clientul la altă adresă, la aproximativ {{km}} km de destinație. Adresa o vezi după ce accepți."
+    "addonRoundTripElsewhereOffer": "Dus-întors: la final duci clientul la altă adresă, la aproximativ {{km}} km de destinație. Adresa o vezi după ce accepți.",
+    "reserveLeft": "Din rezerva plătită de client mai sunt {{minutes}}.",
+    "reserveOverTitle": "Rezerva plătită s-a terminat",
+    "reserveOver": "Timpul plătit de client s-a terminat, cu tot cu rezervă. Întreabă-l acum: prelungește din aplicație sau încheiați misiunea. Dispeceratul vede depășirea și te poate suna. Dacă clientul nu e în siguranță, rămâi cu el și sună dispeceratul."
   },
   "dispatcher": {
     "navMap": "Misiuni",

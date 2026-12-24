@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import {
   agentNavigationLeg,
   bookedTimeStatus,
+  paidTimeStage,
   extensionStepAmount,
   agentAtTheWheel,
   isCertificateRefusal,
@@ -59,6 +60,8 @@ interface Brief {
   client_drives: boolean;
   /** Whether the company has this agent's driving licence verified and unexpired. */
   can_drive: boolean;
+  /** The city of the mission: the paid reserve is a setting of the service in that city. */
+  city: string | null;
   pickup_address: string | null;
   /** The exact pickup point the client confirmed on the map; null without it. */
   pickup_lat: number | null;
@@ -180,6 +183,7 @@ export default function MissionScreen() {
   // The clock as of the last load, for the time left of what the client booked.
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [reserveHours, setReserveHours] = useState<number | null>(null);
   const sosHoldInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   // Where the agent is, asked for when the SOS hold begins so that it is
   // there when the hold ends.
@@ -202,7 +206,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead, client_drives, can_drive, return_address, return_lat, return_lng, return_distance_km"
+        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead, client_drives, can_drive, return_address, return_lat, return_lng, return_distance_km, city"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -228,6 +232,7 @@ export default function MissionScreen() {
             mobility: data.mobility ?? "",
             client_drives: data.client_drives ?? false,
             can_drive: data.can_drive ?? false,
+            city: data.city ?? null,
             pickup_address: data.pickup_address,
             pickup_lat: data.pickup_lat ?? null,
             pickup_lng: data.pickup_lng ?? null,
@@ -293,6 +298,30 @@ export default function MissionScreen() {
       setSosEventId(openSos?.id ?? null);
     }
   }, [missionId, session, loadMessages]);
+
+  // The interval the client holds in reserve past the booked time
+  // (pricing_config.hold_extra_hours): read once for a mission sold by
+  // time, never written here as a number.
+  const reserveService = brief && TIME_SERVICES.has(brief.service_key) ? brief.service_key : null;
+  const reserveCity = brief?.city ?? null;
+  useEffect(() => {
+    if (!reserveService || !reserveCity) return;
+    let cancelled = false;
+    supabase
+      .from("pricing_config")
+      .select("hold_extra_hours, services!inner(key)")
+      .eq("services.key", reserveService)
+      .eq("city", reserveCity)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const reserve = Number(data.hold_extra_hours);
+        setReserveHours(Number.isFinite(reserve) ? reserve : null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reserveService, reserveCity]);
 
   useEffect(() => {
     // Simple fetch-on-mount/dependency-change pattern; no data-fetching
@@ -644,6 +673,9 @@ export default function MissionScreen() {
           now: new Date(nowMs),
         })
       : null;
+  // Past the booked end: inside the reserve the client paid for, or
+  // past that too (2026-12-24).
+  const paidTime = timeStatus ? paidTimeStage(timeStatus, reserveHours) : null;
   // Where one tap on "Navighează" leads right now, if anywhere.
   const navigationLeg = agentNavigationLeg({
     status: brief.mission_status,
@@ -826,9 +858,17 @@ export default function MissionScreen() {
             moment here, and sees the new end if the client does extend. */}
         {timeStatus ? (
           <>
-            {timeStatus.phase === "over" ? (
+            {paidTime?.stage === "past_reserve" ? (
+              <Banner tone="warn" title={t("agentApp.reserveOverTitle")}>
+                {t("agentApp.reserveOver")}
+              </Banner>
+            ) : timeStatus.phase === "over" ? (
               <Banner tone="warn" title={t("agentApp.timeOverTitle")}>
-                {t("agentApp.timeOver")}
+                {paidTime?.stage === "in_reserve" && paidTime.reserveMinutesLeft !== null
+                  ? `${t("agentApp.timeOver")} ${t("agentApp.reserveLeft", {
+                      minutes: t("quote.minuteCount", { count: paidTime.reserveMinutesLeft }),
+                    })}`
+                  : t("agentApp.timeOver")}
               </Banner>
             ) : timeStatus.phase === "ending" ? (
               <Banner tone="info" title={t("agentApp.endingSoonTitle")}>
