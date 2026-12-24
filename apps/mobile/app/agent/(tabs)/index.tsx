@@ -10,6 +10,7 @@ import { useAuth } from "../../../lib/auth-context";
 import { fetchOwnCertificate, type OwnCertificate } from "../../../lib/agent-certificate";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { formatDayLabel, formatTime } from "../../../lib/format";
+import { deviceLocationAccess, promptEnableLocation } from "../../../lib/gps-location";
 import { AGENT_MISSION_STATUS_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 
 interface AgentRow {
@@ -62,6 +63,14 @@ export default function AgentHomeScreen() {
   const [offerBanner, setOfferBanner] = useState<OfferBanner | null>(null);
   const [missionBanner, setMissionBanner] = useState<MissionBanner | null>(null);
   const [toggling, setToggling] = useState(false);
+  // Whether the app may read where the agent is. Without it an offer
+  // says the city alone, not how far the meeting place is; nothing is
+  // asked on the offer itself, which lasts three minutes, so it is said
+  // here, where there is time.
+  const [locationAccess, setLocationAccess] = useState<
+    "granted" | "permission_denied" | "services_disabled" | "unavailable" | null
+  >(null);
+  const [locationAsked, setLocationAsked] = useState(false);
 
   const load = useCallback(async () => {
     if (!session) return;
@@ -158,6 +167,15 @@ export default function AgentHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      // Asked each time the screen comes back: the agent may have just
+      // allowed the location in the phone's settings.
+      let cancelled = false;
+      deviceLocationAccess().then((access) => {
+        if (!cancelled) setLocationAccess(access);
+      });
+      return () => {
+        cancelled = true;
+      };
     }, [load])
   );
 
@@ -340,6 +358,31 @@ export default function AgentHomeScreen() {
             ) : null}
 
             {missionCard && !missionUnderWay ? missionCard : null}
+
+            {/* The app cannot read where the agent is: offers then say
+                the city alone. One press asks the phone; the answer is
+                the agent's. */}
+            {agent.status === "active" &&
+            agent.is_available &&
+            certificate.state !== "missing" &&
+            (locationAccess === "permission_denied" || locationAccess === "services_disabled") ? (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>{t("agentApp.locationForOffersTitle")}</Text>
+                <Text style={s.cardDesc}>{t("agentApp.locationForOffersBody")}</Text>
+                {locationAsked ? <Text style={s.note}>{t("agentApp.locationForOffersSettingsHint")}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  style={s.ghostButton}
+                  onPress={async () => {
+                    await promptEnableLocation(locationAccess);
+                    setLocationAccess(await deviceLocationAccess());
+                    setLocationAsked(true);
+                  }}
+                >
+                  <Text style={s.ghostButtonText}>{t("agentApp.locationForOffersAllow")}</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {/* An agent who is on and has nothing yet: say what the
                 empty screen is waiting for. */}

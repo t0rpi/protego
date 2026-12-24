@@ -973,7 +973,11 @@
     "reserveLeft": "Din rezerva plătită de client mai sunt {{minutes}}.",
     "reserveOverTitle": "Rezerva plătită s-a terminat",
     "reserveOver": "Timpul plătit de client s-a terminat, cu tot cu rezervă. Întreabă-l acum: prelungește din aplicație sau încheiați misiunea. Dispeceratul vede depășirea și te poate suna. Dacă clientul nu e în siguranță, rămâi cu el și sună dispeceratul.",
-    "offerCityDistance": "{{city}} · aprox. {{km}} km în linie dreaptă"
+    "offerCityDistance": "{{city}} · aprox. {{km}} km în linie dreaptă",
+    "locationForOffersTitle": "Aplicația nu are locația ta",
+    "locationForOffersBody": "Fără ea, ofertele îți arată doar orașul, nu și cât de departe e locul de întâlnire. Poziția rămâne pe telefon cât nu ești într-o misiune.",
+    "locationForOffersAllow": "Permite locația",
+    "locationForOffersSettingsHint": "Dacă nu apare nicio întrebare, permite locația pentru PROTEGO din setările telefonului sau ale browserului."
   },
   "dispatcher": {
     "navMap": "Misiuni",

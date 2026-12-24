@@ -176,6 +176,24 @@ export async function getCurrentDevicePosition(options?: {
  * has denied it enough times that the OS stops offering it — no
  * ambiguity here, unlike the services-toggle case above.
  */
+/**
+ * Whether the app may read the device's position right now, without
+ * asking anything and without reading a position: for a screen that
+ * only needs to say "the app does not have your location" (the agent's
+ * home, 2026-12-24). "unavailable" when the device cannot tell.
+ */
+export async function deviceLocationAccess(): Promise<"granted" | "permission_denied" | "services_disabled" | "unavailable"> {
+  const Location = loadLocationModule();
+  if (!Location) return "unavailable";
+  try {
+    if (!(await Location.hasServicesEnabledAsync())) return "services_disabled";
+    const { status } = await Location.getForegroundPermissionsAsync();
+    return status === "granted" ? "granted" : "permission_denied";
+  } catch {
+    return "unavailable";
+  }
+}
+
 export async function promptEnableLocation(kind: "services_disabled" | "permission_denied"): Promise<void> {
   const Location = loadLocationModule();
   if (!Location) {
