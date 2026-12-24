@@ -973,7 +973,11 @@
     "reserveLeft": "{{minutes}} are left of the reserve the client paid for.",
     "reserveOverTitle": "The paid reserve has run out",
     "reserveOver": "The time the client paid for has run out, the reserve included. Ask them now: they extend in the app or you end the mission. Dispatch sees the overrun and may call you. If the client is not safe, stay with them and call dispatch.",
-    "offerCityDistance": "{{city}} · about {{km}} km in a straight line"
+    "offerCityDistance": "{{city}} · about {{km}} km in a straight line",
+    "locationForOffersTitle": "The app does not have your location",
+    "locationForOffersBody": "Without it, offers show only the city, not how far the meeting place is. Your position stays on the phone while you are not on a mission.",
+    "locationForOffersAllow": "Allow location",
+    "locationForOffersSettingsHint": "If no question appears, allow location for PROTEGO in the settings of the phone or of the browser."
   },
   "dispatcher": {
     "navMap": "Missions",
