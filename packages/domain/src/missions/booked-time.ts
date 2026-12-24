@@ -77,3 +77,31 @@ export function overrunStatus(minutesOver: number, reserveHours: number): Overru
   const left = reserveMinutes - Math.max(minutesOver, 0);
   return left > 0 ? { stage: "in_reserve", reserveMinutesLeft: left } : { stage: "past_reserve", reserveMinutesLeft: 0 };
 }
+
+/**
+ * What the client's and the agent's screens say about the time the
+ * client paid for: the booked time, then the reserve, then nothing.
+ *
+ * The console has called the dispatcher at the two moments since
+ * 2026-12-23; the two people standing next to each other read only
+ * "Timpul rezervat s-a încheiat", before the reserve was spent and
+ * after it alike. "over" is kept for a mission whose reserve could not
+ * be read, or that has none: the screens then say what they said.
+ */
+export type PaidTimeStage = "running" | "ending" | "over" | "in_reserve" | "past_reserve";
+
+export interface PaidTimeView {
+  stage: PaidTimeStage;
+  /** Whole minutes of the reserve still unused; null when no reserve is known. */
+  reserveMinutesLeft: number | null;
+}
+
+export function paidTimeStage(time: BookedTimeStatus, reserveHours: number | null | undefined): PaidTimeView {
+  if (time.phase !== "over") return { stage: time.phase, reserveMinutesLeft: null };
+  const reserve = Number(reserveHours);
+  if (reserveHours === null || reserveHours === undefined || !Number.isFinite(reserve) || reserve <= 0) {
+    return { stage: "over", reserveMinutesLeft: null };
+  }
+  const overrun = overrunStatus(time.minutesOver, reserve);
+  return { stage: overrun.stage, reserveMinutesLeft: overrun.reserveMinutesLeft };
+}

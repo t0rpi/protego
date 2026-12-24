@@ -1,12 +1,14 @@
 export { MISSION_STATUSES } from "./missions/status";
 export type { MissionStatus } from "./missions/status";
-export { bookedTimeStatus, EXTENSION_PROMPT_MINUTES, overrunStatus } from "./missions/booked-time";
+export { bookedTimeStatus, EXTENSION_PROMPT_MINUTES, overrunStatus, paidTimeStage } from "./missions/booked-time";
 export type {
   BookedTimeInput,
   BookedTimePhase,
   BookedTimeStatus,
   OverrunStage,
   OverrunStatus,
+  PaidTimeStage,
+  PaidTimeView,
 } from "./missions/booked-time";
 export { extensionStepAmount, parseExtensionOffer, timeAmount } from "./missions/extension-offer";
 export type { ExtensionOffer, ExtensionStep, TimeAmount } from "./missions/extension-offer";

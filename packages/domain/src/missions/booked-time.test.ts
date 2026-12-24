@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookedTimeStatus, EXTENSION_PROMPT_MINUTES, overrunStatus } from "./booked-time";
+import { bookedTimeStatus, EXTENSION_PROMPT_MINUTES, overrunStatus, paidTimeStage } from "./booked-time";
 
 const start = new Date("2026-12-05T10:00:00Z");
 const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
@@ -82,5 +82,37 @@ describe("overrunStatus", () => {
   it("has nothing in reserve when the city holds none", () => {
     expect(overrunStatus(0, 0)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
     expect(overrunStatus(3, -1)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+  });
+});
+
+describe("paidTimeStage", () => {
+  const status = (minutes: number) => bookedTimeStatus({ startedAt: start, bookedHours: 1, now: at(minutes) });
+
+  it("says nothing of the reserve while the booked time runs", () => {
+    expect(paidTimeStage(status(10), 0.5)).toEqual({ stage: "running", reserveMinutesLeft: null });
+    expect(paidTimeStage(status(57), 0.5)).toEqual({ stage: "ending", reserveMinutesLeft: null });
+  });
+
+  it("counts the reserve down once the booked time is over", () => {
+    expect(paidTimeStage(status(60), 0.5)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 30 });
+    expect(paidTimeStage(status(89), 0.5)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 1 });
+  });
+
+  it("is past the reserve from the minute it is spent", () => {
+    expect(paidTimeStage(status(90), 0.5)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+    // The founder's test mission: 34 minutes past a 30-minute reserve.
+    expect(paidTimeStage(status(94), 0.5)).toEqual({ stage: "past_reserve", reserveMinutesLeft: 0 });
+  });
+
+  it("moves with a paid extension", () => {
+    const extended = bookedTimeStatus({ startedAt: start, bookedHours: 1, paidExtensionHours: 0.5, now: at(94) });
+    expect(paidTimeStage(extended, 0.5)).toEqual({ stage: "in_reserve", reserveMinutesLeft: 26 });
+  });
+
+  it("stays at the plain \"over\" when the reserve is not known or there is none", () => {
+    expect(paidTimeStage(status(70), null)).toEqual({ stage: "over", reserveMinutesLeft: null });
+    expect(paidTimeStage(status(70), undefined)).toEqual({ stage: "over", reserveMinutesLeft: null });
+    expect(paidTimeStage(status(70), 0)).toEqual({ stage: "over", reserveMinutesLeft: null });
+    expect(paidTimeStage(status(70), Number.NaN)).toEqual({ stage: "over", reserveMinutesLeft: null });
   });
 });

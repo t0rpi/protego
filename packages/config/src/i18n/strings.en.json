@@ -691,7 +691,10 @@
     "mapMeeting": "Meeting point",
     "mapPickup": "Pickup",
     "mapDestination": "Destination",
-    "roundTripWaitingElsewhere": "Round trip: the agent waits for you and then takes you to {{address}}."
+    "roundTripWaitingElsewhere": "Round trip: the agent waits for you and then takes you to {{address}}.",
+    "reserveLeft": "The reserve held on the card covers {{minutes}} more.",
+    "reserveOverTitle": "The paid reserve has run out",
+    "reserveOver": "The time you paid for has run out, the reserve held on the card included. If you want the agent to stay with you, extend now. Otherwise, tell the agent you are ending the mission. Dispatch sees the overrun."
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -966,7 +969,10 @@
     "returnStartedBodyElsewhere": "You set off back at {{time}}. End the mission when you reach {{address}}.",
     "returnPendingNoteElsewhere": "Round trip, with the way back to {{address}}. When the client is ready to leave, press \"Setting off back\".",
     "addonRoundTripElsewhere": "Round trip: at the end you take the client to another address: {{address}}",
-    "addonRoundTripElsewhereOffer": "Round trip: at the end you take the client to another address, about {{km}} km from the destination. You see the address once you accept."
+    "addonRoundTripElsewhereOffer": "Round trip: at the end you take the client to another address, about {{km}} km from the destination. You see the address once you accept.",
+    "reserveLeft": "{{minutes}} are left of the reserve the client paid for.",
+    "reserveOverTitle": "The paid reserve has run out",
+    "reserveOver": "The time the client paid for has run out, the reserve included. Ask them now: they extend in the app or you end the mission. Dispatch sees the overrun and may call you. If the client is not safe, stay with them and call dispatch."
   },
   "dispatcher": {
     "navMap": "Missions",

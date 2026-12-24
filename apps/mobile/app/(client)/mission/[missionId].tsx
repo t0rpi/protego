@@ -10,6 +10,7 @@ import {
   agentStillToMeet,
   arrivalMinutes,
   bookedTimeStatus,
+  paidTimeStage,
   chargedTotal,
   clientCanRaiseSos,
   dispatchCallUrl,
@@ -180,6 +181,7 @@ export default function ClientMissionScreen() {
   const [cancelBusy, setCancelBusy] = useState(false);
   // The cancellation terms (closed decision 22) for this service and
   // city, from pricing_config: said next to the cancel button.
+  const [reserveHours, setReserveHours] = useState<number | null>(null);
   const [cancelTerms, setCancelTerms] = useState<{ freeMinutes: number; feePct: number; feeMinimum: number } | null>(
     null
   );
@@ -381,12 +383,16 @@ export default function ClientMissionScreen() {
     let cancelled = false;
     supabase
       .from("pricing_config")
-      .select("free_cancel_minutes, cancellation_fee_pct, cancellation_fee_minimum")
+      .select("free_cancel_minutes, cancellation_fee_pct, cancellation_fee_minimum, hold_extra_hours")
       .eq("service_id", missionServiceId)
       .eq("city", missionCity)
       .single()
       .then(({ data }) => {
         if (cancelled || !data) return;
+        // The interval held in reserve on the card: how long past the
+        // booked end the started intervals can still be charged.
+        const reserve = Number(data.hold_extra_hours);
+        setReserveHours(Number.isFinite(reserve) ? reserve : null);
         setCancelTerms({
           freeMinutes: Number(data.free_cancel_minutes),
           feePct: Number(data.cancellation_fee_pct),
@@ -699,6 +705,10 @@ export default function ClientMissionScreen() {
           now: new Date(nowMs),
         })
       : null;
+  // Past the booked end: inside the reserve held on the card, or past
+  // that too. The second is a different thing to read: nothing more is
+  // paid for, and the dispatcher has been called (2026-12-24).
+  const paidTime = timeStatus ? paidTimeStage(timeStatus, reserveHours) : null;
   // In the unit the client booked in: minutes for an Escort up to two
   // hours, hours past that and for Hourly.
   const formatTimeAmount = (amount: TimeAmount): string =>
@@ -937,9 +947,17 @@ export default function ClientMissionScreen() {
               <Banner tone="info" title={t("tracking.endingSoonTitle")}>
                 {t("tracking.endingSoon", { minutes: t("quote.minuteCount", { count: timeStatus.minutesLeft }) })}
               </Banner>
+            ) : paidTime?.stage === "past_reserve" ? (
+              <Banner tone="warn" title={t("tracking.reserveOverTitle")}>
+                {t("tracking.reserveOver")}
+              </Banner>
             ) : (
               <Banner tone="warn" title={t("tracking.timeOverTitle")}>
-                {t("tracking.timeOver")}
+                {paidTime?.stage === "in_reserve" && paidTime.reserveMinutesLeft !== null
+                  ? `${t("tracking.timeOver")} ${t("tracking.reserveLeft", {
+                      minutes: t("quote.minuteCount", { count: paidTime.reserveMinutesLeft }),
+                    })}`
+                  : t("tracking.timeOver")}
               </Banner>
             )}
             {extendControl}
