@@ -5,7 +5,10 @@ import {
   CERTIFICATE_NUMBER_MAX,
   CERTIFICATE_SERIES_MAX,
   certificateEntryProblem,
+  DRIVING_LICENCE_WARN_DAYS,
+  drivingLicenceDaysLeft,
   drivingLicenceEntryProblem,
+  drivingLicenceExpiresSoon,
   drivingLicenceState,
   formatWorkPhone,
   isLicenceExpiredRefusal,
@@ -47,6 +50,18 @@ interface AgentRecord {
 }
 
 /** Today's date in Romania, YYYY-MM-DD: what a licence's date is compared with. */
+/** Every hour on this tab is Romania's, whatever the computer in the dispatch room is set to. */
+const DISPATCH_TIME_ZONE = "Europe/Bucharest";
+
+/** "expiră azi", "expiră mâine", "expiră în 12 zile", "expiră în 23 de zile". */
+function licenceDaysLeftText(days: number | null): string {
+  if (days === null) return "";
+  if (days === 0) return "expiră azi";
+  if (days === 1) return "expiră mâine";
+  // Romanian puts "de" between a number from 20 up and its noun.
+  return days % 100 >= 20 || days % 100 === 0 ? `expiră în ${days} de zile` : `expiră în ${days} zile`;
+}
+
 function todayInRomania(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bucharest" }).format(new Date());
 }
@@ -210,6 +225,12 @@ export function AgentsTab() {
   if (!agents) return <p className="text-sm text-[var(--text-secondary)]">Se încarcă agenții…</p>;
 
   const unverified = agents.filter((agent) => !agent.certificate).length;
+  // Licences in their last thirty days, the nearest first: said at the
+  // top of the tab, before the day an agent can no longer be sent to drive.
+  const todayForLicences = todayInRomania();
+  const expiringSoon = agents
+    .filter((agent) => drivingLicenceExpiresSoon(agent.licenceValidUntil, todayForLicences))
+    .sort((a, b) => (a.licenceValidUntil ?? "").localeCompare(b.licenceValidUntil ?? ""));
 
   return (
     <div className="flex flex-col gap-4">
@@ -222,6 +243,22 @@ export function AgentsTab() {
               ? "Un agent nu are atestatul verificat și nu primește oferte."
               : `${unverified} agenți nu au atestatul verificat și nu primesc oferte.`}
       </p>
+
+      {expiringSoon.length > 0 ? (
+        <p role="status" className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm text-[var(--warn)]">
+          {expiringSoon.length === 1 ? "Un permis expiră" : `${expiringSoon.length} permise expiră`} în următoarele{" "}
+          {DRIVING_LICENCE_WARN_DAYS} de zile:{" "}
+          {expiringSoon
+            .map(
+              (agent) =>
+                `${agentDisplayName(agent.fullName, agent.id)} (${licenceDaysLeftText(
+                  drivingLicenceDaysLeft(agent.licenceValidUntil, todayForLicences)
+                )})`
+            )
+            .join(", ")}
+          . După ultima zi, agentul nu mai primește misiuni la care conduce. Cere-i permisul nou și schimbă data.
+        </p>
+      ) : null}
 
       {message ? <p className="text-sm text-[var(--gold)]">{message}</p> : null}
 
@@ -268,6 +305,7 @@ export function AgentsTab() {
                             ? ` la ${new Date(agent.verifiedAt).toLocaleString("ro-RO", {
                                 dateStyle: "short",
                                 timeStyle: "short",
+                                timeZone: DISPATCH_TIME_ZONE,
                               })}`
                             : ""}
                           {verifier ? ` de ${verifier}` : ""}
@@ -621,10 +659,15 @@ function DrivingLicenceCell({
       {state === "valid" && agent.licenceValidUntil ? (
         <>
           <p>valabil până la {shortDate(agent.licenceValidUntil)}</p>
+          {drivingLicenceExpiresSoon(agent.licenceValidUntil, today) ? (
+            <span className="rounded-full border border-[var(--warn)] px-3 py-1 text-xs text-[var(--warn)]">
+              {licenceDaysLeftText(drivingLicenceDaysLeft(agent.licenceValidUntil, today))}
+            </span>
+          ) : null}
           <p className="text-xs text-[var(--text-secondary)]">
             verificat
             {agent.licenceVerifiedAt
-              ? ` la ${new Date(agent.licenceVerifiedAt).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}`
+              ? ` la ${new Date(agent.licenceVerifiedAt).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short", timeZone: DISPATCH_TIME_ZONE })}`
               : ""}
             {verifier ? ` de ${verifier}` : ""}
           </p>

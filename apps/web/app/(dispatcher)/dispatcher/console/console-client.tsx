@@ -47,6 +47,13 @@ import {
 
 type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports";
 
+/**
+ * Every hour the console shows is Romania's, whatever the computer in
+ * the dispatch room is set to: a dispatcher reads "până la 14:30" to an
+ * agent and a client who are both on Romanian time.
+ */
+const DISPATCH_TIME_ZONE = "Europe/Bucharest";
+
 const TAB_LABEL: Record<Tab, string> = {
   map: "Misiuni",
   sos: "Alerte SOS",
@@ -747,7 +754,12 @@ export function ConsoleClient() {
           {/* A clock: the second the server drew is never the second the
               browser starts at, and that is fine. */}
           <span suppressHydrationWarning className="font-mono text-base text-[var(--text-primary)]">
-            {now.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            {now.toLocaleTimeString("ro-RO", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              timeZone: DISPATCH_TIME_ZONE,
+            })}
           </span>
         </div>
       </div>
@@ -829,6 +841,7 @@ export function ConsoleClient() {
                   hour: "2-digit",
                   minute: "2-digit",
                   second: "2-digit",
+                  timeZone: DISPATCH_TIME_ZONE,
                 })}. De atunci consola nu a mai primit date: verifică internetul.`
               : "Consola nu primește date: verifică internetul, apoi reîncarcă pagina."}
           </p>
@@ -1162,6 +1175,8 @@ interface QueueDetail {
   /** The mission's four-digit code, or null when it could not be read. */
   code: string | null;
   status: string;
+  /** The agents who have accepted the mission, the lead first, each with the number to call them on. */
+  agents: { name: string; phone: string | null }[];
 }
 
 /** "pe jos", or with which car: a mission with a car needs an agent who drives. */
@@ -1309,6 +1324,25 @@ function MapQueueTab({
       // it (mission_codes). Here for the client who cannot see it.
       supabase.from("mission_codes").select("code").eq("mission_id", missionId).maybeSingle(),
     ]);
+    // Who has accepted the mission, the lead first, with the number to
+    // call each on: "sună agentul" is said in these very details.
+    const { data: acceptedOffers } = await supabase
+      .from("mission_offers")
+      .select("agent_id, responded_at")
+      .eq("mission_id", missionId)
+      .eq("status", "accepted")
+      .order("responded_at", { ascending: true });
+    const acceptedIds = (acceptedOffers ?? []).map((offer) => offer.agent_id);
+    const { data: agentRows } =
+      acceptedIds.length > 0
+        ? await supabase.from("agents").select("id, work_phone, profiles(full_name)").in("id", acceptedIds)
+        : { data: [] };
+    const missionAgents = acceptedIds.map((id) => {
+      const row = (agentRows ?? []).find((agent) => agent.id === id) as
+        | { work_phone?: string | null; profiles?: { full_name: string | null } | null }
+        | undefined;
+      return { name: agentDisplayName(row?.profiles?.full_name ?? null, id), phone: row?.work_phone ?? null };
+    });
     setDetail({
       pickup_address: m.pickup_address,
       pickup_lat: m.pickup_lat ?? null,
@@ -1340,6 +1374,7 @@ function MapQueueTab({
       quote_total: quote?.total_estimate ?? null,
       code: codeRow?.code ?? null,
       status: m.status,
+      agents: missionAgents,
     });
   }
 
@@ -1517,7 +1552,9 @@ function MapQueueTab({
         agent_phone: offer ? ((agentRow as unknown as { work_phone?: string | null } | null)?.work_phone ?? null) : null,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
         minutes_over: time?.minutesOver ?? null,
-        ends_at: time ? time.endsAt.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }) : null,
+        ends_at: time
+          ? time.endsAt.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: DISPATCH_TIME_ZONE })
+          : null,
         minutes_left: time ? time.minutesLeft : null,
       });
     }
@@ -2148,7 +2185,7 @@ function MapQueueTab({
                   {m.ended_at.toLocaleTimeString("ro-RO", {
                     hour: "2-digit",
                     minute: "2-digit",
-                    timeZone: "Europe/Bucharest",
+                    timeZone: DISPATCH_TIME_ZONE,
                   })}
                 </td>
                 <td className="py-2">{serviceLabel(m.service_key)}</td>
@@ -2341,6 +2378,30 @@ function MapQueueTab({
                   <span className="text-[var(--text-secondary)]">Client:</span>{" "}
                   {detail.client_name ?? "—"} · nivel verificare {detail.verification_level ?? "?"}
                 </p>
+                {/* Who to call when the console says "sună agentul":
+                    the number is here, where it is said. */}
+                {detail.agents.length > 0 ? (
+                  <p>
+                    <span className="text-[var(--text-secondary)]">{detail.agents.length === 1 ? "Agent:" : "Agenți:"}</span>{" "}
+                    {detail.agents.map((agent, index) => (
+                      <span key={`${agent.name}-${index}`}>
+                        {index > 0 ? "; " : ""}
+                        {agent.name} ·{" "}
+                        {workPhoneCallUrl(agent.phone) ? (
+                          <a
+                            href={workPhoneCallUrl(agent.phone) ?? undefined}
+                            className="text-[var(--gold)] underline"
+                            aria-label={`Sună-l pe ${agent.name}: ${formatWorkPhone(agent.phone)}`}
+                          >
+                            {formatWorkPhone(agent.phone)}
+                          </a>
+                        ) : (
+                          <span className="text-[var(--text-secondary)]">fără telefon</span>
+                        )}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 {detail.protected_person_name ? (
                   <p>
                     <span className="text-[var(--text-secondary)]">Persoana protejată:</span>{" "}
@@ -2407,7 +2468,13 @@ function MapQueueTab({
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Programare:</span>{" "}
-                  {detail.scheduled_at ? new Date(detail.scheduled_at).toLocaleString("ro-RO") : "acum"}
+                  {detail.scheduled_at
+                    ? new Date(detail.scheduled_at).toLocaleString("ro-RO", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                        timeZone: DISPATCH_TIME_ZONE,
+                      })
+                    : "acum"}
                 </p>
                 <p>
                   <span className="text-[var(--text-secondary)]">Mobilitate:</span> {mobilityLabel(detail.mobility)}
@@ -3087,22 +3154,54 @@ function HighRiskTab() {
 // ---------------------------------------------------------------------------
 // Shift handover
 
+/** A shift handover as the server keeps it (shift_handovers). */
+interface HandoverRecord {
+  id: string;
+  created_at: string;
+  note: string | null;
+  dispatcher_id: string;
+  active_mission_ids: string[];
+  unresolved_sos_ids: string[];
+  pending_high_risk_mission_ids: string[];
+}
+
+/** "0 misiuni …", "o misiune …", "3 misiuni …", "24 de misiuni …": a count as it is said in Romanian. */
+function handoverCount(count: number, one: string, many: string): string {
+  if (count === 1) return one;
+  if (count === 0) return `0 ${many}`;
+  return count % 100 >= 20 || count % 100 === 0 ? `${count} de ${many}` : `${count} ${many}`;
+}
+
 function HandoverTab() {
   const supabase = createClient();
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState({ active: 0, sos: 0, risk: 0 });
   const [message, setMessage] = useState<string | null>(null);
-  const [history, setHistory] = useState<{ id: string; created_at: string; note: string | null }[]>([]);
+  const [history, setHistory] = useState<HandoverRecord[]>([]);
+  const [historyRead, setHistoryRead] = useState(false);
+  const [names, setNames] = useState<Record<string, string | null>>({});
 
   async function load() {
     const [{ count: active }, { count: sos }, { count: risk }, { data: past }] = await Promise.all([
       supabase.from("missions").select("id", { count: "exact", head: true }).in("status", ["assigned", "enroute", "arrived", "active"]),
       supabase.from("shield_events").select("id", { count: "exact", head: true }).in("status", ["open", "acknowledged"]),
       supabase.from("missions").select("id", { count: "exact", head: true }).eq("status", "review"),
-      supabase.from("shift_handovers").select("id, created_at, note").order("created_at", { ascending: false }).limit(10),
+      supabase
+        .from("shift_handovers")
+        .select("id, created_at, note, dispatcher_id, active_mission_ids, unresolved_sos_ids, pending_high_risk_mission_ids")
+        .order("created_at", { ascending: false })
+        .limit(10),
     ]);
     setPreview({ active: active ?? 0, sos: sos ?? 0, risk: risk ?? 0 });
-    setHistory(past ?? []);
+    // An answer that does not arrive leaves the list as it was.
+    if (!past) return;
+    setHistory(past);
+    setHistoryRead(true);
+    const dispatcherIds = Array.from(new Set(past.map((row) => row.dispatcher_id)));
+    if (dispatcherIds.length > 0) {
+      const { data: people } = await supabase.from("profiles").select("id, full_name").in("id", dispatcherIds);
+      if (people) setNames(Object.fromEntries(people.map((person) => [person.id, person.full_name])));
+    }
   }
 
   useEffect(() => {
@@ -3152,15 +3251,41 @@ function HandoverTab() {
         Predau tura — sumar jurnalizat
       </button>
 
-      <div>
+      <section aria-label="Predări anterioare">
         <p className="mb-2 text-sm font-semibold">Predări anterioare</p>
+        {history.length === 0 ? (
+          <p className="text-xs text-[var(--text-secondary)]">
+            {historyRead ? "Nicio tură nu a fost predată încă." : "Se citește lista…"}
+          </p>
+        ) : null}
+        {/* Who handed over, when, what was open at that moment and what
+            they wrote: the entry said only the date and the note, so
+            the next dispatcher could not tell whose shift it had been
+            nor what it left behind. */}
         {history.map((h) => (
           <div key={h.id} className="mb-2 rounded border border-[var(--border)] p-2 text-xs">
-            <p className="text-[var(--text-secondary)]">{new Date(h.created_at).toLocaleString("ro-RO")}</p>
-            {h.note ? <p>{h.note}</p> : null}
+            <p className="text-[var(--text-secondary)]">
+              {new Date(h.created_at).toLocaleString("ro-RO", {
+                dateStyle: "short",
+                timeStyle: "short",
+                timeZone: DISPATCH_TIME_ZONE,
+              })}{" "}
+              · predată de {names[h.dispatcher_id] ?? "un dispecer"}
+            </p>
+            <p>
+              La predare: {handoverCount(h.active_mission_ids.length, "o misiune cu agent", "misiuni cu agent")} ·{" "}
+              {handoverCount(h.unresolved_sos_ids.length, "o alertă SOS nerezolvată", "alerte SOS nerezolvate")} ·{" "}
+              {handoverCount(
+                h.pending_high_risk_mission_ids.length,
+                "o misiune cu risc ridicat în așteptare",
+                "misiuni cu risc ridicat în așteptare"
+              )}
+              .
+            </p>
+            <p className={h.note ? "mt-1" : "mt-1 text-[var(--text-secondary)]"}>{h.note ? h.note : "Fără notă."}</p>
           </div>
         ))}
-      </div>
+      </section>
     </div>
   );
 }

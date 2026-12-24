@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   agentAtTheWheel,
   drivingLicenceEntryProblem,
+  DRIVING_LICENCE_WARN_DAYS,
+  drivingLicenceDaysLeft,
+  drivingLicenceExpiresSoon,
   drivingLicenceState,
   isDrivingLicenceRefusal,
   isLicenceExpiredRefusal,
@@ -120,5 +123,41 @@ describe("agentAtTheWheel", () => {
     expect(agentAtTheWheel({ mobility: "protego_vehicle", clientDrives: false, agentCount: 2, agentCanDrive: false })).toBe(
       "teammate"
     );
+  });
+});
+
+describe("drivingLicenceDaysLeft", () => {
+  it("counts whole days to the last day the licence is valid", () => {
+    expect(drivingLicenceDaysLeft("2026-12-24", "2026-12-24")).toBe(0);
+    expect(drivingLicenceDaysLeft("2026-12-25", "2026-12-24")).toBe(1);
+    expect(drivingLicenceDaysLeft("2027-01-23", "2026-12-24")).toBe(30);
+    expect(drivingLicenceDaysLeft("2031-05-01", "2026-12-24")).toBe(1589);
+  });
+
+  it("is not thrown off by the days the clocks change", () => {
+    expect(drivingLicenceDaysLeft("2026-03-30", "2026-03-28")).toBe(2);
+    expect(drivingLicenceDaysLeft("2026-10-26", "2026-10-24")).toBe(2);
+  });
+
+  it("says nothing without a date, for one that has passed, or for one that is not a date", () => {
+    expect(drivingLicenceDaysLeft(null, "2026-12-24")).toBeNull();
+    expect(drivingLicenceDaysLeft(undefined, "2026-12-24")).toBeNull();
+    expect(drivingLicenceDaysLeft("2026-12-23", "2026-12-24")).toBeNull();
+    expect(drivingLicenceDaysLeft("soon", "2026-12-24")).toBeNull();
+  });
+});
+
+describe("drivingLicenceExpiresSoon", () => {
+  it("points a licence out in its last thirty days, the last day included", () => {
+    expect(DRIVING_LICENCE_WARN_DAYS).toBe(30);
+    expect(drivingLicenceExpiresSoon("2026-12-24", "2026-12-24")).toBe(true);
+    expect(drivingLicenceExpiresSoon("2027-01-23", "2026-12-24")).toBe(true);
+    expect(drivingLicenceExpiresSoon("2027-01-24", "2026-12-24")).toBe(false);
+  });
+
+  it("leaves alone a licence with years ahead, one already expired and one never recorded", () => {
+    expect(drivingLicenceExpiresSoon("2031-05-01", "2026-12-24")).toBe(false);
+    expect(drivingLicenceExpiresSoon("2026-12-01", "2026-12-24")).toBe(false);
+    expect(drivingLicenceExpiresSoon(null, "2026-12-24")).toBe(false);
   });
 });
