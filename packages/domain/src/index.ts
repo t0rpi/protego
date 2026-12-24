@@ -199,7 +199,10 @@ export type { AgentTeamRole, TeamProgress } from "./missions/team";
 export { blockDurationChoices } from "./pricing/duration-choices";
 export {
   agentAtTheWheel,
+  DRIVING_LICENCE_WARN_DAYS,
+  drivingLicenceDaysLeft,
   drivingLicenceEntryProblem,
+  drivingLicenceExpiresSoon,
   drivingLicenceState,
   isDrivingLicenceRefusal,
   isLicenceExpiredRefusal,

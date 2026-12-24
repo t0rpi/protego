@@ -33,6 +33,31 @@ export function drivingLicenceState(validUntil: string | null | undefined, today
   return validUntil >= today ? "valid" : "expired";
 }
 
+/** How many days before its last day a licence is pointed out to the dispatcher. */
+export const DRIVING_LICENCE_WARN_DAYS = 30;
+
+/**
+ * Whole days until the last day a licence is valid: 0 on that day, 1
+ * the day before. Null without a date or once it has passed. An expired
+ * licence used to tell nobody beforehand: it showed up as "expirat" in
+ * the list, on the day an agent could no longer be sent to drive.
+ */
+export function drivingLicenceDaysLeft(validUntil: string | null | undefined, today: string): number | null {
+  if (!validUntil || drivingLicenceState(validUntil, today) !== "valid") return null;
+  const day = (text: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
+    return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : Number.NaN;
+  };
+  const days = Math.round((day(validUntil) - day(today)) / 86_400_000);
+  return Number.isFinite(days) && days >= 0 ? days : null;
+}
+
+/** Whether a valid licence is close enough to its last day to be pointed out. */
+export function drivingLicenceExpiresSoon(validUntil: string | null | undefined, today: string): boolean {
+  const days = drivingLicenceDaysLeft(validUntil, today);
+  return days !== null && days <= DRIVING_LICENCE_WARN_DAYS;
+}
+
 /** What is wrong with the date a dispatcher typed, or null when it can be recorded. */
 export function drivingLicenceEntryProblem(validUntil: string, today: string): "missing" | "expired" | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(validUntil.trim())) return "missing";

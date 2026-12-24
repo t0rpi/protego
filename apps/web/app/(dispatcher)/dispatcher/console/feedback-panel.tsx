@@ -40,6 +40,8 @@ function formatWhen(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    // Romania's hour, whatever the computer in the dispatch room is set to.
+    timeZone: "Europe/Bucharest",
   });
 }
 
