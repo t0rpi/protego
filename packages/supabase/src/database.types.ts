@@ -2212,6 +2212,16 @@ export type Database = {
       }
     }
     Functions: {
+      account_lookup: {
+        Args: { p_contact: string }
+        Returns: {
+          email: string
+          full_name: string
+          id: string
+          phone: string
+          role: Database["public"]["Enums"]["user_role"]
+        }[]
+      }
       accept_mission_offer: { Args: { p_offer_id: string }; Returns: undefined }
       acknowledge_sos: { Args: { p_event_id: string }; Returns: undefined }
       agent_cancel_mission: {
@@ -2515,12 +2525,26 @@ export type Database = {
         Args: { p_body: string; p_mission_id: string }
         Returns: string
       }
+      set_person_name: {
+        Args: { p_full_name: string; p_user_id: string }
+        Returns: string
+      }
       set_user_role: {
         Args: {
           p_new_role: Database["public"]["Enums"]["user_role"]
           p_user_id: string
         }
         Returns: undefined
+      }
+      staff_directory: {
+        Args: never
+        Returns: {
+          email: string
+          full_name: string
+          id: string
+          phone: string
+          role: Database["public"]["Enums"]["user_role"]
+        }[]
       }
       start_mission_return: { Args: { p_mission_id: string }; Returns: string }
       start_mission_protection: {

@@ -213,3 +213,4 @@ export {
 export type { AgentAtTheWheel, DrivingLicenceState, WhoDrives } from "./agents/driving";
 export { offerDistanceKm } from "./agents/offer-distance";
 export { formatWorkPhone, normalizeWorkPhone, workPhoneCallUrl } from "./agents/work-phone";
+export { PERSON_NAME_MAX, PERSON_NAME_MIN, hasFirstAndFamilyName, normalizePersonName } from "./people/person-name";
