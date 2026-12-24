@@ -208,3 +208,5 @@ export {
   whoDrives,
 } from "./agents/driving";
 export type { AgentAtTheWheel, DrivingLicenceState, WhoDrives } from "./agents/driving";
+export { offerDistanceKm } from "./agents/offer-distance";
+export { formatWorkPhone, normalizeWorkPhone, workPhoneCallUrl } from "./agents/work-phone";

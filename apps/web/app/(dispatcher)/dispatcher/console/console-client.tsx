@@ -9,6 +9,7 @@ import {
   endedToday,
   ENDED_MISSION_STATUSES,
   formatMoney,
+  formatWorkPhone,
   isCertificateRefusal,
   isDrivingLicenceRefusal,
   mayBeOfferedMission,
@@ -17,6 +18,7 @@ import {
   type PaymentRow,
   startOfDayIn,
   whoDrives,
+  workPhoneCallUrl,
   isChildRelation,
   overrunStatus,
   summarizeFunnel,
@@ -884,6 +886,8 @@ interface ActiveMissionRow {
   /** The meeting point the client confirmed on the map; null without one. */
   pickup: { lat: number; lng: number } | null;
   agent_name: string | null;
+  /** The number the company calls the agent on (agents.work_phone); null when none is on record. */
+  agent_phone: string | null;
   position: { lat: number; lng: number } | null;
   /** Minutes past the end of the booked time, paid extensions included.
    * Null while the time is not over, and for missions not sold by time. */
@@ -1487,7 +1491,7 @@ function MapQueueTab({
       // itself returned nothing and the column showed "—" for every
       // mission (seen in the live test of 2026-12-05).
       const { data: agentRow } = offer
-        ? await supabase.from("agents").select("id, profiles(full_name)").eq("id", offer.agent_id).maybeSingle()
+        ? await supabase.from("agents").select("id, work_phone, profiles(full_name)").eq("id", offer.agent_id).maybeSingle()
         : { data: null };
       const time = await bookedTimeFor(m);
       const { data: loc } = await supabase
@@ -1510,6 +1514,7 @@ function MapQueueTab({
               offer.agent_id
             )
           : null,
+        agent_phone: offer ? ((agentRow as unknown as { work_phone?: string | null } | null)?.work_phone ?? null) : null,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
         minutes_over: time?.minutesOver ?? null,
         ends_at: time ? time.endsAt.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }) : null,
@@ -2064,7 +2069,26 @@ function MapQueueTab({
                 </td>
                 <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
-                <td className="py-2">{m.agent_name ?? "—"}</td>
+                <td className="py-2">
+                  {m.agent_name ?? "—"}
+                  {/* The number to call the agent on, when the console
+                      says "sună agentul". A click on it must not open
+                      the mission's details as the rest of the row does. */}
+                  {m.agent_name ? (
+                    workPhoneCallUrl(m.agent_phone) ? (
+                      <a
+                        href={workPhoneCallUrl(m.agent_phone) ?? undefined}
+                        onClick={(event) => event.stopPropagation()}
+                        className="block text-xs text-[var(--gold)] underline"
+                        aria-label={`Sună agentul: ${formatWorkPhone(m.agent_phone)}`}
+                      >
+                        {formatWorkPhone(m.agent_phone)}
+                      </a>
+                    ) : (
+                      <span className="block text-xs text-[var(--text-secondary)]">fără telefon · trece-l în „Agenți”</span>
+                    )
+                  ) : null}
+                </td>
                 <td className="py-2">
                   {/* The minutes and the reserve come from the same reading
                       (the shell's, when it has one): two clocks on one

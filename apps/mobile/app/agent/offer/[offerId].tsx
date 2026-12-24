@@ -9,6 +9,7 @@ import {
   isDrivingLicenceRefusal,
   isTeamMission,
   isTeamNeedsDriverRefusal,
+  offerDistanceKm,
   secondsUntilOfferExpires,
 } from "@protego/domain";
 import { supabase } from "../../../lib/supabase";
@@ -16,6 +17,7 @@ import { bookingStyles as s } from "../../../lib/booking-styles";
 import { describeAddons } from "../../../lib/addons";
 import { AGENT_MOBILITY_KEY, AT_THE_WHEEL_KEY, DRESS_CODE_KEY, SERVICE_TITLE_KEY } from "../../../lib/enum-labels";
 import { formatDayLabel, formatTime } from "../../../lib/format";
+import { getCurrentDevicePosition } from "../../../lib/gps-location";
 
 interface Brief {
   mission_id: string;
@@ -26,6 +28,12 @@ interface Brief {
   distance_km: number | null;
   /** The length of a way back that ends at another address; the address itself comes with the accepted mission. */
   return_distance_km: number | null;
+  /**
+   * About where the meeting place is: the point rounded by the server to
+   * a cell of about a kilometre. Null when the client confirmed no point
+   * on the map. The address itself comes with the accepted mission.
+   */
+  pickup_area: { lat: number; lng: number } | null;
   /** When the client wants it to start; null means now. */
   scheduled_at: string | null;
   dress_code: string;
@@ -62,6 +70,7 @@ export default function OfferScreen() {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ownPosition, setOwnPosition] = useState<{ lat: number; lng: number } | null>(null);
   // "taken": another agent accepted first (the offer goes to every
   // available agent at once). "withdrawn": dispatch closed the mission
   // or pulled the offer back.
@@ -74,7 +83,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, distance_km, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, client_drives, can_drive, return_distance_km"
+        "mission_id, service_key, city, duration_hours, distance_km, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, client_drives, can_drive, return_distance_km, pickup_area_lat, pickup_area_lng"
       )
       .eq("offer_id", offerId)
       .single()
@@ -87,6 +96,13 @@ export default function OfferScreen() {
           duration_hours: data.duration_hours,
           distance_km: data.distance_km ?? null,
           return_distance_km: data.return_distance_km ?? null,
+          pickup_area:
+            data.pickup_area_lat !== null &&
+            data.pickup_area_lat !== undefined &&
+            data.pickup_area_lng !== null &&
+            data.pickup_area_lng !== undefined
+              ? { lat: Number(data.pickup_area_lat), lng: Number(data.pickup_area_lng) }
+              : null,
           scheduled_at: data.scheduled_at ?? null,
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",
@@ -102,6 +118,25 @@ export default function OfferScreen() {
         });
       });
   }, [offerId]);
+
+  // Where the agent is, read once and only if the phone already lets
+  // the app know: an offer lasts three minutes, and a question about
+  // permissions on top of it would cost the agent the offer. Without a
+  // position the offer says the city alone, as it always did.
+  const hasArea = brief?.pickup_area != null;
+  useEffect(() => {
+    if (!hasArea) return;
+    let cancelled = false;
+    getCurrentDevicePosition({ quiet: true })
+      .then((position) => {
+        if (cancelled) return;
+        setOwnPosition(position.status === "ok" ? { lat: position.lat, lng: position.lng } : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasArea]);
 
   useEffect(() => {
     if (!brief || resolved) return;
@@ -245,6 +280,7 @@ export default function OfferScreen() {
 
 
   const addons = describeAddons(brief, t);
+  const distanceKm = offerDistanceKm(ownPosition, brief.pickup_area);
 
   return (
     <View style={s.container}>
@@ -267,7 +303,14 @@ export default function OfferScreen() {
           </Text>
 
           <Text style={s.label}>{t("agentApp.pickupZone")}</Text>
-          <Text style={s.cardDesc}>{brief.city}</Text>
+          {/* How far the meeting place is: a straight line from where the
+              agent is to an area of about a kilometre around it. Never
+              the address (founder, 2026-12-23 and 2026-12-24). On the
+              city's own line: an offer lasts three minutes and the
+              button to accept must not be pushed off a small screen. */}
+          <Text style={s.cardDesc}>
+            {distanceKm !== null ? t("agentApp.offerCityDistance", { city: brief.city, km: distanceKm }) : brief.city}
+          </Text>
           <Text style={s.note}>{t("agentApp.addressAfter")}</Text>
 
           {brief.duration_hours ? (

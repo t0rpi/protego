@@ -972,7 +972,8 @@
     "addonRoundTripElsewhereOffer": "Round trip: at the end you take the client to another address, about {{km}} km from the destination. You see the address once you accept.",
     "reserveLeft": "{{minutes}} are left of the reserve the client paid for.",
     "reserveOverTitle": "The paid reserve has run out",
-    "reserveOver": "The time the client paid for has run out, the reserve included. Ask them now: they extend in the app or you end the mission. Dispatch sees the overrun and may call you. If the client is not safe, stay with them and call dispatch."
+    "reserveOver": "The time the client paid for has run out, the reserve included. Ask them now: they extend in the app or you end the mission. Dispatch sees the overrun and may call you. If the client is not safe, stay with them and call dispatch.",
+    "offerCityDistance": "{{city}} · about {{km}} km in a straight line"
   },
   "dispatcher": {
     "navMap": "Missions",

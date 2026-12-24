@@ -972,7 +972,8 @@
     "addonRoundTripElsewhereOffer": "Dus-întors: la final duci clientul la altă adresă, la aproximativ {{km}} km de destinație. Adresa o vezi după ce accepți.",
     "reserveLeft": "Din rezerva plătită de client mai sunt {{minutes}}.",
     "reserveOverTitle": "Rezerva plătită s-a terminat",
-    "reserveOver": "Timpul plătit de client s-a terminat, cu tot cu rezervă. Întreabă-l acum: prelungește din aplicație sau încheiați misiunea. Dispeceratul vede depășirea și te poate suna. Dacă clientul nu e în siguranță, rămâi cu el și sună dispeceratul."
+    "reserveOver": "Timpul plătit de client s-a terminat, cu tot cu rezervă. Întreabă-l acum: prelungește din aplicație sau încheiați misiunea. Dispeceratul vede depășirea și te poate suna. Dacă clientul nu e în siguranță, rămâi cu el și sună dispeceratul.",
+    "offerCityDistance": "{{city}} · aprox. {{km}} km în linie dreaptă"
   },
   "dispatcher": {
     "navMap": "Misiuni",
