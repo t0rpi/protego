@@ -11,8 +11,11 @@ import {
   drivingLicenceExpiresSoon,
   drivingLicenceState,
   formatWorkPhone,
+  hasFirstAndFamilyName,
   isLicenceExpiredRefusal,
+  normalizePersonName,
   normalizeWorkPhone,
+  PERSON_NAME_MAX,
   workPhoneCallUrl,
   verifiedCertificate,
   type CertificateEntryProblem,
@@ -232,6 +235,10 @@ export function AgentsTab() {
     .filter((agent) => drivingLicenceExpiresSoon(agent.licenceValidUntil, todayForLicences))
     .sort((a, b) => (a.licenceValidUntil ?? "").localeCompare(b.licenceValidUntil ?? ""));
 
+  // An agent with no name on the account: the client has nothing to
+  // recognise them by. Said at the top, with what to do.
+  const nameless = agents.filter((agent) => !agent.fullName?.trim()).length;
+
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-[var(--text-secondary)]">
@@ -243,6 +250,13 @@ export function AgentsTab() {
               ? "Un agent nu are atestatul verificat și nu primește oferte."
               : `${unverified} agenți nu au atestatul verificat și nu primesc oferte.`}
       </p>
+
+      {nameless > 0 ? (
+        <p role="status" className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm text-[var(--warn)]">
+          {nameless === 1 ? "Un agent nu are nume trecut" : `${nameless} agenți nu au nume trecut`}: clientul nu are
+          după ce să-l recunoască pe cel care vine. Scrie numele de pe atestat, cu „Scrie numele”.
+        </p>
+      ) : null}
 
       {expiringSoon.length > 0 ? (
         <p role="status" className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm text-[var(--warn)]">
@@ -280,7 +294,13 @@ export function AgentsTab() {
               return (
                 <tr key={agent.id} className="border-b border-[var(--border)] align-top">
                   <td className="py-3 pr-4">
-                    <p>{agentDisplayName(agent.fullName, agent.id)}</p>
+                    <AgentNameCell
+                      agent={agent}
+                      onChanged={async (text) => {
+                        setMessage(text);
+                        await load();
+                      }}
+                    />
                     <WorkPhoneCell
                       agent={agent}
                       onChanged={async (text) => {
@@ -454,6 +474,107 @@ export function AgentsTab() {
  * once, by a dispatcher; an agent cannot change it and a client never
  * sees it. The server keeps who changed it and when.
  */
+/**
+ * The agent's name, written by the office from the certificate. The
+ * agent cannot change it (the server refuses): the client recognises
+ * who comes by this name.
+ */
+function AgentNameCell({
+  agent,
+  onChanged,
+}: {
+  agent: AgentRecord;
+  onChanged: (message: string) => Promise<void>;
+}) {
+  const supabase = createClient();
+  const [editing, setEditing] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hasName = Boolean(agent.fullName?.trim());
+
+  function open() {
+    setEditing(true);
+    setTyped(agent.fullName?.trim() ?? "");
+    setError(null);
+  }
+
+  async function save() {
+    const name = normalizePersonName(typed);
+    if (name === null) {
+      setError("Scrie numele întreg, de exemplu Bogdan Popescu.");
+      return;
+    }
+    if (!hasFirstAndFamilyName(name)) {
+      setError("Scrie prenumele și numele, ca pe atestat.");
+      return;
+    }
+    setBusy(true);
+    const { data: kept, error: writeError } = await supabase.rpc("set_person_name", {
+      p_user_id: agent.id,
+      p_full_name: name,
+    });
+    setBusy(false);
+    if (writeError) {
+      setError(
+        writeError.code === "42501" ? "Nu ai dreptul să scrii acest nume." : `Nu s-a salvat: ${writeError.message}`
+      );
+      return;
+    }
+    setEditing(false);
+    await onChanged(`Numele agentului este ${kept ?? name}. Așa îl vede clientul.`);
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p>{agentDisplayName(agent.fullName, agent.id)}</p>
+      {!editing ? (
+        <button onClick={open} className="rounded-md border border-[var(--border)] px-2 py-0.5 text-xs">
+          {hasName ? "Schimbă numele" : "Scrie numele"}
+        </button>
+      ) : (
+        <div className="flex max-w-[15rem] flex-col gap-2 rounded-md border border-[var(--border)] p-2 text-xs">
+          <label className="flex flex-col gap-1">
+            Numele de pe atestat
+            <input
+              type="text"
+              autoComplete="off"
+              className="w-full rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-sm"
+              value={typed}
+              placeholder="Prenume Nume"
+              maxLength={PERSON_NAME_MAX}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+          <p className="text-[var(--text-secondary)]">
+            Așa îl vede clientul când vine agentul. Agentul nu și-l poate schimba singur.
+          </p>
+          {error ? (
+            <p role="alert" className="text-[var(--danger)]">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={save}
+              disabled={busy}
+              className="rounded-md bg-[var(--gold)] px-2 py-1 font-semibold text-black disabled:opacity-60"
+            >
+              Salvează numele
+            </button>
+            <button onClick={() => setEditing(false)} disabled={busy} className="rounded-md border border-[var(--border)] px-2 py-1">
+              Renunță
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkPhoneCell({
   agent,
   onChanged,
