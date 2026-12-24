@@ -10,6 +10,14 @@ export type {
   PaidTimeStage,
   PaidTimeView,
 } from "./missions/booked-time";
+export {
+  endedToday,
+  ENDED_MISSION_STATUSES,
+  missionEndedAt,
+  missionOutcome,
+  startOfDayIn,
+} from "./missions/day";
+export type { EndedMissionFacts, MissionOutcome } from "./missions/day";
 export { extensionStepAmount, parseExtensionOffer, timeAmount } from "./missions/extension-offer";
 export type { ExtensionOffer, ExtensionStep, TimeAmount } from "./missions/extension-offer";
 export { agentStillToMeet, assignedAgentFacts, showsAssignedAgent, waitOutcome } from "./missions/assigned-agent";
