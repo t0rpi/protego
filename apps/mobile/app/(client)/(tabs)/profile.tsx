@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { PERSON_NAME_MAX, normalizePersonName } from "@protego/domain";
 import { Badge, Button, Card, CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { bookingStyles as s } from "../../../lib/booking-styles";
 
 interface ProfileRow {
   full_name: string | null;
@@ -27,6 +29,38 @@ export default function ProfileScreen() {
   const { session } = useAuth();
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [persons, setPersons] = useState<ProtectedPerson[]>([]);
+  // The client's own name. Written here once; the agent who comes looks
+  // for the client by it. After the office has checked the client's
+  // identity (level 2) the server no longer lets the client change it.
+  const [editingName, setEditingName] = useState(false);
+  const [typedName, setTypedName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameSaved, setNameSaved] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+
+  async function saveName() {
+    if (!session) return;
+    const name = normalizePersonName(typedName);
+    if (name === null) {
+      setNameError(t("profile.nameInvalid"));
+      return;
+    }
+    setSavingName(true);
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ full_name: name })
+      .eq("id", session.user.id)
+      .select("full_name, verification_level")
+      .single();
+    setSavingName(false);
+    if (error || !data) {
+      setNameError(t(error?.code === "42501" ? "profile.nameLocked" : "profile.nameSaveFailed"));
+      return;
+    }
+    setProfile(data);
+    setEditingName(false);
+    setNameSaved(true);
+  }
 
   useEffect(() => {
     if (!session) return;
@@ -65,14 +99,74 @@ export default function ProfileScreen() {
     );
   }
 
+  const hasName = Boolean(profile.full_name?.trim());
+  const nameLocked = profile.verification_level >= 2;
+
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t("profile.title")}</Text>
 
         <Card style={styles.card}>
-          <Text style={styles.name}>{profile.full_name ?? session?.user.email}</Text>
+          {hasName ? (
+            <Text style={styles.name}>{profile.full_name}</Text>
+          ) : (
+            <>
+              <Text style={styles.name}>{t("profile.nameMissingTitle")}</Text>
+              <Text style={s.note}>{t("profile.nameMissingBody")}</Text>
+            </>
+          )}
           {profile.verification_level >= 2 ? <Badge label={t("profile.verified")} tone="gold" check /> : null}
+          {nameSaved && !editingName ? <Text style={s.note}>{t("profile.nameSaved")}</Text> : null}
+          {nameLocked ? (
+            <Text style={s.note}>{t(hasName ? "profile.nameVerifiedNote" : "profile.nameByOfficeNote")}</Text>
+          ) : editingName || !hasName ? (
+            <>
+              <Text style={s.label}>{t("profile.nameLabel")}</Text>
+              <TextInput
+                style={s.input}
+                value={typedName}
+                onChangeText={(text) => {
+                  setTypedName(text);
+                  setNameError(null);
+                  setNameSaved(false);
+                }}
+                placeholder={t("profile.namePlaceholder")}
+                placeholderTextColor={tokens.color.semantic.textTertiary}
+                accessibilityLabel={t("profile.nameLabel")}
+                autoCapitalize="words"
+                autoCorrect={false}
+                maxLength={PERSON_NAME_MAX}
+              />
+              {nameError ? (
+                <Text style={s.error} accessibilityRole="alert">
+                  {nameError}
+                </Text>
+              ) : null}
+              <Button label={t("profile.nameSave")} onPress={saveName} disabled={savingName} />
+              {hasName ? (
+                <Button
+                  label={t("profile.nameCancel")}
+                  variant="ghost"
+                  onPress={() => {
+                    setEditingName(false);
+                    setNameError(null);
+                  }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <Button
+              label={t("profile.nameChange")}
+              variant="ghost"
+              onPress={() => {
+                setTypedName(profile.full_name ?? "");
+                setNameError(null);
+                setNameSaved(false);
+                setEditingName(true);
+              }}
+            />
+          )}
         </Card>
 
         <Text style={styles.sectionLabel}>{t("profile.persons")}</Text>

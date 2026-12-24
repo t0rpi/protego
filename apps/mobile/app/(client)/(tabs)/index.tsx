@@ -72,9 +72,13 @@ export default function ClientHomeScreen() {
       );
   }, [session]);
 
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+  // Read again each time Home comes back: the client may have just
+  // written their name in Profile, or had their identity checked.
+  useFocusEffect(
+    useCallback(() => {
+      loadProfile();
+    }, [loadProfile])
+  );
 
   const loadPricing = useCallback(async () => {
     if (!session) return;
@@ -155,6 +159,8 @@ export default function ClientHomeScreen() {
       city={PILOT_CITY}
       activeMission={activeMission}
       needsIdentityCheck={Boolean(profile && profile.verification_level < 2)}
+      needsName={Boolean(profile && profile.verification_level < 2 && !profile.full_name?.trim())}
+      onWriteName={() => router.push("/profile")}
       servicePrices={prices.services}
       situationPrices={prices.situations}
       shieldAvailable={shieldAvailable}

@@ -43,6 +43,9 @@ interface HomeViewProps {
   activeMission: { status: string } | null;
   /** True until the client has passed identity verification (level 2). */
   needsIdentityCheck: boolean;
+  /** The account has no name yet and the client may write it: the agent looks for the client by name. */
+  needsName?: boolean;
+  onWriteName?: () => void;
   /**
    * What each service costs at the least right now, worked out of the
    * settings by the route file. A service left out shows no price: the
@@ -136,6 +139,8 @@ export function HomeView({
   city,
   activeMission,
   needsIdentityCheck,
+  needsName = false,
+  onWriteName,
   servicePrices,
   situationPrices,
   shieldAvailable,
@@ -239,7 +244,7 @@ export function HomeView({
           ) : null}
         </View>
 
-        {activeMission || needsIdentityCheck ? (
+        {activeMission || needsIdentityCheck || needsName ? (
           <View style={[styles.pad, styles.stack, styles.attention]}>
             {activeMission ? (
               <ServiceCard
@@ -250,6 +255,16 @@ export function HomeView({
                 icon={<Ionicons name="navigate-outline" size={22} color={tokens.color.base.goldHi} />}
                 trailing={chevron}
                 onPress={onOpenMission}
+              />
+            ) : null}
+            {needsName ? (
+              <ServiceCard
+                size="md"
+                title={t("home.nameTitle")}
+                description={t("home.nameDesc")}
+                icon={<Ionicons name="person-outline" size={22} color={tokens.color.base.goldHi} />}
+                trailing={chevron}
+                onPress={onWriteName}
               />
             ) : null}
             {needsIdentityCheck ? (
