@@ -140,6 +140,7 @@ export type Database = {
           source: Database["public"]["Enums"]["agent_source"]
           status: Database["public"]["Enums"]["agent_status"]
           updated_at: string
+          work_phone: string | null
         }
         Insert: {
           badges?: Json
@@ -158,6 +159,7 @@ export type Database = {
           source?: Database["public"]["Enums"]["agent_source"]
           status?: Database["public"]["Enums"]["agent_status"]
           updated_at?: string
+          work_phone?: string | null
         }
         Update: {
           badges?: Json
@@ -176,6 +178,7 @@ export type Database = {
           source?: Database["public"]["Enums"]["agent_source"]
           status?: Database["public"]["Enums"]["agent_status"]
           updated_at?: string
+          work_phone?: string | null
         }
         Relationships: [
           {
@@ -2109,6 +2112,8 @@ export type Database = {
           paid_extensions: number | null
           party_size: number | null
           pickup_address: string | null
+          pickup_area_lat: number | null
+          pickup_area_lng: number | null
           pickup_details: string | null
           pickup_lat: number | null
           pickup_lng: number | null

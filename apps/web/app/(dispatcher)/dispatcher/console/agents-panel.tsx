@@ -7,7 +7,10 @@ import {
   certificateEntryProblem,
   drivingLicenceEntryProblem,
   drivingLicenceState,
+  formatWorkPhone,
   isLicenceExpiredRefusal,
+  normalizeWorkPhone,
+  workPhoneCallUrl,
   verifiedCertificate,
   type CertificateEntryProblem,
   type VerifiedCertificate,
@@ -39,6 +42,8 @@ interface AgentRecord {
   licenceValidUntil: string | null;
   licenceVerifiedAt: string | null;
   licenceVerifiedBy: string | null;
+  /** The number the company calls the agent on during missions (+40…); null when none is on record. */
+  workPhone: string | null;
 }
 
 /** Today's date in Romania, YYYY-MM-DD: what a licence's date is compared with. */
@@ -85,7 +90,7 @@ export function AgentsTab() {
     const { data, error } = await supabase
       .from("agents")
       .select(
-        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, driving_licence_valid_until, driving_licence_verified_at, driving_licence_verified_by, profiles(full_name)"
+        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, driving_licence_valid_until, driving_licence_verified_at, driving_licence_verified_by, profiles(full_name), work_phone"
       )
       .order("created_at", { ascending: true });
     if (error || !data) {
@@ -106,6 +111,7 @@ export function AgentsTab() {
       licenceValidUntil: row.driving_licence_verified_at ? row.driving_licence_valid_until : null,
       licenceVerifiedAt: row.driving_licence_verified_at,
       licenceVerifiedBy: row.driving_licence_verified_by,
+      workPhone: row.work_phone ?? null,
     }));
     setAgents(records);
 
@@ -236,7 +242,16 @@ export function AgentsTab() {
               const verifier = agent.verifiedBy ? verifierNames[agent.verifiedBy] : undefined;
               return (
                 <tr key={agent.id} className="border-b border-[var(--border)] align-top">
-                  <td className="py-3 pr-4">{agentDisplayName(agent.fullName, agent.id)}</td>
+                  <td className="py-3 pr-4">
+                    <p>{agentDisplayName(agent.fullName, agent.id)}</p>
+                    <WorkPhoneCell
+                      agent={agent}
+                      onChanged={async (text) => {
+                        setMessage(text);
+                        await load();
+                      }}
+                    />
+                  </td>
                   <td className="py-3 pr-4 text-xs text-[var(--text-secondary)]">
                     {ACCOUNT_STATUS_LABEL[agent.status] ?? agent.status}
                     {agent.status === "active" ? ` · ${agent.isAvailable ? "disponibil" : "indisponibil"}` : ""}
@@ -394,6 +409,124 @@ export function AgentsTab() {
  * date is kept, not the licence number: the company needs to know it saw
  * a valid licence, nothing more.
  */
+/**
+ * The number the company calls the agent on during missions. The console
+ * tells the dispatcher "sună agentul" (a mission past its time, an agent
+ * who is late) and until 2026-12-24 had no number to show. Written here
+ * once, by a dispatcher; an agent cannot change it and a client never
+ * sees it. The server keeps who changed it and when.
+ */
+function WorkPhoneCell({
+  agent,
+  onChanged,
+}: {
+  agent: AgentRecord;
+  onChanged: (message: string) => Promise<void>;
+}) {
+  const supabase = createClient();
+  const [editing, setEditing] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const name = agentDisplayName(agent.fullName, agent.id);
+  const shown = formatWorkPhone(agent.workPhone);
+  const callUrl = workPhoneCallUrl(agent.workPhone);
+
+  function open() {
+    setEditing(true);
+    setTyped(shown ?? "");
+    setError(null);
+  }
+
+  async function write(phone: string | null) {
+    setBusy(true);
+    const { error: writeError } = await supabase.from("agents").update({ work_phone: phone }).eq("id", agent.id);
+    setBusy(false);
+    if (writeError) {
+      setError(`Nu s-a salvat: ${writeError.message}`);
+      return;
+    }
+    setEditing(false);
+    await onChanged(
+      phone
+        ? `Telefonul lui ${name} este ${formatWorkPhone(phone) ?? phone}. Îl vezi în „Misiuni”, lângă misiunea lui.`
+        : `Telefonul lui ${name} a fost șters.`
+    );
+  }
+
+  async function save() {
+    const phone = normalizeWorkPhone(typed);
+    if (phone === null) {
+      setError("Scrie numărul întreg, de exemplu 0712 345 678.");
+      return;
+    }
+    await write(phone);
+  }
+
+  return (
+    <div className="mt-1 flex flex-col items-start gap-1 text-xs">
+      {shown && callUrl ? (
+        <a href={callUrl} className="text-[var(--gold)] underline" aria-label={`Sună-l pe ${name}: ${shown}`}>
+          {shown}
+        </a>
+      ) : (
+        <span className="text-[var(--text-secondary)]">fără telefon</span>
+      )}
+      {!editing ? (
+        <button onClick={open} className="rounded-md border border-[var(--border)] px-2 py-0.5">
+          {shown ? "Schimbă telefonul" : "Trece telefonul"}
+        </button>
+      ) : (
+        <div className="flex max-w-[15rem] flex-col gap-2 rounded-md border border-[var(--border)] p-2">
+          <label className="flex flex-col gap-1">
+            Telefonul pe care îl suni în misiune
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              className="w-full rounded border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-sm"
+              value={typed}
+              placeholder="0712 345 678"
+              maxLength={24}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+          <p className="text-[var(--text-secondary)]">Îl vezi doar tu și administratorul. Clientul nu îl vede.</p>
+          {error ? (
+            <p role="alert" className="text-[var(--danger)]">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={save}
+              disabled={busy}
+              className="rounded-md bg-[var(--gold)] px-2 py-1 font-semibold text-black disabled:opacity-60"
+            >
+              Salvează telefonul
+            </button>
+            <button onClick={() => setEditing(false)} disabled={busy} className="rounded-md border border-[var(--border)] px-2 py-1">
+              Renunță
+            </button>
+            {agent.workPhone ? (
+              <button
+                onClick={() => write(null)}
+                disabled={busy}
+                className="rounded-md border border-[var(--border)] px-2 py-1 text-[var(--text-secondary)]"
+              >
+                Șterge numărul
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DrivingLicenceCell({
   agent,
   verifier,
