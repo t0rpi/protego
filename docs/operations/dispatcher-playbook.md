@@ -16,6 +16,7 @@ Dispeceratul este singurul punct uman care: asignează misiuni manual, monitoriz
 4. La refuz sau expirare a ferestrei de 45 secunde din partea agentului, misiunea revine automat în coadă pentru realocare de către dispecer.
 5. Orice reasignare (refuz, anulare, incident) se jurnalizează.
 6. **Dus-întors cu întoarcere la altă adresă (Drum protejat, din 2026-12-24).** Clientul poate cere ca drumul de întoarcere să se termine la altă adresă decât cea de preluare. În detaliile misiunii, la „Servicii în plus plătite”, scrie „dus-întors (întoarcere la altă adresă: …)”. Prețul întoarcerii se ia din configurarea de tarife, după zona lungimii ei (măsurată de la destinație la adresa de întoarcere); o adresă în afara zonelor nu poate fi rezervată. Agentul vede pe ofertă doar că întoarcerea e la altă adresă și cât de lungă e; adresa o vede după ce acceptă, ca orice altă adresă a misiunii.
+7. **Încheiate azi (din 2026-12-24).** Prima filă a consolei are, sub „Misiuni cu agent”, lista misiunilor care s-au încheiat de la miezul nopții (ora României): la ce oră, serviciul, cum s-a mers, agentul, cum s-a încheiat (încheiată, anulată de client sau de agent, închisă de dispecerat cu cauza aleasă, fără agent disponibil) și suma confirmată de bancă ca încasată de pe card. Un rând deschide detaliile misiunii. Lista se citește din nou la jumătate de minut; la predarea turei, de aici se vede ce a fost în ziua respectivă.
 
 ## 3. Consola SOS — protocol pas-cu-pas
 

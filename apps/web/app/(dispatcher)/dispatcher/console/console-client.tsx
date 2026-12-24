@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   bookedTimeStatus,
+  chargedTotal,
   computeMapBounds,
   decodePolyline,
+  endedToday,
+  ENDED_MISSION_STATUSES,
   formatMoney,
   isCertificateRefusal,
   isDrivingLicenceRefusal,
   mayBeOfferedMission,
+  missionOutcome,
+  type MissionOutcome,
+  type PaymentRow,
+  startOfDayIn,
   whoDrives,
   isChildRelation,
   overrunStatus,
@@ -891,6 +898,37 @@ interface ActiveMissionRow {
 /** The services sold by time: the ones with a booked end and extensions. */
 const TIME_SERVICES = new Set(["escort", "hourly"]);
 
+/**
+ * A mission that ended today, as the first tab lists it. Until
+ * 2026-12-24 a mission left the console the moment it ended: nobody
+ * coming on shift could see what the day had been, and a mission closed
+ * by mistake was nowhere to be found.
+ */
+interface EndedMissionRow {
+  id: string;
+  city: string;
+  service_key: string;
+  mobility: string | null;
+  client_drives: boolean;
+  ended_at: Date;
+  outcome: MissionOutcome;
+  /** The agents who had accepted it, the lead first; empty when nobody had. */
+  agent_names: string[];
+  /** What the bank confirmed as taken from the card; null while nothing is confirmed. */
+  charged: number | null;
+}
+
+/** How a mission ended, in the dispatcher's words. */
+const OUTCOME_LABEL: Record<MissionOutcome, string> = {
+  done: "încheiată",
+  cancelled_client: "anulată de client",
+  cancelled_agent: "anulată de agent",
+  closed_company: "închisă de dispecerat · cauza la noi",
+  closed_client: "închisă de dispecerat · clientul a renunțat sau nu a apărut",
+  closed: "închisă de dispecerat",
+  no_agent: "fără agent disponibil",
+};
+
 const NO_HOLD_MESSAGE =
   "Suma nu mai e blocată pe cardul clientului, deci misiunea nu poate fi trimisă unui agent. Sună clientul sau închide misiunea.";
 
@@ -1172,6 +1210,9 @@ function MapQueueTab({
   // not arrive, what is on screen stays (the strip above says since when).
   const [activeRead, setActiveRead] = useState(false);
   const [queueRead, setQueueRead] = useState(false);
+  // What ended today, read apart from the lists above and less often.
+  const [ended, setEnded] = useState<EndedMissionRow[]>([]);
+  const [endedRead, setEndedRead] = useState(false);
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -1611,6 +1652,86 @@ function MapQueueTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The missions that ended today, by the Romanian calendar day. An
+  // answer that does not arrive leaves the list as it was.
+  async function loadEnded() {
+    const asOf = new Date();
+    const { data: rows, error } = await supabase
+      .from("missions")
+      .select("id, status, city, mobility, client_drives, completed_at, updated_at, close_cause, services(key)")
+      .in("status", [...ENDED_MISSION_STATUSES])
+      .gte("updated_at", startOfDayIn(asOf).toISOString())
+      .order("updated_at", { ascending: false })
+      .limit(100);
+    if (error) return;
+    const today = endedToday(rows ?? [], asOf);
+    const ids = today.map((row) => row.id);
+    const namesByMission = new Map<string, string[]>();
+    const paymentsByMission = new Map<string, PaymentRow[]>();
+    if (ids.length > 0) {
+      const [{ data: offers }, { data: payments }] = await Promise.all([
+        supabase
+          .from("mission_offers")
+          .select("mission_id, agent_id, responded_at")
+          .in("mission_id", ids)
+          .eq("status", "accepted")
+          .order("responded_at", { ascending: true }),
+        supabase.from("payments").select("mission_id, stripe_payment_intent_id, type, status, amount").in("mission_id", ids),
+      ]);
+      const agentIds = Array.from(new Set((offers ?? []).map((offer) => offer.agent_id)));
+      const { data: people } =
+        agentIds.length > 0
+          ? await supabase.from("profiles").select("id, full_name").in("id", agentIds)
+          : { data: [] as { id: string; full_name: string | null }[] };
+      const nameOf = new Map((people ?? []).map((person) => [person.id, person.full_name]));
+      for (const offer of offers ?? []) {
+        const names = namesByMission.get(offer.mission_id) ?? [];
+        names.push(agentDisplayName(nameOf.get(offer.agent_id) ?? null, offer.agent_id));
+        namesByMission.set(offer.mission_id, names);
+      }
+      for (const payment of payments ?? []) {
+        const list = paymentsByMission.get(payment.mission_id) ?? [];
+        list.push({
+          stripe_payment_intent_id: payment.stripe_payment_intent_id,
+          type: payment.type,
+          status: payment.status,
+          amount: Number(payment.amount),
+        });
+        paymentsByMission.set(payment.mission_id, list);
+      }
+    }
+    setEnded(
+      today.flatMap((row) => {
+        const outcome = missionOutcome(row.status, row.close_cause);
+        if (outcome === null) return [];
+        return [
+          {
+            id: row.id,
+            city: row.city,
+            service_key: (row as unknown as { services: { key: string } | null }).services?.key ?? "",
+            mobility: row.mobility,
+            client_drives: row.client_drives ?? false,
+            ended_at: row.endedAt,
+            outcome,
+            agent_names: namesByMission.get(row.id) ?? [],
+            charged: chargedTotal(paymentsByMission.get(row.id) ?? []),
+          },
+        ];
+      })
+    );
+    setEndedRead(true);
+  }
+
+  useEffect(() => {
+    // The same fetch-on-mount pattern as the lists above; nothing is
+    // set before the server has answered.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadEnded();
+    const interval = setInterval(loadEnded, 30000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const ranked = rankAgentSuggestions(agents);
 
   // The missions by kind of service, so the dispatcher can look at one
@@ -1621,6 +1742,7 @@ function MapQueueTab({
   const inCategory = (row: { service_key: string }) => shownCategory === "all" || row.service_key === shownCategory;
   const shownQueue = queue.filter(inCategory);
   const shownActive = active.filter(inCategory);
+  const shownEnded = ended.filter(inCategory);
 
   // The marks of the map: an agent on a mission (gold), the place of
   // that mission's client (white), a mission waiting for an agent
@@ -1967,6 +2089,65 @@ function MapQueueTab({
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
           Apasă pe un rând pentru detalii. De acolo poți închide o misiune care nu mai poate continua sau o poți
           încheia în locul agentului.
+        </p>
+      </section>
+
+      <section aria-label="Misiuni încheiate azi">
+        <h2 className="mb-2 text-lg font-semibold">Încheiate azi · {shownEnded.length}</h2>
+        <table className="w-full border-collapse text-sm [&_td]:pr-3 [&_th]:pr-3">
+          <thead>
+            <tr className="border-b border-[var(--border)] text-left">
+              <th className="py-2">La ora</th>
+              <th className="py-2">Serviciu</th>
+              <th className="py-2">Cum se merge</th>
+              <th className="py-2">Oraș</th>
+              <th className="py-2">Agent</th>
+              <th className="py-2">Cum s-a încheiat</th>
+              <th className="py-2">Încasat de pe card</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shownEnded.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-3 text-[var(--text-secondary)]">
+                  {endedRead ? "Nicio misiune nu s-a încheiat azi." : "Se citește lista…"}
+                </td>
+              </tr>
+            ) : null}
+            {shownEnded.map((m) => (
+              <tr
+                key={m.id}
+                className="cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-card)]"
+                onClick={() => openDetail(m.id)}
+              >
+                <td className="py-2">
+                  {m.ended_at.toLocaleTimeString("ro-RO", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: "Europe/Bucharest",
+                  })}
+                </td>
+                <td className="py-2">{serviceLabel(m.service_key)}</td>
+                <td className="py-2">
+                  <TravelBadge mobility={m.mobility} clientDrives={m.client_drives} />
+                </td>
+                <td className="py-2">{m.city}</td>
+                <td className="py-2">{m.agent_names.length > 0 ? m.agent_names.join(", ") : "—"}</td>
+                <td className="py-2">{OUTCOME_LABEL[m.outcome]}</td>
+                <td className="py-2">
+                  {m.charged !== null ? (
+                    `${formatMoney(m.charged)} lei`
+                  ) : (
+                    <span className="text-[var(--text-secondary)]">nimic confirmat</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+          De la miezul nopții, ora României. Apasă pe un rând pentru detalii. „Încasat de pe card” e suma confirmată
+          de bancă; apare la câteva secunde după încheiere. La o misiune anulată înainte de plată nu e nimic de încasat.
         </p>
       </section>
 
