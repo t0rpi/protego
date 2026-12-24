@@ -24,6 +24,8 @@ interface Brief {
   duration_hours: number | null;
   /** The length of the way, for a mission sold by distance; null otherwise. */
   distance_km: number | null;
+  /** The length of a way back that ends at another address; the address itself comes with the accepted mission. */
+  return_distance_km: number | null;
   /** When the client wants it to start; null means now. */
   scheduled_at: string | null;
   dress_code: string;
@@ -72,7 +74,7 @@ export default function OfferScreen() {
     supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_id, service_key, city, duration_hours, distance_km, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, client_drives, can_drive"
+        "mission_id, service_key, city, duration_hours, distance_km, scheduled_at, dress_code, mobility, party_size, agent_count, offer_expires_at, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, client_drives, can_drive, return_distance_km"
       )
       .eq("offer_id", offerId)
       .single()
@@ -84,6 +86,7 @@ export default function OfferScreen() {
           city: data.city ?? "",
           duration_hours: data.duration_hours,
           distance_km: data.distance_km ?? null,
+          return_distance_km: data.return_distance_km ?? null,
           scheduled_at: data.scheduled_at ?? null,
           dress_code: data.dress_code ?? "",
           mobility: data.mobility ?? "",

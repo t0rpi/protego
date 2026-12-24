@@ -34,6 +34,8 @@ export const NO_RIDE_OPTIONS: RideOptionsValue = {
  */
 export interface RideOptionRates {
   roundTripFee: number | null;
+  /** The way back ends at an address not measured yet: no amount can be said for it. */
+  roundTripFeePending?: boolean;
   waitFreeMinutes: number;
   waitPerMinuteRate: number | null;
   accompanyFee: number | null;
@@ -57,6 +59,8 @@ interface RideOptionsProps {
   value: RideOptionsValue;
   onChange: (next: RideOptionsValue) => void;
   rates: RideOptionRates;
+  /** What the booking asks under the way back once it is chosen: where it ends. */
+  roundTripDetails?: React.ReactNode;
 }
 
 /**
@@ -66,7 +70,7 @@ interface RideOptionsProps {
  * founder, walking through the booking as a client: "the options are too
  * hidden". They are what someone chooses us for instead of a taxi.
  */
-export function RideOptions({ value, onChange, rates }: RideOptionsProps) {
+export function RideOptions({ value, onChange, rates, roundTripDetails }: RideOptionsProps) {
   const { t } = useTranslation();
   const offersRoundTrip = rates.roundTripFee !== null;
   const offersRouteStop = rates.routeStopFee !== null;
@@ -84,10 +88,16 @@ export function RideOptions({ value, onChange, rates }: RideOptionsProps) {
         <Option
           title={t("booking.roundTripTitle")}
           description={t("booking.roundTripDesc")}
-          price={t("booking.roundTripRateNote", { fee: formatMoneyShort(rates.roundTripFee ?? 0) })}
+          price={
+            rates.roundTripFeePending
+              ? t("booking.roundTripRatePending")
+              : t("booking.roundTripRateNote", { fee: formatMoneyShort(rates.roundTripFee ?? 0) })
+          }
           selected={roundTrip}
           onPress={() => onChange({ ...value, roundTrip: !roundTrip })}
-        />
+        >
+          {roundTrip ? roundTripDetails : null}
+        </Option>
       ) : null}
 
       <Option

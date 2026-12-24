@@ -13,11 +13,27 @@ export interface BookedAddons {
   route_stop_requested: boolean | null;
   /** Absent on briefs read before migration 20261206110001. */
   round_trip_requested?: boolean | null;
+  /**
+   * The way back that ends at another address than the pickup place
+   * (migration 20261223120001): its length is on the offer, the address
+   * only on an accepted mission.
+   */
+  return_address?: string | null;
+  return_distance_km?: number | null;
 }
 
 export function describeAddons(addons: BookedAddons, t: Translate): string[] {
   const lines: string[] = [];
-  if (addons.round_trip_requested) lines.push(t("agentApp.addonRoundTrip"));
+  if (addons.round_trip_requested) {
+    const backKm = Number(addons.return_distance_km ?? 0);
+    lines.push(
+      addons.return_address
+        ? t("agentApp.addonRoundTripElsewhere", { address: addons.return_address })
+        : backKm > 0
+          ? t("agentApp.addonRoundTripElsewhereOffer", { km: Math.max(1, Math.round(backKm)) })
+          : t("agentApp.addonRoundTrip")
+    );
+  }
   if (addons.route_stop_requested) lines.push(t("agentApp.addonStop"));
   if (addons.wait_at_destination_minutes && addons.wait_at_destination_minutes > 0) {
     lines.push(t("agentApp.addonWait", { minutes: addons.wait_at_destination_minutes }));

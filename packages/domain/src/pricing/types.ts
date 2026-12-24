@@ -100,6 +100,13 @@ export interface QuoteInput {
   routeStop?: boolean;
   /** Protect Ride only — the way back with the same agent, asked for at booking. */
   roundTrip?: boolean;
+  /**
+   * Protect Ride only — the length of the way back when it ends at
+   * another address than the pickup place. It picks the zone the way
+   * back is priced in. Empty: back to the pickup place, the zone of
+   * the way out.
+   */
+  returnKm?: number | null;
 }
 
 export interface QuoteLine {

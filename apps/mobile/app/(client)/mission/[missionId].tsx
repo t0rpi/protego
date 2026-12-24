@@ -66,6 +66,8 @@ interface MissionInfo {
   close_fee: number | null;
   /** Round trip: the way back was booked; when the agent set off back, if they have. */
   round_trip_requested: boolean;
+  /** Where the way back ends, when that is not the pickup place. */
+  return_address: string | null;
   return_started_at: string | null;
   service_key: string | null;
 }
@@ -248,7 +250,7 @@ export default function ClientMissionScreen() {
     // auth-context.tsx's getSession() call.
     const missionQuery = supabase
       .from("missions")
-      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, agent_count, close_cause, close_fee, round_trip_requested, return_started_at, services(key)")
+      .select("status, pickup_address, pickup_lat, pickup_lng, destination_address, mobility, city, wait_at_destination_minutes, started_at, duration_hours, scheduled_at, service_id, agent_count, close_cause, close_fee, round_trip_requested, return_address, return_started_at, services(key)")
       .eq("id", missionId)
       .single();
     const timeout = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -998,7 +1000,9 @@ export default function ClientMissionScreen() {
                     minute: "2-digit",
                   }),
                 })
-              : t("tracking.roundTripWaiting")}
+              : mission.return_address
+                ? t("tracking.roundTripWaitingElsewhere", { address: mission.return_address })
+                : t("tracking.roundTripWaiting")}
           </Text>
         ) : null}
 

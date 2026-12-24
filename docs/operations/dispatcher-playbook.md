@@ -15,6 +15,7 @@ Dispeceratul este singurul punct uman care: asignează misiuni manual, monitoriz
 3. La asignare, dispecerul primește **sugestii ordonate** (distanță până la pickup, rating agent, badge-uri relevante, disponibilitate vehicul) — decizia finală rămâne manuală.
 4. La refuz sau expirare a ferestrei de 45 secunde din partea agentului, misiunea revine automat în coadă pentru realocare de către dispecer.
 5. Orice reasignare (refuz, anulare, incident) se jurnalizează.
+6. **Dus-întors cu întoarcere la altă adresă (Drum protejat, din 2026-12-24).** Clientul poate cere ca drumul de întoarcere să se termine la altă adresă decât cea de preluare. În detaliile misiunii, la „Servicii în plus plătite”, scrie „dus-întors (întoarcere la altă adresă: …)”. Prețul întoarcerii se ia din configurarea de tarife, după zona lungimii ei (măsurată de la destinație la adresa de întoarcere); o adresă în afara zonelor nu poate fi rezervată. Agentul vede pe ofertă doar că întoarcerea e la altă adresă și cât de lungă e; adresa o vede după ce acceptă, ca orice altă adresă a misiunii.
 
 ## 3. Consola SOS — protocol pas-cu-pas
 

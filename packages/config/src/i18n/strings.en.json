@@ -337,7 +337,7 @@
     "accompanyDesc": "Stays beside you while you are there.",
     "accompanyRateNote": "{{fee}} lei / first {{included}} min, then {{rate}} lei/min",
     "roundTripTitle": "I come back with the same agent",
-    "roundTripDesc": "When you are done, the agent brings you back to where you were picked up.",
+    "roundTripDesc": "When you are done, the agent brings you back: to where you were picked up or to another address.",
     "roundTripRateNote": "+{{fee}} lei",
     "routeStopTitle": "Stop on the way",
     "routeStopDesc": "A pharmacy, a cash machine, a shop. The agent waits for you.",
@@ -470,7 +470,18 @@
     "clientDrivesDesc": "You stay at the wheel and the agent rides next to you. No consent for the car is needed.",
     "chooseDriverHint": "Say who drives to continue.",
     "reviewClientDrives": "My vehicle, I drive",
-    "reviewAgentDrives": "My vehicle, the agent drives"
+    "reviewAgentDrives": "My vehicle, the agent drives",
+    "returnWhere": "Where do you go back to?",
+    "returnSame": "To the pickup address",
+    "returnOther": "To another address",
+    "returnPh": "The address you go back to",
+    "returnMeasuring": "Measuring the way back…",
+    "returnMeasured": "The price above is for the way back to this address.",
+    "returnOutside": "The address is outside the area we work in. Choose one closer or go back to the pickup address.",
+    "returnFailed": "We could not measure the way back. Choose the address again or go back to the pickup address.",
+    "returnNeeded": "Write the address you go back to, to continue.",
+    "optionRoundTripElsewhere": "round trip, back to {{address}}",
+    "roundTripRatePending": "price of the way back: once you choose the address"
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",
@@ -679,7 +690,8 @@
     "teamProgress": "Your team: {{accepted}} of {{needed}} agents have accepted",
     "mapMeeting": "Meeting point",
     "mapPickup": "Pickup",
-    "mapDestination": "Destination"
+    "mapDestination": "Destination",
+    "roundTripWaitingElsewhere": "Round trip: the agent waits for you and then takes you to {{address}}."
   },
   "chat": {
     "monitored": "Conversation monitored by dispatch. Phone numbers stay hidden.",
@@ -948,7 +960,13 @@
     "licenceRefused": "On this mission the agent drives, and the company has no verified licence for you. Call dispatch.",
     "teamNeedsDriver": "The last place on the team is for an agent who drives. Stay available for the next offer.",
     "tripLength": "Length of the way",
-    "tripKm": "about {{km}} km"
+    "tripKm": "about {{km}} km",
+    "returnTo": "Way back to another address",
+    "navBackElsewhere": "Navigate to the address of the way back",
+    "returnStartedBodyElsewhere": "You set off back at {{time}}. End the mission when you reach {{address}}.",
+    "returnPendingNoteElsewhere": "Round trip, with the way back to {{address}}. When the client is ready to leave, press \"Setting off back\".",
+    "addonRoundTripElsewhere": "Round trip: at the end you take the client to another address: {{address}}",
+    "addonRoundTripElsewhereOffer": "Round trip: at the end you take the client to another address, about {{km}} km from the destination. You see the address once you accept."
   },
   "dispatcher": {
     "navMap": "Missions",

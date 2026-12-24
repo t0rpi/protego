@@ -432,6 +432,24 @@ export default function BookingWizardScreen() {
   // that opens; each becomes a line of the offer. "Până la ușă" is not
   // among them: it is what the service is (audit of 2026-12-11: E1, E2).
   // Opened from "I take out money": the agent coming in is already on.
+  // The way back of a round trip: to the pickup place (as it always was)
+  // or to another address (founder, 2026-12-23). The other address is
+  // measured once, from the destination, when it is confirmed: its
+  // length picks the zone the way back is priced in.
+  const [returnElsewhere, setReturnElsewhere] = useState(false);
+  const [returnTo, setReturnTo] = useState<ConfirmedAddress>({
+    address: "",
+    placeId: null,
+    precision: null,
+    numberStatus: null,
+  });
+  const [returnRoute, setReturnRoute] = useState<{
+    forPlaceId: string;
+    fromPlaceId: string;
+    km: number;
+    point: { lat: number; lng: number } | null;
+  } | null>(null);
+  const [returnRouteFailedFor, setReturnRouteFailedFor] = useState<string | null>(null);
   const [rideOptions, setRideOptions] = useState<RideOptionsValue>(
     preset.accompanyInside ? { ...NO_RIDE_OPTIONS, accompany: true } : NO_RIDE_OPTIONS
   );
@@ -934,6 +952,52 @@ export default function BookingWizardScreen() {
     };
   }, [serviceId]);
 
+  // The way back to another address is measured once, when both ends
+  // are confirmed: from the destination to that address. One paid
+  // request per confirmed address, like the way out; nothing is asked
+  // while the client types.
+  const returnPlaceId =
+    serviceKey === "protect_ride" && rideOptions.roundTrip && returnElsewhere && isAddressReady(returnTo)
+      ? returnTo.placeId
+      : null;
+  const returnMeasured =
+    returnRoute &&
+    returnPlaceId !== null &&
+    returnRoute.forPlaceId === returnPlaceId &&
+    returnRoute.fromPlaceId === destinationPlaceId
+      ? returnRoute
+      : null;
+  const returnAddressText = returnTo.address;
+  useEffect(() => {
+    if (!returnPlaceId || !destinationPlaceId || returnMeasured) return;
+    let cancelled = false;
+    computeRoute({
+      originPlaceId: destinationPlaceId,
+      destinationPlaceId: returnPlaceId,
+      originAddress: destinationAddress,
+      destinationAddress: returnAddressText,
+      originPoint: null,
+    })
+      .then((route) => {
+        if (cancelled) return;
+        setReturnRoute({
+          forPlaceId: returnPlaceId,
+          fromPlaceId: destinationPlaceId,
+          km: route.distance_km,
+          point: route.destination,
+        });
+        setReturnRouteFailedFor(null);
+      })
+      .catch(() => {
+        if (!cancelled) setReturnRouteFailedFor(returnPlaceId);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The texts of the two addresses go with their ids.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnPlaceId, destinationPlaceId, returnMeasured]);
+
   const isRide = serviceKey === "protect_ride";
   // Where a ride starts is a pickup; where an Escort or a Dedicated
   // agent starts is a meeting place. The map's texts that name it have
@@ -1318,6 +1382,13 @@ export default function BookingWizardScreen() {
   const routeMeasured = isRide && zones !== null && Number.isFinite(routeKm) && routeKm > 0;
   const routeZone = routeMeasured ? pricingZoneFor(zones, routeKm) : null;
   const outsideServiceArea = routeMeasured && routeZone === null;
+  // The way back: asked for at another address, and where that stands.
+  const returnAsked = isRide && rideOptions.roundTrip && returnElsewhere;
+  const returnZone = returnAsked && returnMeasured && zones !== null ? pricingZoneFor(zones, returnMeasured.km) : null;
+  const returnOutside = returnAsked && returnMeasured !== null && returnZone === null;
+  const returnFailed = returnAsked && returnPlaceId !== null && returnRouteFailedFor === returnPlaceId;
+  const returnReady = !returnAsked || returnZone !== null;
+  const returnKm = returnAsked && returnMeasured && returnZone ? returnMeasured.km : null;
 
   // The price of the ride, said as soon as the route is known (audit of
   // 2026-12-11: B5). Night goes by the start the client chose; with a
@@ -1352,6 +1423,7 @@ export default function BookingWizardScreen() {
               {
                 ...ridePreviewInput,
                 roundTrip: rideOptions.roundTrip,
+                returnKm,
                 waitMinutes: rideOptions.wait ? rideOptions.waitMinutes : 0,
                 accompanyMinutes: rideOptions.accompany ? rideOptions.accompanyMinutes : 0,
                 routeStop: routeStopFee !== null && rideOptions.routeStop,
@@ -1603,6 +1675,11 @@ export default function BookingWizardScreen() {
         accompany_inside_minutes: isRide && rideOptions.accompany ? rideOptions.accompanyMinutes : null,
         route_stop_requested: isRide && routeStopFee !== null && rideOptions.routeStop,
         round_trip_requested: isRide && routeZone !== null && rideOptions.roundTrip,
+        // The way back to another address; empty for the way back to the pickup place.
+        return_address: returnKm !== null && routeZone !== null ? returnTo.address : null,
+        return_lat: returnKm !== null && routeZone !== null && returnMeasured?.point ? returnMeasured.point.lat : null,
+        return_lng: returnKm !== null && routeZone !== null && returnMeasured?.point ? returnMeasured.point.lng : null,
+        return_distance_km: returnKm !== null && routeZone !== null ? returnKm : null,
       })
       .eq("id", missionId);
 
@@ -1728,7 +1805,11 @@ export default function BookingWizardScreen() {
 
   // The ride's options as the review says them back: by name, or "none".
   const rideOptionsChosen = [
-    rideOptions.roundTrip && routeZone ? t("booking.optionRoundTrip") : null,
+    rideOptions.roundTrip && routeZone
+      ? returnKm !== null
+        ? t("booking.optionRoundTripElsewhere", { address: returnTo.address })
+        : t("booking.optionRoundTrip")
+      : null,
     rideOptions.accompany ? t("booking.optionAccompanyMinutes", { minutes: rideOptions.accompanyMinutes }) : null,
     rideOptions.wait ? t("booking.optionWaitMinutes", { minutes: rideOptions.waitMinutes }) : null,
     rideOptions.routeStop && routeStopFee !== null ? t("booking.optionRouteStop") : null,
@@ -2385,7 +2466,15 @@ export default function BookingWizardScreen() {
               value={rideOptions}
               onChange={setRideOptions}
               rates={{
-                roundTripFee: routeZone ? (routeZone.nextLegPrice ?? routeZone.priceDay) : null,
+                // The way back costs the following leg of the zone of
+                // its own length: back to another address that zone
+                // may differ from the one of the way out.
+                roundTripFee: routeZone
+                  ? ((returnZone ?? routeZone).nextLegPrice ?? (returnZone ?? routeZone).priceDay)
+                  : null,
+                // No amount while the other address is not measured:
+                // the one of the way out could be the wrong one.
+                roundTripFeePending: returnAsked && returnZone === null,
                 waitFreeMinutes,
                 waitPerMinuteRate,
                 accompanyFee,
@@ -2396,6 +2485,67 @@ export default function BookingWizardScreen() {
                 waitMaxMinutes,
                 accompanyMaxMinutes,
               }}
+              roundTripDetails={
+                <View
+                  style={local.returnChoice}
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t("booking.returnWhere")}
+                >
+                  <Text style={s.label}>{t("booking.returnWhere")}</Text>
+                  <Pressable
+                    style={s.row}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t("booking.returnSame")}
+                    accessibilityState={{ checked: !returnElsewhere }}
+                    aria-checked={!returnElsewhere}
+                    onPress={() => setReturnElsewhere(false)}
+                  >
+                    <Ionicons
+                      name={!returnElsewhere ? "radio-button-on" : "radio-button-off"}
+                      size={18}
+                      color={tokens.color.base.goldHi}
+                    />
+                    <Text style={s.chipText}>{t("booking.returnSame")}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.row}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t("booking.returnOther")}
+                    accessibilityState={{ checked: returnElsewhere }}
+                    aria-checked={returnElsewhere}
+                    onPress={() => setReturnElsewhere(true)}
+                  >
+                    <Ionicons
+                      name={returnElsewhere ? "radio-button-on" : "radio-button-off"}
+                      size={18}
+                      color={tokens.color.base.goldHi}
+                    />
+                    <Text style={s.chipText}>{t("booking.returnOther")}</Text>
+                  </Pressable>
+                  {returnElsewhere ? (
+                    <>
+                      <AddressField
+                        dot="gold"
+                        placeholder={t("booking.returnPh")}
+                        value={returnTo}
+                        onChange={setReturnTo}
+                        place={EMPTY_PLACE_DETAILS}
+                        onPlaceChange={() => undefined}
+                        details="none"
+                      />
+                      {returnOutside ? (
+                        <Text style={s.error}>{t("booking.returnOutside")}</Text>
+                      ) : returnFailed ? (
+                        <Text style={s.error}>{t("booking.returnFailed")}</Text>
+                      ) : returnPlaceId !== null && returnMeasured === null ? (
+                        <Text style={s.note}>{t("booking.returnMeasuring")}</Text>
+                      ) : returnKm !== null ? (
+                        <Text style={s.note}>{t("booking.returnMeasured")}</Text>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
+              }
             />
 
             {whenAndWho}
@@ -2405,10 +2555,15 @@ export default function BookingWizardScreen() {
             {error ? <Text style={s.error}>{error}</Text> : null}
             <View style={s.grow} />
             {waitsForPerson ? <Text style={[s.note, local.centerText]}>{t("booking.forWhomUnanswered")}</Text> : null}
+            {/* The way back to another address needs that address,
+                measured and inside the area, before anything is priced. */}
+            {!returnReady && !returnOutside && !returnFailed ? (
+              <Text style={[s.note, local.centerText]}>{t("booking.returnNeeded")}</Text>
+            ) : null}
             <BookingFooter
               label={t("common.continue")}
-              disabled={waitsForPerson}
-              price={fullPreview ? priceText(fullPreview.total) : null}
+              disabled={waitsForPerson || !returnReady}
+              price={fullPreview && returnReady ? priceText(fullPreview.total) : null}
               priceCaption={ridePriceCaption}
               priceLabel={
                 fullPreview
@@ -2416,7 +2571,7 @@ export default function BookingWizardScreen() {
                   : undefined
               }
               onPress={() => {
-                if (waitsForPerson) return;
+                if (waitsForPerson || !returnReady) return;
                 // A time picked a while ago may have slipped too close:
                 // say so and open the choice again.
                 const { error: scheduleError } = resolveScheduledAt();
@@ -2892,6 +3047,7 @@ const CONTEXT_KIND_LABEL: Record<ContextKind, string> = {
 };
 
 const local = StyleSheet.create({
+  returnChoice: { marginTop: tokens.spacing[2], gap: tokens.spacing[1] },
   // The pickup of a ride, on one row with "Schimbă".
   pickupRow: {
     flexDirection: "row",
