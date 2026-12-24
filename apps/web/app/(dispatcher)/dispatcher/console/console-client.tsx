@@ -1048,6 +1048,9 @@ interface AgentOption extends AgentSuggestionInput {
   can_drive: boolean;
 }
 
+/** While the code is still to be said: from payment until protection starts. */
+const CODE_STATUSES = ["confirmed", "assigned", "enroute", "arrived"];
+
 const NO_LICENCE_MESSAGE =
   "La misiunea asta conduce agentul, iar agentul ales nu are permisul verificat. Alege un agent care conduce sau înregistrează-i permisul, după original, în fila „Agenți”.";
 
@@ -1105,6 +1108,8 @@ interface QueueDetail {
   client_name: string | null;
   verification_level: number | null;
   quote_total: number | null;
+  /** The mission's four-digit code, or null when it could not be read. */
+  code: string | null;
   status: string;
 }
 
@@ -1168,6 +1173,8 @@ function MapQueueTab({
   const [now, setNow] = useState(() => new Date());
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<QueueDetail | null>(null);
+  // The mission's code stays covered until the dispatcher asks for it.
+  const [codeShown, setCodeShown] = useState(false);
   // Closing a mission, or ending it in the agent's place: both need a
   // written reason, kept in the audit log.
   const [closeReason, setCloseReason] = useState("");
@@ -1218,6 +1225,7 @@ function MapQueueTab({
   async function openDetail(missionId: string) {
     setDetailId(missionId);
     setDetail(null);
+    setCodeShown(false);
     setCloseReason("");
     setCloseCause(null);
     setClosePreview(null);
@@ -1230,7 +1238,7 @@ function MapQueueTab({
       .eq("id", missionId)
       .single();
     if (!m) return;
-    const [{ data: profile }, { data: quote }, { data: person }] = await Promise.all([
+    const [{ data: profile }, { data: quote }, { data: person }, { data: codeRow }] = await Promise.all([
       supabase.from("profiles").select("full_name, verification_level").eq("id", m.client_id).single(),
       supabase
         .from("quotes")
@@ -1243,6 +1251,9 @@ function MapQueueTab({
       m.protected_person_id
         ? supabase.from("protected_persons").select("full_name, relation").eq("id", m.protected_person_id).maybeSingle()
         : Promise.resolve({ data: null }),
+      // The mission's code: only the client and the dispatcher can read
+      // it (mission_codes). Here for the client who cannot see it.
+      supabase.from("mission_codes").select("code").eq("mission_id", missionId).maybeSingle(),
     ]);
     setDetail({
       pickup_address: m.pickup_address,
@@ -1272,6 +1283,7 @@ function MapQueueTab({
       client_name: profile?.full_name ?? null,
       verification_level: profile?.verification_level ?? null,
       quote_total: quote?.total_estimate ?? null,
+      code: codeRow?.code ?? null,
       status: m.status,
     });
   }
@@ -2065,6 +2077,40 @@ function MapQueueTab({
                 <p>
                   <span className="text-[var(--text-secondary)]">Stare:</span> {missionStatusLabel(detail.status)}
                 </p>
+                {/* The code, for a client who cannot see it in the app. The
+                    agent is given only its first two digits and must hear
+                    the last two from the client: read to the agent, the
+                    whole code would let protection start without the
+                    client (founder, 2026-12-23). */}
+                {CODE_STATUSES.includes(detail.status) ? (
+                  <div className="rounded border border-[var(--border)] p-2">
+                    <p>
+                      <span className="text-[var(--text-secondary)]">Codul misiunii:</span>{" "}
+                      {detail.code === null ? (
+                        "nu a putut fi citit"
+                      ) : codeShown ? (
+                        <span className="font-mono text-base font-semibold tracking-widest text-[var(--gold)]">
+                          {detail.code.slice(0, 2)} · {detail.code.slice(2)}
+                        </span>
+                      ) : (
+                        "ascuns"
+                      )}{" "}
+                      {detail.code !== null ? (
+                        <button
+                          onClick={() => setCodeShown((shown) => !shown)}
+                          className="ml-1 rounded-md border border-[var(--border)] px-2 py-0.5 text-xs"
+                        >
+                          {codeShown ? "Ascunde codul" : "Arată codul"}
+                        </button>
+                      ) : null}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      Agentul îi spune clientului primele două cifre, clientul îi spune agentului ultimele două. Citește
+                      codul doar clientului, dacă nu și-l vede în aplicație și ești sigur că vorbești cu el. Agentului
+                      nu i-l spui niciodată: fără cifrele clientului nu poate porni protecția.
+                    </p>
+                  </div>
+                ) : null}
                 {detailOverrun ? (
                   <p role="alert" className="rounded border border-[var(--danger)] p-2 text-[var(--danger)]">
                     {detailOverrun.past_reserve
