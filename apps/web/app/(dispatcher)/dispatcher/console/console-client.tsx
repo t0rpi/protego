@@ -898,9 +898,12 @@ interface ActiveMissionRow {
   client_drives: boolean;
   /** The meeting point the client confirmed on the map; null without one. */
   pickup: { lat: number; lng: number } | null;
+  /** The agents' names in one line ("Bogdan A., Mihai C."), for the map's labels; null when nobody has accepted. */
   agent_name: string | null;
-  /** The number the company calls the agent on (agents.work_phone); null when none is on record. */
-  agent_phone: string | null;
+  /** Everyone who accepted the mission, the lead first, each with the
+   * number the company calls them on (agents.work_phone; null when none
+   * is on record). One agent, or a team. */
+  team: { name: string; phone: string | null }[];
   position: { lat: number; lng: number } | null;
   /** Minutes past the end of the booked time, paid extensions included.
    * Null while the time is not over, and for missions not sold by time. */
@@ -1515,19 +1518,31 @@ function MapQueueTab({
 
     const rows: ActiveMissionRow[] = [];
     for (const m of activeMissions ?? []) {
-      const { data: offer } = await supabase
+      // Everyone who accepted, the lead first. A team has several
+      // accepted offers: asking for "the one" returned an error for a
+      // team and the row then showed no agent at all (found reading the
+      // code, 2026-12-24).
+      const { data: offers } = await supabase
         .from("mission_offers")
-        .select("agent_id")
+        .select("agent_id, responded_at")
         .eq("mission_id", m.id)
         .eq("status", "accepted")
-        .maybeSingle();
+        .order("responded_at", { ascending: true });
+      const acceptedIds = (offers ?? []).map((offer) => offer.agent_id);
       // The name is read through the agent's own row. An offer has no
       // direct link to a profile, so asking for the name on the offer
       // itself returned nothing and the column showed "—" for every
       // mission (seen in the live test of 2026-12-05).
-      const { data: agentRow } = offer
-        ? await supabase.from("agents").select("id, work_phone, profiles(full_name)").eq("id", offer.agent_id).maybeSingle()
-        : { data: null };
+      const { data: agentRows } =
+        acceptedIds.length > 0
+          ? await supabase.from("agents").select("id, work_phone, profiles(full_name)").in("id", acceptedIds)
+          : { data: [] };
+      const team = acceptedIds.map((id) => {
+        const row = (agentRows ?? []).find((agent) => agent.id === id) as
+          | { work_phone?: string | null; profiles?: { full_name: string | null } | null }
+          | undefined;
+        return { name: agentDisplayName(row?.profiles?.full_name ?? null, id), phone: row?.work_phone ?? null };
+      });
       const time = await bookedTimeFor(m);
       const { data: loc } = await supabase
         .from("mission_latest_location")
@@ -1542,14 +1557,8 @@ function MapQueueTab({
         mobility: m.mobility,
         client_drives: m.client_drives ?? false,
         pickup: m.pickup_lat !== null && m.pickup_lng !== null ? { lat: m.pickup_lat, lng: m.pickup_lng } : null,
-        agent_name: offer
-          ? agentDisplayName(
-              (agentRow as unknown as { profiles: { full_name: string | null } | null } | null)?.profiles?.full_name ??
-                null,
-              offer.agent_id
-            )
-          : null,
-        agent_phone: offer ? ((agentRow as unknown as { work_phone?: string | null } | null)?.work_phone ?? null) : null,
+        agent_name: team.length > 0 ? team.map((agent) => agent.name).join(", ") : null,
+        team,
         position: loc && loc.lat !== null && loc.lng !== null ? { lat: loc.lat, lng: loc.lng } : null,
         minutes_over: time?.minutesOver ?? null,
         ends_at: time
@@ -2107,24 +2116,29 @@ function MapQueueTab({
                 <td className="py-2">{missionStatusLabel(m.status)}</td>
                 <td className="py-2">{m.city}</td>
                 <td className="py-2">
-                  {m.agent_name ?? "—"}
-                  {/* The number to call the agent on, when the console
-                      says "sună agentul". A click on it must not open
-                      the mission's details as the rest of the row does. */}
-                  {m.agent_name ? (
-                    workPhoneCallUrl(m.agent_phone) ? (
-                      <a
-                        href={workPhoneCallUrl(m.agent_phone) ?? undefined}
-                        onClick={(event) => event.stopPropagation()}
-                        className="block text-xs text-[var(--gold)] underline"
-                        aria-label={`Sună agentul: ${formatWorkPhone(m.agent_phone)}`}
-                      >
-                        {formatWorkPhone(m.agent_phone)}
-                      </a>
-                    ) : (
-                      <span className="block text-xs text-[var(--text-secondary)]">fără telefon · trece-l în „Agenți”</span>
-                    )
-                  ) : null}
+                  {m.team.length === 0 ? "—" : null}
+                  {/* Each agent of the mission with the number to call
+                      them on, when the console says "sună agentul"; on a
+                      team, the lead first. A click on a number must not
+                      open the mission's details as the rest of the row
+                      does. */}
+                  {m.team.map((agent, index) => (
+                    <span key={`${agent.name}-${index}`} className={index > 0 ? "mt-1 block" : "block"}>
+                      {agent.name}
+                      {workPhoneCallUrl(agent.phone) ? (
+                        <a
+                          href={workPhoneCallUrl(agent.phone) ?? undefined}
+                          onClick={(event) => event.stopPropagation()}
+                          className="block text-xs text-[var(--gold)] underline"
+                          aria-label={`Sună-l pe ${agent.name}: ${formatWorkPhone(agent.phone)}`}
+                        >
+                          {formatWorkPhone(agent.phone)}
+                        </a>
+                      ) : (
+                        <span className="block text-xs text-[var(--text-secondary)]">fără telefon · trece-l în „Agenți”</span>
+                      )}
+                    </span>
+                  ))}
                 </td>
                 <td className="py-2">
                   {/* The minutes and the reserve come from the same reading
