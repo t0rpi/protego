@@ -547,6 +547,21 @@ describe("computeQuote — Protect Ride by zone, VAT included", () => {
     expect(ride(3, { roundTrip: false }).total).toBe(79);
   });
 
+  it("prices the way back to another address by the zone of its own length", () => {
+    // Another address in the same zone: what the way back cost before.
+    expect(ride(3, { roundTrip: true, returnKm: 4 }).total).toBe(128);
+    // Farther away: the following leg of the farther zone.
+    const far = ride(3, { roundTrip: true, returnKm: 20 });
+    expect(far.lines.find((l) => l.label === "return_leg")).toMatchObject({ amount: 79, zone: "metro" });
+    expect(far.total).toBe(158);
+    // A short way back after a long way out costs the short one.
+    expect(ride(20, { roundTrip: true, returnKm: 3 }).total).toBe(178);
+    // No way back asked for: its length changes nothing.
+    expect(ride(3, { roundTrip: false, returnKm: 20 }).total).toBe(79);
+    // Longer than the zones served: refused, like a way out.
+    expect(() => ride(3, { roundTrip: true, returnKm: 40 })).toThrow("outside_service_area");
+  });
+
   it("takes the agent's share from the whole mission, add-ons included", () => {
     expect(ride(3, { waitMinutes: 15, accompanyMinutes: 15 }).laborComponent).toBe(106.61);
   });

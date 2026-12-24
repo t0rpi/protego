@@ -224,10 +224,19 @@ function computeVatInclusiveQuote(input: QuoteInput, config: PricingConfig): Quo
 
     // The way back with the same agent, chosen at booking: what a
     // following leg costs in this zone, instead of a second mission.
+    //
+    // Back to the pickup place it is the way out again, so the zone is
+    // the same. Back to another address (2026-12-23) the way has its
+    // own length, and that length picks its zone.
     let returnCost = 0;
     if (input.roundTrip) {
-      returnCost = zone.nextLegPrice ?? zone.priceDay;
-      lines.push({ label: "return_leg", amount: returnCost, zone: zone.key });
+      let returnZone: PricingZone | null = zone;
+      if (input.returnKm && input.returnKm > 0) {
+        returnZone = pricingZoneFor(config.zones, input.returnKm);
+        if (!returnZone) throw new OutsideServiceAreaError();
+      }
+      returnCost = returnZone.nextLegPrice ?? returnZone.priceDay;
+      lines.push({ label: "return_leg", amount: returnCost, zone: returnZone.key });
     }
 
     total = round2(price + waitCost + accompanyCost + stopCost + returnCost);

@@ -887,6 +887,10 @@ export type Database = {
           pickup_lng: number | null
           protected_person_id: string | null
           risk_level: string
+          return_address: string | null
+          return_distance_km: number | null
+          return_lat: number | null
+          return_lng: number | null
           return_started_at: string | null
           round_trip_requested: boolean
           route_stop_requested: boolean
@@ -927,6 +931,10 @@ export type Database = {
           pickup_lng?: number | null
           protected_person_id?: string | null
           risk_level?: string
+          return_address?: string | null
+          return_distance_km?: number | null
+          return_lat?: number | null
+          return_lng?: number | null
           return_started_at?: string | null
           round_trip_requested?: boolean
           route_stop_requested?: boolean
@@ -967,6 +975,10 @@ export type Database = {
           pickup_lng?: number | null
           protected_person_id?: string | null
           risk_level?: string
+          return_address?: string | null
+          return_distance_km?: number | null
+          return_lat?: number | null
+          return_lng?: number | null
           return_started_at?: string | null
           round_trip_requested?: boolean
           route_stop_requested?: boolean
@@ -2105,6 +2117,9 @@ export type Database = {
             | Database["public"]["Enums"]["protected_person_relation"]
             | null
           responded_at: string | null
+          return_address: string | null
+          return_lat: number | null
+          return_lng: number | null
           return_started_at: string | null
           round_trip_requested: boolean | null
           route_stop_requested: boolean | null
@@ -2267,6 +2282,7 @@ export type Database = {
           p_km: number
           p_mobility: string
           p_night?: boolean
+          p_return_km?: number
           p_round_trip?: boolean
           p_route_stop?: boolean
           p_service_key: string

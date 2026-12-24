@@ -21,6 +21,8 @@ export interface BookingPreviewInput {
   accompanyMinutes?: number;
   routeStop?: boolean;
   roundTrip?: boolean;
+  /** The length of the way back to another address; empty for the way back to the pickup place. */
+  returnKm?: number | null;
   /** pricing_config.hold_extra_hours: the reserve interval held on the card for services sold by time. */
   holdExtraHours?: number;
   /**
@@ -90,6 +92,7 @@ export function bookingPreview(input: BookingPreviewInput, config: PricingConfig
         accompanyMinutes: input.accompanyMinutes,
         routeStop: input.routeStop,
         roundTrip: input.roundTrip,
+        returnKm: input.returnKm,
       },
       config
     );
