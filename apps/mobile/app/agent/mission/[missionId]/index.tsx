@@ -77,6 +77,11 @@ interface Brief {
   /** Round trip: the way back was booked; when the agent set off back, if they have. */
   round_trip_requested: boolean | null;
   return_started_at: string | null;
+  /** Where the way back ends, when that is not the pickup place. */
+  return_address: string | null;
+  return_lat: number | null;
+  return_lng: number | null;
+  return_distance_km: number | null;
   protected_person_name: string | null;
   protected_person_relation: string | null;
   service_key: string;
@@ -117,6 +122,8 @@ const NAVIGATION_LABEL_KEY = {
   pickup: "agentApp.navToClient",
   destination: "agentApp.navToDestination",
   return: "agentApp.navBack",
+  // The way back that ends at another address than the pickup place.
+  returnElsewhere: "agentApp.navBackElsewhere",
 } as const;
 
 const PHOTO_LABEL_KEY: Record<VehiclePhotoKey, string> = {
@@ -195,7 +202,7 @@ export default function MissionScreen() {
     const { data } = await supabase
       .from("agent_mission_briefs")
       .select(
-        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead, client_drives, can_drive"
+        "mission_status, mobility, pickup_address, pickup_lat, pickup_lng, destination_address, pickup_details, destination_details, verification_code, context_kind, context_details, client_full_name, party_size, protected_person_name, protected_person_relation, wait_at_destination_minutes, accompany_inside_minutes, route_stop_requested, round_trip_requested, return_started_at, service_key, duration_hours, started_at, paid_extensions, agent_count, team_accepted, is_team_lead, client_drives, can_drive, return_address, return_lat, return_lng, return_distance_km"
       )
       .eq("mission_id", missionId)
       .eq("offer_status", "accepted")
@@ -237,6 +244,10 @@ export default function MissionScreen() {
             route_stop_requested: data.route_stop_requested,
             round_trip_requested: data.round_trip_requested,
             return_started_at: data.return_started_at,
+            return_address: data.return_address ?? null,
+            return_lat: data.return_lat ?? null,
+            return_lng: data.return_lng ?? null,
+            return_distance_km: data.return_distance_km ?? null,
             protected_person_name: data.protected_person_name,
             protected_person_relation: data.protected_person_relation,
             service_key: data.service_key ?? "",
@@ -645,8 +656,18 @@ export default function MissionScreen() {
       : navigationLinks(
           navigationLeg === "destination"
             ? { point: routeInfo?.destination, address: brief.destination_address }
-            : { point: routeInfo?.origin, address: brief.pickup_address }
+            : navigationLeg === "return" && brief.return_address
+              ? {
+                  point:
+                    brief.return_lat !== null && brief.return_lng !== null
+                      ? { lat: Number(brief.return_lat), lng: Number(brief.return_lng) }
+                      : null,
+                  address: brief.return_address,
+                }
+              : { point: routeInfo?.origin, address: brief.pickup_address }
         );
+  const navigationLabelKey =
+    navigationLeg === "return" && brief.return_address ? "returnElsewhere" : navigationLeg;
   const showMap = liveNow && Boolean(routeInfo?.origin || ownPosition);
   // In the unit the client booked in: minutes for an Escort up to two
   // hours, hours past that and for Hourly.
@@ -947,6 +968,14 @@ export default function MissionScreen() {
               {brief.destination_details ? <Text style={s.cardDesc}>{brief.destination_details}</Text> : null}
             </>
           ) : null}
+          {/* A round trip that does not end where it began: the agent
+              knows from the brief where the client is to be left. */}
+          {brief.round_trip_requested && brief.return_address ? (
+            <>
+              <Text style={s.label}>{t("agentApp.returnTo")}</Text>
+              <Text style={s.cardDesc}>{brief.return_address}</Text>
+            </>
+          ) : null}
           {/* The code is for the meeting. Once protection has started it
               has done its work and only takes room; while the lead is at
               the meeting it is in the card of that step, above. */}
@@ -1033,12 +1062,12 @@ export default function MissionScreen() {
             @protego/domain navigationLinks). The status stays here. */}
         {navigationLeg && navigation ? (
           <>
-            <Text style={s.label}>{t(NAVIGATION_LABEL_KEY[navigationLeg])}</Text>
+            <Text style={s.label}>{t(NAVIGATION_LABEL_KEY[navigationLabelKey ?? navigationLeg])}</Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Pressable
                 style={[s.ghostButton, { flex: 1 }]}
                 accessibilityRole="link"
-                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLeg])} · Google Maps`}
+                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLabelKey ?? navigationLeg])} · Google Maps`}
                 onPress={() => void Linking.openURL(navigation.googleMaps)}
               >
                 <Text style={s.ghostButtonText}>Google Maps</Text>
@@ -1046,7 +1075,7 @@ export default function MissionScreen() {
               <Pressable
                 style={[s.ghostButton, { flex: 1 }]}
                 accessibilityRole="link"
-                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLeg])} · Waze`}
+                accessibilityLabel={`${t(NAVIGATION_LABEL_KEY[navigationLabelKey ?? navigationLeg])} · Waze`}
                 onPress={() => void Linking.openURL(navigation.waze)}
               >
                 <Text style={s.ghostButtonText}>Waze</Text>
@@ -1061,7 +1090,11 @@ export default function MissionScreen() {
             mission stays available either way. */}
         {leads && awaitingReturn ? (
           <>
-            <Text style={s.note}>{t("agentApp.returnPendingNote")}</Text>
+            <Text style={s.note}>
+              {brief.return_address
+                ? t("agentApp.returnPendingNoteElsewhere", { address: brief.return_address })
+                : t("agentApp.returnPendingNote")}
+            </Text>
             <Pressable accessibilityRole="button" style={s.ghostButton} onPress={() => setReviewing(true)}>
               <Text style={s.ghostButtonText}>{t("agentApp.statusEnd")}</Text>
             </Pressable>
@@ -1069,11 +1102,12 @@ export default function MissionScreen() {
         ) : null}
         {brief.mission_status === "active" && brief.round_trip_requested && brief.return_started_at ? (
           <Banner tone="info" title={t("agentApp.returnStartedTitle")}>
-            {t("agentApp.returnStartedBody", {
+            {t(brief.return_address ? "agentApp.returnStartedBodyElsewhere" : "agentApp.returnStartedBody", {
               time: new Date(brief.return_started_at).toLocaleTimeString(i18n.language, {
                 hour: "2-digit",
                 minute: "2-digit",
               }),
+              address: brief.return_address ?? "",
             })}
           </Banner>
         ) : null}

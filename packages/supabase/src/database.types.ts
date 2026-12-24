@@ -2118,6 +2118,7 @@ export type Database = {
             | null
           responded_at: string | null
           return_address: string | null
+          return_distance_km: number | null
           return_lat: number | null
           return_lng: number | null
           return_started_at: string | null

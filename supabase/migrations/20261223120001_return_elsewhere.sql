@@ -553,8 +553,10 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------
--- 4. What an agent sees, once accepted: where the way back goes
---    (three columns added at the end of the view of 20261223110001)
+-- 4. What an agent sees: where the way back goes, once accepted, and
+--    how long it is, from the offer on (an agent agrees to the whole
+--    mission knowing its length; a length names no place)
+--    (four columns added at the end of the view of 20261223110001)
 -- ---------------------------------------------------------------------
 create or replace view public.agent_mission_briefs
 with (security_invoker = false)
@@ -654,7 +656,8 @@ as
         CASE
             WHEN mo.status = 'accepted'::public.mission_offer_status THEN m.return_lng
             ELSE NULL::numeric
-        END AS return_lng
+        END AS return_lng,
+    m.return_distance_km
    FROM public.mission_offers mo
      JOIN public.missions m ON m.id = mo.mission_id
      JOIN public.services s ON s.id = m.service_id

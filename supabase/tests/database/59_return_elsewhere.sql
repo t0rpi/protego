@@ -2,7 +2,7 @@
 -- migration 20261223120001_return_elsewhere.sql.
 begin;
 
-select plan(21);
+select plan(23);
 
 select tests.create_test_user('alice-back') as alice_id \gset
 select tests.create_test_user('dana-back') as dana_id \gset
@@ -165,6 +165,15 @@ select tests.authenticate_as(:'bob_id'::uuid);
 select is(
   (select return_address from public.agent_mission_briefs where offer_id = :'offer_id'::uuid), null,
   'an offer does not say where the way back ends'
+);
+select is(
+  (select array[return_lat, return_lng] from public.agent_mission_briefs where offer_id = :'offer_id'::uuid),
+  array[null, null]::numeric[],
+  'nor its point'
+);
+select ok(
+  (select return_distance_km > 0 from public.agent_mission_briefs where offer_id = :'offer_id'::uuid),
+  'but it says how long the way back is: the agent agrees to the whole mission'
 );
 select public.accept_mission_offer(:'offer_id'::uuid);
 select is(

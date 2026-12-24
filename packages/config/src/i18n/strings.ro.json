@@ -337,7 +337,7 @@
     "accompanyDesc": "Rămâne lângă tine cât stai acolo.",
     "accompanyRateNote": "{{fee}} lei / primele {{included}} min, apoi {{rate}} lei/min",
     "roundTripTitle": "Mă întorc cu același agent",
-    "roundTripDesc": "După ce termini, agentul te aduce înapoi de unde te-a luat.",
+    "roundTripDesc": "După ce termini, agentul te aduce înapoi: de unde te-a luat sau la altă adresă.",
     "roundTripRateNote": "+{{fee}} lei",
     "routeStopTitle": "Oprire pe traseu",
     "routeStopDesc": "Farmacie, bancomat, magazin. Agentul te așteaptă.",
@@ -470,7 +470,18 @@
     "clientDrivesDesc": "Tu rămâi la volan, iar agentul stă lângă tine. Nu e nevoie de acordul pentru mașină.",
     "chooseDriverHint": "Spune cine conduce, ca să continui.",
     "reviewClientDrives": "Vehiculul meu, conduc eu",
-    "reviewAgentDrives": "Vehiculul meu, conduce agentul"
+    "reviewAgentDrives": "Vehiculul meu, conduce agentul",
+    "returnWhere": "Unde te întorci?",
+    "returnSame": "La adresa de plecare",
+    "returnOther": "La altă adresă",
+    "returnPh": "Adresa la care te întorci",
+    "returnMeasuring": "Se măsoară drumul de întoarcere…",
+    "returnMeasured": "Prețul de mai sus e pentru întoarcerea la această adresă.",
+    "returnOutside": "Adresa e în afara zonei în care lucrăm. Alege una mai aproape sau întoarce-te la adresa de plecare.",
+    "returnFailed": "Nu am putut măsura drumul de întoarcere. Alege din nou adresa sau întoarce-te la adresa de plecare.",
+    "returnNeeded": "Scrie adresa la care te întorci, ca să continui.",
+    "optionRoundTripElsewhere": "dus-întors, înapoi la {{address}}",
+    "roundTripRatePending": "prețul întoarcerii: după ce alegi adresa"
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",
@@ -679,7 +690,8 @@
     "teamProgress": "Echipa ta: {{accepted}} din {{needed}} agenți au acceptat",
     "mapMeeting": "Întâlnire",
     "mapPickup": "Preluare",
-    "mapDestination": "Destinație"
+    "mapDestination": "Destinație",
+    "roundTripWaitingElsewhere": "Dus-întors: agentul te așteaptă și te duce apoi la {{address}}."
   },
   "chat": {
     "monitored": "Conversație monitorizată de dispecerat. Numerele de telefon rămân ascunse.",
@@ -948,7 +960,13 @@
     "licenceRefused": "La misiunea asta conduce agentul, iar firma nu are permisul tău verificat. Sună dispeceratul.",
     "teamNeedsDriver": "Ultimul loc din echipă e pentru un agent care conduce. Rămâi disponibil pentru următoarea ofertă.",
     "tripLength": "Lungimea drumului",
-    "tripKm": "aproximativ {{km}} km"
+    "tripKm": "aproximativ {{km}} km",
+    "returnTo": "Întoarcere la altă adresă",
+    "navBackElsewhere": "Navighează la adresa de întoarcere",
+    "returnStartedBodyElsewhere": "Ai pornit înapoi la {{time}}. Încheie misiunea când ajungeți la {{address}}.",
+    "returnPendingNoteElsewhere": "Misiune dus-întors, cu întoarcerea la {{address}}. Când clientul e gata de plecare, apasă „Pornim înapoi”.",
+    "addonRoundTripElsewhere": "Dus-întors: la final duci clientul la altă adresă: {{address}}",
+    "addonRoundTripElsewhereOffer": "Dus-întors: la final duci clientul la altă adresă, la aproximativ {{km}} km de destinație. Adresa o vezi după ce accepți."
   },
   "dispatcher": {
     "navMap": "Misiuni",
