@@ -2,10 +2,17 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { PERSON_NAME_MAX, normalizePersonName } from "@protego/domain";
-import { Badge, Button, Card, CardSkeleton, tokens } from "@protego/ui";
+import type { Database } from "@protego/supabase";
+import { Badge, Button, Card, CardSkeleton, Chip, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { bookingStyles as s } from "../../../lib/booking-styles";
+import { PERSON_RELATION_KEY } from "../../../lib/enum-labels";
+
+type PersonRelation = Database["public"]["Enums"]["protected_person_relation"];
+
+/** The same four the booking offers under "Pentru cineva drag". */
+const NEW_PERSON_RELATIONS: readonly PersonRelation[] = ["child", "parent", "partner", "other"];
 
 interface ProfileRow {
   full_name: string | null;
@@ -15,6 +22,7 @@ interface ProfileRow {
 interface ProtectedPerson {
   id: string;
   full_name: string;
+  relation: string;
 }
 
 /**
@@ -79,13 +87,77 @@ export default function ProfileScreen() {
 
     supabase
       .from("protected_persons")
-      .select("id, full_name")
+      .select("id, full_name, relation")
       .eq("owner_id", session.user.id)
+      .order("created_at", { ascending: true })
       .then(
         ({ data }) => setPersons(data ?? []),
         () => setPersons([])
       );
   }, [session]);
+
+  // The people the client books protection for. Saved here or in the
+  // booking ("Pentru cineva drag"); the booking offers them by name.
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [personName, setPersonName] = useState("");
+  const [personRelation, setPersonRelation] = useState<PersonRelation | null>(null);
+  const [personError, setPersonError] = useState<string | null>(null);
+  const [personNotice, setPersonNotice] = useState<string | null>(null);
+  const [savingPerson, setSavingPerson] = useState(false);
+  /** The person whose removal is being asked about; a second press removes. */
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  function openPersonForm() {
+    setAddingPerson(true);
+    setPersonName("");
+    setPersonRelation(null);
+    setPersonError(null);
+    setPersonNotice(null);
+    setRemovingId(null);
+  }
+
+  async function savePerson() {
+    if (!session) return;
+    const name = normalizePersonName(personName);
+    if (name === null) {
+      setPersonError(t("profile.personNameInvalid"));
+      return;
+    }
+    if (personRelation === null) {
+      setPersonError(t("profile.personRelationMissing"));
+      return;
+    }
+    setSavingPerson(true);
+    const { data, error } = await supabase
+      .from("protected_persons")
+      .insert({ owner_id: session.user.id, full_name: name, relation: personRelation })
+      .select("id, full_name, relation")
+      .single();
+    setSavingPerson(false);
+    if (error || !data) {
+      setPersonError(t("booking.personSaveError"));
+      return;
+    }
+    setPersons((list) => [...list, data]);
+    setAddingPerson(false);
+    setPersonNotice(t("profile.personSaved", { name: data.full_name }));
+  }
+
+  async function removePerson(person: ProtectedPerson) {
+    setSavingPerson(true);
+    const { error } = await supabase.from("protected_persons").delete().eq("id", person.id);
+    setSavingPerson(false);
+    setRemovingId(null);
+    if (error) {
+      // A person a mission was booked for stays: the mission keeps who it was for.
+      setPersonNotice(
+        t(error.code === "23503" ? "profile.personRemoveUsed" : "profile.personRemoveFailed", { name: person.full_name })
+      );
+      return;
+    }
+    setPersons((list) => list.filter((row) => row.id !== person.id));
+    setPersonNotice(t("profile.personRemoved", { name: person.full_name }));
+  }
 
   if (!profile) {
     // P2i QA fix: was a bare spinner on a blank screen for up to ~6s.
@@ -170,21 +242,95 @@ export default function ProfileScreen() {
         </Card>
 
         <Text style={styles.sectionLabel}>{t("profile.persons")}</Text>
+        <Text style={s.note}>{t("profile.personsWhy")}</Text>
         {persons.map((person) => (
           <Card key={person.id} style={styles.card}>
             <Text style={styles.personName}>{person.full_name}</Text>
+            <Text style={styles.addPersonDesc}>
+              {PERSON_RELATION_KEY[person.relation] ? t(PERSON_RELATION_KEY[person.relation]) : t("booking.savedPerson")}
+            </Text>
+            {removingId === person.id ? (
+              <>
+                <Text style={s.note}>{t("profile.personRemoveAsk", { name: person.full_name })}</Text>
+                <Button
+                  label={t("profile.personRemoveYes")}
+                  variant="ghost"
+                  onPress={() => removePerson(person)}
+                  disabled={savingPerson}
+                />
+                <Button label={t("profile.nameCancel")} variant="ghost" onPress={() => setRemovingId(null)} />
+              </>
+            ) : (
+              <Button
+                label={t("profile.personRemove")}
+                variant="ghost"
+                accessibilityLabel={t("profile.personRemoveLabel", { name: person.full_name })}
+                onPress={() => {
+                  setRemovingId(person.id);
+                  setPersonNotice(null);
+                }}
+              />
+            )}
           </Card>
         ))}
+        {personNotice ? (
+          <Text style={s.note} accessibilityLiveRegion="polite">
+            {personNotice}
+          </Text>
+        ) : null}
         <Card style={styles.card}>
-          <Text style={styles.addPersonTitle}>{t("profile.addPerson")}</Text>
-          <Text style={styles.addPersonDesc}>{t("profile.addPersonDesc")}</Text>
+          {addingPerson ? (
+            <>
+              <Text style={s.label}>{t("profile.personNameLabel")}</Text>
+              <TextInput
+                style={s.input}
+                value={personName}
+                onChangeText={(text) => {
+                  setPersonName(text);
+                  setPersonError(null);
+                }}
+                placeholder={t("profile.namePlaceholder")}
+                placeholderTextColor={tokens.color.semantic.textTertiary}
+                accessibilityLabel={t("profile.personNameLabel")}
+                autoCapitalize="words"
+                autoCorrect={false}
+                maxLength={PERSON_NAME_MAX}
+              />
+              <Text style={s.label}>{t("profile.personRelationLabel")}</Text>
+              <View style={styles.relations} accessibilityRole="radiogroup" accessibilityLabel={t("profile.personRelationLabel")}>
+                {NEW_PERSON_RELATIONS.map((relation) => (
+                  <Chip
+                    key={relation}
+                    label={t(PERSON_RELATION_KEY[relation])}
+                    selected={personRelation === relation}
+                    onPress={() => {
+                      setPersonRelation(relation);
+                      setPersonError(null);
+                    }}
+                  />
+                ))}
+              </View>
+              {/* The same rules the booking shows as soon as "Copil" is chosen. */}
+              {personRelation === "child" ? <Text style={s.note}>{t("booking.childRules")}</Text> : null}
+              {personError ? (
+                <Text style={s.error} accessibilityRole="alert">
+                  {personError}
+                </Text>
+              ) : null}
+              <Button label={t("profile.personSave")} onPress={savePerson} disabled={savingPerson} />
+              <Button label={t("profile.nameCancel")} variant="ghost" onPress={() => setAddingPerson(false)} />
+            </>
+          ) : (
+            <Button label={t("profile.addPerson")} variant="ghost" onPress={openPersonForm} />
+          )}
         </Card>
 
+        {/* Said as they are: no row here is a control yet, so none looks like one. */}
         <Text style={styles.sectionLabel}>{t("profile.settings")}</Text>
         <Card style={styles.card}>
-          <Text style={styles.settingRow}>{t("profile.language")}</Text>
-          <Text style={styles.settingRow}>{t("profile.payment")}</Text>
-          <Text style={styles.settingRow}>{t("profile.gdprData")}</Text>
+          <Text style={styles.settingRow}>{t("profile.languageInfo")}</Text>
+          <Text style={styles.settingRow}>{t("profile.paymentInfo")}</Text>
+          <Text style={styles.settingRow}>{t("profile.gdprInfo")}</Text>
         </Card>
 
         <Text style={styles.sectionLabel}>{t("subs.title")}</Text>
@@ -249,6 +395,11 @@ const styles = StyleSheet.create({
   addPersonDesc: {
     color: tokens.color.semantic.textTertiary,
     fontSize: tokens.typography.size.caption,
+  },
+  relations: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.spacing[2],
   },
   settingRow: {
     color: tokens.color.semantic.textSecondary,
