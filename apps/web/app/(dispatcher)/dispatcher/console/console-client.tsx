@@ -34,6 +34,7 @@ import { RealMap } from "../../../../lib/maps/real-map";
 import { createClient } from "../../../../lib/supabase/client";
 import { AgentsTab } from "./agents-panel";
 import { FeedbackTab } from "./feedback-panel";
+import { TeamTab } from "./team-panel";
 import {
   agentDisplayName,
   agentPreferenceLabel,
@@ -45,7 +46,7 @@ import {
   serviceLabel,
 } from "../../../../lib/labels";
 
-type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports";
+type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports" | "team";
 
 /**
  * Every hour the console shows is Romania's, whatever the computer in
@@ -62,6 +63,7 @@ const TAB_LABEL: Record<Tab, string> = {
   messages: "Mesaje clienți",
   handover: "Predare tură",
   reports: "Rapoarte",
+  team: "Echipă",
 };
 
 // What an alert is and where it stands, as a dispatcher says it: the
@@ -173,6 +175,7 @@ const TAB_SUBTITLE: Record<Tab, string> = {
     "Ce scriu clienții despre o misiune încheiată sau anulată. Citește, sună clientul dacă e nevoie, apoi marchează mesajul ca preluat.",
   handover: "Lasă un sumar scris pentru dispecerul care preia tura după tine.",
   reports: "Câți oameni văd o ofertă și câți o plătesc, pe servicii și pe prețuri.",
+  team: "Aici dai și retragi rolul de dispecer. Fiecare dispecer are contul lui, cu numele lui: așa se știe cine a făcut fiecare lucru.",
 };
 
 const DEFAULT_TITLE = "PROTEGO — Dispecer";
@@ -443,6 +446,10 @@ export function ConsoleClient() {
   const [tab, setTab] = useState<Tab>("map");
   const [now, setNow] = useState(() => new Date());
   const [dispatcherName, setDispatcherName] = useState<string | null>(null);
+  // Who is signed in, and whether they are an admin: only an admin sees
+  // the "Echipă" tab (the server checks the same in every function it uses).
+  const [ownId, setOwnId] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   // What arrived since the dispatcher last looked at that list.
   const [arrived, setArrived] = useState<Record<ArrivalKind, number>>(NO_ARRIVALS);
@@ -524,8 +531,10 @@ export function ConsoleClient() {
     const supabase = createClient();
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
-      const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", data.user.id).single();
+      const { data: profile } = await supabase.from("profiles").select("full_name, role").eq("id", data.user.id).single();
       setDispatcherName(profile?.full_name ?? data.user.email ?? null);
+      setOwnId(data.user.id);
+      setIsAdmin(profile?.role === "admin");
     });
   }, []);
 
@@ -851,18 +860,20 @@ export function ConsoleClient() {
       </section>
 
       <nav className="mb-6 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
-        {(Object.keys(TAB_LABEL) as Tab[]).map((key) => (
-          <button
-            key={key}
-            onClick={() => selectTab(key)}
-            className={`rounded-md px-3 py-2 text-sm font-semibold ${
-              tab === key ? "bg-[var(--gold)] text-[var(--text-on-gold)]" : "text-[var(--text-secondary)]"
-            }`}
-          >
-            {TAB_LABEL[key]}
-            {tabCount[key] ? ` · ${tabCount[key]}` : ""}
-          </button>
-        ))}
+        {(Object.keys(TAB_LABEL) as Tab[])
+          .filter((key) => key !== "team" || isAdmin)
+          .map((key) => (
+            <button
+              key={key}
+              onClick={() => selectTab(key)}
+              className={`rounded-md px-3 py-2 text-sm font-semibold ${
+                tab === key ? "bg-[var(--gold)] text-[var(--text-on-gold)]" : "text-[var(--text-secondary)]"
+              }`}
+            >
+              {TAB_LABEL[key]}
+              {tabCount[key] ? ` · ${tabCount[key]}` : ""}
+            </button>
+          ))}
       </nav>
 
       <p className="mb-6 text-sm text-[var(--text-secondary)]">{TAB_SUBTITLE[tab]}</p>
@@ -881,6 +892,7 @@ export function ConsoleClient() {
       {tab === "messages" ? <FeedbackTab onChanged={checkWaitingMessages} /> : null}
       {tab === "handover" ? <HandoverTab /> : null}
       {tab === "reports" ? <ReportsTab /> : null}
+      {tab === "team" && isAdmin ? <TeamTab ownId={ownId} /> : null}
     </main>
   );
 }
