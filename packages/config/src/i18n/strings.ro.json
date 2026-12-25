@@ -123,7 +123,9 @@
       "arrived": "agent a ajuns",
       "active": "în desfășurare"
     },
-    "accompanyInsideMeta": "{{service}} · agentul intră cu tine"
+    "accompanyInsideMeta": "{{service}} · agentul intră cu tine",
+    "nameTitle": "Cum te numești?",
+    "nameDesc": "Agentul te caută după nume. Scrie-l o dată, în Profil."
   },
   "tabs": {
     "home": "Acasă",
@@ -760,7 +762,20 @@
     "subscriptions": "Abonamente",
     "view": "Vezi",
     "gdprData": "Datele mele (GDPR)",
-    "gdprActions": "export · ștergere"
+    "gdprActions": "export · ștergere",
+    "nameMissingTitle": "Cum te numești?",
+    "nameMissingBody": "Agentul te caută după nume când vine la tine.",
+    "nameLabel": "Numele tău",
+    "namePlaceholder": "Prenume Nume",
+    "nameSave": "Salvează numele",
+    "nameChange": "Schimbă numele",
+    "nameCancel": "Renunță",
+    "nameInvalid": "Scrie numele tău, de exemplu Ana Popescu.",
+    "nameSaved": "Numele a fost salvat.",
+    "nameSaveFailed": "Nu s-a salvat. Încearcă din nou.",
+    "nameLocked": "Numele tău a fost verificat de dispecerat și nu se mai poate schimba de aici.",
+    "nameVerifiedNote": "Numele a fost verificat de dispecerat. Pentru o corectură, scrie dispeceratului.",
+    "nameByOfficeNote": "Numele ți-l trece dispeceratul, la verificarea identității."
   },
   "subs": {
     "title": "Abonamente",

@@ -123,7 +123,9 @@
       "active": "in progress"
     },
     "trust": "All agents are <b>IGPR-certified</b>, vetted and insured. Every mission is monitored by the <b>PROTEGO dispatch center</b> from start to finish.",
-    "accompanyInsideMeta": "{{service}} · the agent comes in with you"
+    "accompanyInsideMeta": "{{service}} · the agent comes in with you",
+    "nameTitle": "What is your name?",
+    "nameDesc": "The agent looks for you by name. Write it once, in Profile."
   },
   "tabs": {
     "home": "Home",
@@ -760,7 +762,20 @@
     "subscriptions": "Subscriptions",
     "view": "View",
     "gdprData": "My data (GDPR)",
-    "gdprActions": "export · deletion"
+    "gdprActions": "export · deletion",
+    "nameMissingTitle": "What is your name?",
+    "nameMissingBody": "The agent looks for you by name when they come to you.",
+    "nameLabel": "Your name",
+    "namePlaceholder": "First name Last name",
+    "nameSave": "Save the name",
+    "nameChange": "Change the name",
+    "nameCancel": "Cancel",
+    "nameInvalid": "Write your name, for example Ana Popescu.",
+    "nameSaved": "The name was saved.",
+    "nameSaveFailed": "It was not saved. Try again.",
+    "nameLocked": "Your name was checked by the dispatch office and can no longer be changed from here.",
+    "nameVerifiedNote": "The name was checked by the dispatch office. For a correction, write to the dispatch office.",
+    "nameByOfficeNote": "The dispatch office writes your name, when it checks your identity."
   },
   "subs": {
     "title": "Subscriptions",
