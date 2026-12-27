@@ -124,12 +124,16 @@ export type Database = {
       }
       agents: {
         Row: {
+          application_note: string | null
+          applied_at: string | null
           badges: Json
           certificate_number: string | null
           certificate_series: string | null
           certificate_verified_at: string | null
           certificate_verified_by: string | null
           created_at: string
+          declined_at: string | null
+          declined_reason: string | null
           driving_licence_valid_until: string | null
           driving_licence_verified_at: string | null
           driving_licence_verified_by: string | null
@@ -143,12 +147,16 @@ export type Database = {
           work_phone: string | null
         }
         Insert: {
+          application_note?: string | null
+          applied_at?: string | null
           badges?: Json
           certificate_number?: string | null
           certificate_series?: string | null
           certificate_verified_at?: string | null
           certificate_verified_by?: string | null
           created_at?: string
+          declined_at?: string | null
+          declined_reason?: string | null
           driving_licence_valid_until?: string | null
           driving_licence_verified_at?: string | null
           driving_licence_verified_by?: string | null
@@ -162,12 +170,16 @@ export type Database = {
           work_phone?: string | null
         }
         Update: {
+          application_note?: string | null
+          applied_at?: string | null
           badges?: Json
           certificate_number?: string | null
           certificate_series?: string | null
           certificate_verified_at?: string | null
           certificate_verified_by?: string | null
           created_at?: string
+          declined_at?: string | null
+          declined_reason?: string | null
           driving_licence_valid_until?: string | null
           driving_licence_verified_at?: string | null
           driving_licence_verified_by?: string | null
@@ -2240,6 +2252,10 @@ export type Database = {
         Args: { p_agent_id: string }
         Returns: boolean
       }
+      apply_as_agent: {
+        Args: { p_note?: string; p_work_phone: string }
+        Returns: undefined
+      }
       cancel_mission_by_client: {
         Args: { p_mission_id: string }
         Returns: number
@@ -2540,6 +2556,10 @@ export type Database = {
       send_mission_feedback: {
         Args: { p_body: string; p_mission_id: string }
         Returns: string
+      }
+      review_agent_application: {
+        Args: { p_agent_id: string; p_approve: boolean; p_reason?: string }
+        Returns: undefined
       }
       set_person_name: {
         Args: { p_full_name: string; p_user_id: string }

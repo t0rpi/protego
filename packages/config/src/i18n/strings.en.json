@@ -1123,5 +1123,30 @@
   "push": {
     "channelName": "Missions and alerts",
     "channelDescription": "Mission offers, the steps of your mission and the dispatch office's answer to an alert."
+  },
+  "agentApply": {
+    "profileLink": "I want to work as a PROTEGO agent",
+    "title": "Work as an agent",
+    "intro": "If you are a security agent and want to work with PROTEGO, send your request from here. Your account stays an ordinary account until the company approves you.",
+    "needs": "You need a valid security agent certificate. We check it from the original and you sign the contract with the company before you get missions.",
+    "nameOnAccount": "Name on the account: {{name}}. It must be the one on the certificate.",
+    "noNameTitle": "First, your name",
+    "noNameBody": "Write your name in Profile, as it is on the certificate, then come back here.",
+    "noNameCta": "Go to Profile",
+    "phoneLabel": "The phone we call you on at work",
+    "noteLabel": "A few words about you (optional)",
+    "send": "Send the request",
+    "afterSend": "After you send it, we contact you about the certificate and the contract. You can use the app as before.",
+    "waitingTitle": "Your request is with PROTEGO",
+    "waitingBody": "We contact you about the certificate and the contract. There is nothing to do here. Once approved, the app opens on the agent's side.",
+    "declinedTitle": "The request was not accepted",
+    "declinedBodyReason": "{{reason}} You can send the request again.",
+    "declinedBody": "You can send the request again.",
+    "problemNoName": "The account has no name. Write it in Profile, then send the request.",
+    "problemPhone": "Write a whole phone number, for example 0712 345 678.",
+    "problemNote": "The text is too long. Shorten it.",
+    "problemAlready": "Your request was already sent.",
+    "problemNotClient": "This account already works with PROTEGO.",
+    "problemRetry": "The request could not be sent. Check your internet connection and try again."
   }
 }

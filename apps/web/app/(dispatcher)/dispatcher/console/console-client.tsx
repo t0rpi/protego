@@ -566,6 +566,27 @@ export function ConsoleClient() {
     };
   }, [checkWaitingMessages]);
 
+  // People who asked, from the app, to work as agents and wait for the
+  // office ("Agenți"): the certificate, then the admin's decision.
+  const [waitingAgentRequests, setWaitingAgentRequests] = useState(0);
+  const checkWaitingAgentRequests = useCallback(async () => {
+    const { count } = await createClient()
+      .from("agents")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "in_review")
+      .not("applied_at", "is", null)
+      .is("declined_at", null);
+    setWaitingAgentRequests(typeof count === "number" ? count : 0);
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(checkWaitingAgentRequests, 0);
+    const interval = setInterval(checkWaitingAgentRequests, 30000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
+  }, [checkWaitingAgentRequests]);
+
   // Clients whose identity photos wait for a decision ("Identități").
   // A client cannot book for the first time until someone looks, so the
   // number is asked as often as the messages' and shown with them.
@@ -751,6 +772,13 @@ export function ConsoleClient() {
       fresh: 0,
     },
     {
+      key: "agent-requests",
+      tab: "agents",
+      label: "Cereri de agent",
+      count: waiting === null ? null : waitingAgentRequests,
+      fresh: 0,
+    },
+    {
       key: "messages",
       tab: "messages",
       label: "Mesaje de la clienți",
@@ -764,6 +792,7 @@ export function ConsoleClient() {
     sos: waiting?.sos ?? 0,
     risk: waiting?.risk ?? 0,
     identity: waitingIdentities,
+    agents: waitingAgentRequests,
     messages: waitingMessages,
   };
 
@@ -921,7 +950,7 @@ export function ConsoleClient() {
       {tab === "sos" ? <SosTab /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
       {tab === "identity" ? <IdentityTab onChanged={checkWaitingIdentities} /> : null}
-      {tab === "agents" ? <AgentsTab /> : null}
+      {tab === "agents" ? <AgentsTab isAdmin={isAdmin} /> : null}
       {tab === "messages" ? <FeedbackTab onChanged={checkWaitingMessages} /> : null}
       {tab === "handover" ? <HandoverTab /> : null}
       {tab === "reports" ? <ReportsTab /> : null}

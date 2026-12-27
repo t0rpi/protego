@@ -85,6 +85,16 @@ Clientul își șterge contul singur, din aplicație: Profil → „Șterge cont
 - **Echipa pe rândul misiunii (din 2026-12-24).** La o misiune cu mai mulți agenți, rândul din „Misiuni cu agent” îi numește pe toți, primul fiind cel care a acceptat primul (el conduce echipa), fiecare cu numărul lui de sunat sau „fără telefon”. Detaliile misiunii arată aceiași agenți, în aceeași ordine.
 - **Ce vede agentul pe ofertă despre loc (din 2026-12-24).** Orașul și, dacă telefonul lui îi dă aplicației locația, distanța în linie dreaptă până la zona locului de întâlnire, în kilometri întregi („Oradea · aprox. 3 km în linie dreaptă”). Zona e un pătrat de aproximativ un kilometru în jurul locului; adresa exactă, punctul și numele clientului rămân ascunse până acceptă. La o misiune la care clientul nu a confirmat locul pe hartă, oferta arată doar orașul.
 
+### 6a. Cererea de agent (din 2026-12-28)
+
+Contul unui agent îl începe agentul, din aplicație: Profil → „Vreau să lucrez ca agent PROTEGO”. Trimite telefonul de lucru și, dacă vrea, câteva cuvinte. Până la aprobare contul rămâne un cont obișnuit: nu primește oferte și nu vede nimic din ce vede un agent.
+
+- **În consolă:** cererea apare în fila „Agenți”, pe rândul persoanei, cu „Cerere de agent · trimisă la …”. Numărul cererilor care așteaptă se vede pe filă și la „Ce te așteaptă”.
+- **Dispecerul** face ce face pentru orice agent: verifică atestatul după original și îl înregistrează, scrie numele ca pe atestat, trece telefonul.
+- **Doar administratorul aprobă sau respinge.** Un agent e colaborator cu contract al firmei licențiate; cine lucrează pentru firmă hotărăște firma. „Aprobă ca agent” se deschide doar când numele, atestatul verificat și telefonul sunt trecute, și se apasă după ce contractul e semnat. După aprobare contul devine de agent, iar aplicația lui se deschide pe partea de agent.
+- **Respingerea** cere un motiv, pe care persoana îl citește în aplicație; poate trimite cererea din nou.
+- Agenții introduși înainte de 28 decembrie nu au cerere și rămân cum sunt.
+
 ## 7. Plăți — vizibilitate operațională
 
 - Dispeceratul are vizibilitate asupra preautorizărilor, capturilor și refund-urilor legate de misiuni, pentru a putea răspunde la întrebări ale clienților sau agenților în timp real.

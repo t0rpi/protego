@@ -1123,5 +1123,30 @@
   "push": {
     "channelName": "Misiuni și alerte",
     "channelDescription": "Oferte de misiune, pașii misiunii tale și răspunsul dispeceratului la o alertă."
+  },
+  "agentApply": {
+    "profileLink": "Vreau să lucrez ca agent PROTEGO",
+    "title": "Lucrează ca agent",
+    "intro": "Dacă ești agent de securitate și vrei să lucrezi cu PROTEGO, trimite cererea de aici. Contul tău rămâne un cont obișnuit până când firma te aprobă.",
+    "needs": "Ai nevoie de atestat de agent de securitate valabil. Îl verificăm după original și semnezi contractul cu firma înainte să primești misiuni.",
+    "nameOnAccount": "Numele din cont: {{name}}. Trebuie să fie cel de pe atestat.",
+    "noNameTitle": "Mai întâi, numele tău",
+    "noNameBody": "Scrie-ți numele în Profil, așa cum apare pe atestat, apoi întoarce-te aici.",
+    "noNameCta": "Mergi la Profil",
+    "phoneLabel": "Telefonul pe care te sunăm la lucru",
+    "noteLabel": "Câteva cuvinte despre tine (opțional)",
+    "send": "Trimite cererea",
+    "afterSend": "După ce trimiți, te contactăm pentru atestat și contract. Poți folosi aplicația ca până acum.",
+    "waitingTitle": "Cererea ta e la PROTEGO",
+    "waitingBody": "Te contactăm pentru atestat și contract. Nu trebuie să faci nimic aici. După aprobare, aplicația se deschide pe partea de agent.",
+    "declinedTitle": "Cererea nu a fost acceptată",
+    "declinedBodyReason": "{{reason}} Poți trimite cererea din nou.",
+    "declinedBody": "Poți trimite cererea din nou.",
+    "problemNoName": "Contul nu are nume. Scrie-l în Profil, apoi trimite cererea.",
+    "problemPhone": "Scrie un număr de telefon întreg, de exemplu 0712 345 678.",
+    "problemNote": "Textul e prea lung. Scurtează-l.",
+    "problemAlready": "Cererea ta a fost deja trimisă.",
+    "problemNotClient": "Contul acesta lucrează deja cu PROTEGO.",
+    "problemRetry": "Cererea nu a putut fi trimisă. Verifică internetul și încearcă din nou."
   }
 }
