@@ -243,3 +243,5 @@ export {
 export type { MapFrameEvent, MapFrameKind, MapFrameOrder } from "./tracking/map-frame";
 export { agentApplicationProblemKey, agentApplicationState, agentApprovalMissing } from "./agents/application";
 export type { AgentApplicationState, OwnAgentRow } from "./agents/application";
+export { notificationOpenMoment, notificationTarget } from "./notifications/open-target";
+export type { NotificationOpenMoment } from "./notifications/open-target";

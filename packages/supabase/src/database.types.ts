@@ -2467,6 +2467,12 @@ export type Database = {
         }[]
       }
       missions_awaiting_charge: { Args: never; Returns: number }
+      notification_text: {
+        Args: {
+          p_event: Database["public"]["Enums"]["notification_event"]
+        }
+        Returns: string
+      }
       notify_event: {
         Args: {
           p_event: Database["public"]["Enums"]["notification_event"]
@@ -2487,6 +2493,14 @@ export type Database = {
       }
       preview_mission_overage: {
         Args: { p_additional_hours: number; p_mission_id: string }
+        Returns: Json
+      }
+      push_data: {
+        Args: {
+          p_event: Database["public"]["Enums"]["notification_event"]
+          p_mission_id: string
+          p_payload?: Json
+        }
         Returns: Json
       }
       push_message: {

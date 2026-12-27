@@ -1,9 +1,12 @@
+import { useCallback, useEffect, useRef } from "react";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
+import { notificationOpenMoment, notificationTarget } from "@protego/domain";
 import i18n from "./i18n";
 import { supabase } from "./supabase";
+import { currentAudience } from "./entrance";
 
 /**
  * The one Android channel PROTEGO's notifications arrive on. The same
@@ -97,28 +100,75 @@ export async function registerForPushNotifications(userId: string): Promise<void
 }
 
 /**
- * P2c QA fix: tapping the "new mission offer" push did nothing beyond
- * opening the app to wherever it last was — no deep link to the actual
- * offer, which was half of the founder's "vague notification" QA
- * finding (the other half was notify_event()'s message text itself,
- * fixed server-side in 20260808110001_notify_event_readable_copy.sql).
- * notify_on_mission_offer_created() already puts `offer_id` in the
- * push's data payload; this just needed a tap handler to act on it.
- * Registered once at the root layout (module lifetime, like the
- * notification handler above) — safe to call before a session exists,
- * since a tap can only happen for a notification this device actually
- * received while signed in.
+ * A tap on a notification opens its screen.
+ *
+ * What the tap opens is decided in @protego/domain
+ * (notifications/open-target.ts) from the three things a push carries:
+ * the event, the mission, the offer. Two things used to go wrong here:
+ *
+ *  - only an offer's push opened anything; "the agent has arrived" or
+ *    "mission completed" opened the app wherever it had been left;
+ *  - a tap on a notification while the app was closed opened nothing:
+ *    the tap happens before anything is listening, and navigating
+ *    before the app's screens exist does not work.
+ *
+ * So the tap that started the app is asked for once the hook mounts,
+ * every tap is remembered until the app can act on it, and acted on
+ * only when someone is signed in and at the right door. A tap never
+ * carries over into another person's session: if nobody is signed in
+ * when the app has finished starting, it is dropped.
+ *
+ * Nothing in a push is trusted beyond "which screen": the screen reads
+ * the mission or the offer from the server as the signed-in person.
  */
-export function setupNotificationNavigation(): () => void {
-  // No push notifications are delivered to the web build (see above),
-  // so there is no tap to listen for.
-  if (Platform.OS === "web") return () => {};
+const handledTaps = new Set<string>();
 
-  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response.notification.request.content.data as { offer_id?: string } | undefined;
-    if (data?.offer_id) {
-      router.push(`/agent/offer/${data.offer_id}`);
+export function useNotificationOpen(app: { starting: boolean; signedIn: boolean; doorOpen: boolean }): void {
+  const moment = notificationOpenMoment(app);
+  const momentRef = useRef(moment);
+  const waiting = useRef<string | null>(null);
+
+  const act = useCallback(() => {
+    if (!waiting.current || momentRef.current === "wait") return;
+    const target = waiting.current;
+    waiting.current = null;
+    if (momentRef.current === "go") router.push(target as Href);
+  }, []);
+
+  useEffect(() => {
+    momentRef.current = moment;
+    act();
+  }, [moment, act]);
+
+  useEffect(() => {
+    // No push notifications are delivered to the web build (see above),
+    // so there is no tap to listen for.
+    if (Platform.OS === "web") return;
+    let alive = true;
+    const take = (response: Notifications.NotificationResponse | null) => {
+      if (!alive || !response) return;
+      const tapId = response.notification.request.identifier;
+      if (handledTaps.has(tapId)) return;
+      handledTaps.add(tapId);
+      const target = notificationTarget(response.notification.request.content.data, currentAudience());
+      if (!target) return;
+      waiting.current = target;
+      act();
+    };
+    // A missing or broken native notifications module must not take the
+    // app down (same defence as the handler above).
+    try {
+      // The tap that started the app.
+      Notifications.getLastNotificationResponseAsync().then(take, () => {});
+      const subscription = Notifications.addNotificationResponseReceivedListener(take);
+      return () => {
+        alive = false;
+        subscription.remove();
+      };
+    } catch {
+      return () => {
+        alive = false;
+      };
     }
-  });
-  return () => subscription.remove();
+  }, [act]);
 }

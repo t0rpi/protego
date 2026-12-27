@@ -2,7 +2,7 @@ import "../lib/i18n";
 // Defines the task that follows a mission from the agent's pocket; the
 // phone wants it defined when the app's code is first loaded.
 import "../lib/mission-tracking";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { ActivityIndicator, Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
@@ -12,7 +12,7 @@ import { tokens, ui } from "@protego/ui";
 import { SERVER_CONFIGURED } from "../lib/supabase";
 import { AuthProvider, useAuth } from "../lib/auth-context";
 import { StripeKeyBootWarning } from "../lib/stripe-key-guard";
-import { setupNotificationNavigation } from "../lib/push";
+import { useNotificationOpen } from "../lib/push";
 import { NoticeHost } from "../lib/notice";
 import { appFonts } from "../lib/fonts";
 import { TestBuildBanner } from "../lib/test-build-banner";
@@ -43,7 +43,6 @@ installMaps();
  * payment actions require an EAS dev-client build.
  */
 export default function RootLayout() {
-  useEffect(() => setupNotificationNavigation(), []);
   // Manrope + Cinzel (design/HANDOFF.md §2). Rendering waits for them so
   // no screen flashes in the system font first; if loading ever fails
   // the app still opens, in the fallback font.
@@ -207,6 +206,13 @@ const styles = StyleSheet.create({
 function RootNavigator() {
   const { session, loading } = useAuth();
   const entrance = useEntrance(session?.user.id ?? null);
+  // A tap on a notification opens its screen (lib/push.ts): once the
+  // app has finished starting, for the signed-in person, at their door.
+  useNotificationOpen({
+    starting: loading || entrance.checking,
+    signedIn: Boolean(session),
+    doorOpen: !entrance.blocked,
+  });
 
   if (loading) {
     return <BootSpinner />;
