@@ -2466,6 +2466,15 @@ export type Database = {
         Args: { p_additional_hours: number; p_mission_id: string }
         Returns: Json
       }
+      push_message: {
+        Args: {
+          p_body: string
+          p_data?: Json
+          p_title: string
+          p_token: string
+        }
+        Returns: Json
+      }
       rate_mission: {
         Args: { p_mission_id: string; p_stars: number }
         Returns: boolean
