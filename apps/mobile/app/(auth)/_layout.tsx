@@ -18,6 +18,11 @@ import { TEST_BUILD } from "../../lib/test-build";
  * exception: there the entry point is the e-mail and password of a test
  * account, and the phone screens (which create an account for whoever
  * types a number) are not reachable at all.
+ *
+ * And the other way round: the e-mail and password screen and the
+ * sample gallery exist only in that test build and on a developer's
+ * machine. In a build that ships they are not reachable, not even by
+ * typing their address or opening a `protego://` link to them.
  */
 export default function AuthLayout() {
   return (
@@ -27,9 +32,11 @@ export default function AuthLayout() {
         <Stack.Screen name="register" />
         <Stack.Screen name="otp" />
       </Stack.Protected>
-      <Stack.Screen name="dev-login" />
+      <Stack.Protected guard={TEST_BUILD || __DEV__}>
+        <Stack.Screen name="dev-login" />
+        <Stack.Screen name="dev-gallery" />
+      </Stack.Protected>
       <Stack.Screen name="verify-identity" />
-      <Stack.Screen name="dev-gallery" />
     </Stack>
   );
 }

@@ -14,7 +14,9 @@
     "later": "I'll do this later",
     "lei": "{{amount}} lei",
     "perHour": "{{amount}} lei/h",
-    "newVersion": "A new version is available. Tap here to load it."
+    "newVersion": "A new version is available. Tap here to load it.",
+    "notConfiguredTitle": "This version cannot start",
+    "notConfiguredBody": "This version was made without the address of the PROTEGO server, so it has no one to talk to. There is nothing to do on the phone: tell the PROTEGO team, to get a working version."
   },
   "legal": {
     "licensed": "Operated by a licensed security company · Law 333/2003",
@@ -1079,5 +1081,9 @@
     "wrongClientBody": "This is a client account. The client app is at:",
     "wrongStaffBody": "This is a dispatcher or administrator account. Only PROTEGO agents sign in here.",
     "open": "Open {{host}}"
+  },
+  "push": {
+    "channelName": "Missions and alerts",
+    "channelDescription": "Mission offers, the steps of your mission and the dispatch office's answer to an alert."
   }
 }

@@ -6,11 +6,21 @@
     "orientation": "portrait",
     "scheme": "protego",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/store/icon.png",
+    "backgroundColor": "#0C0D0F",
     "web": {
       "output": "single"
     },
     "android": {
-      "package": "ro.protego.app"
+      "package": "ro.protego.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/store/adaptive-foreground.png",
+        "monochromeImage": "./assets/store/adaptive-monochrome.png",
+        "backgroundColor": "#0C0D0F"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -21,21 +31,38 @@
           "enableGooglePay": false
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/store/notification-icon.png",
+          "color": "#C9A227",
+          "defaultChannel": "protego"
+        }
+      ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "PROTEGO are nevoie de acces la galerie pentru fotografiile vehiculului.",
-          "cameraPermission": "PROTEGO are nevoie de acces la cameră pentru fotografiile vehiculului."
+          "cameraPermission": "PROTEGO folosește camera pentru fotografia actului de identitate și fotografia ta, la verificarea identității.",
+          "photosPermission": false,
+          "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "PROTEGO are nevoie de locația ta pentru a completa automat adresa de preluare."
+          "locationWhenInUsePermission": "PROTEGO folosește locația ta pentru adresa de preluare, pentru Shield și, dacă ești agent, pentru poziția ta în timpul unei misiuni."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0C0D0F",
+          "image": "./assets/store/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
