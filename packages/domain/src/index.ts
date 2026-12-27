@@ -240,3 +240,5 @@ export {
   writeMapFrameOrder,
 } from "./tracking/map-frame";
 export type { MapFrameEvent, MapFrameKind, MapFrameOrder } from "./tracking/map-frame";
+export { agentApplicationProblemKey, agentApplicationState, agentApprovalMissing } from "./agents/application";
+export type { AgentApplicationState, OwnAgentRow } from "./agents/application";

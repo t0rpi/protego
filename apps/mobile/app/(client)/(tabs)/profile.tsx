@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { PERSON_NAME_MAX, normalizePersonName } from "@protego/domain";
 import type { Database } from "@protego/supabase";
@@ -35,6 +36,7 @@ interface ProtectedPerson {
  */
 export default function ProfileScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
   const { session } = useAuth();
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [persons, setPersons] = useState<ProtectedPerson[]>([]);
@@ -342,6 +344,9 @@ export default function ProfileScreen() {
           <Text style={styles.subsDesc}>{t("subs.drumSigurDesc")}</Text>
         </Card>
 
+        {/* The way in for a person who wants to work as an agent: the
+            request is sent from here and the company approves it. */}
+        <Button label={t("agentApply.profileLink")} variant="ghost" onPress={() => router.push("/agent-application")} />
         <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
         <CloseAccount />
       </ScrollView>

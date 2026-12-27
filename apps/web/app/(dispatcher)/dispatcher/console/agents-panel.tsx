@@ -22,6 +22,7 @@ import {
   type VerifiedCertificate,
 } from "@protego/domain";
 import { createClient } from "../../../../lib/supabase/client";
+import { AgentRequest } from "./agent-request";
 import { agentDisplayName } from "../../../../lib/labels";
 
 /**
@@ -50,6 +51,11 @@ interface AgentRecord {
   licenceVerifiedBy: string | null;
   /** The number the company calls the agent on during missions (+40…); null when none is on record. */
   workPhone: string | null;
+  /** The person's own request to work as an agent, when the row began as one. */
+  appliedAt: string | null;
+  applicationNote: string | null;
+  declinedAt: string | null;
+  declinedReason: string | null;
 }
 
 /** Today's date in Romania, YYYY-MM-DD: what a licence's date is compared with. */
@@ -90,7 +96,7 @@ const ENTRY_PROBLEM: Record<CertificateEntryProblem, string> = {
 
 type Form = { agentId: string; mode: "verify" | "withdraw" } | null;
 
-export function AgentsTab() {
+export function AgentsTab({ isAdmin = false }: { isAdmin?: boolean } = {}) {
   const supabase = createClient();
   const [agents, setAgents] = useState<AgentRecord[] | null>(null);
   const [verifierNames, setVerifierNames] = useState<Record<string, string>>({});
@@ -108,7 +114,7 @@ export function AgentsTab() {
     const { data, error } = await supabase
       .from("agents")
       .select(
-        "id, status, is_available, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, driving_licence_valid_until, driving_licence_verified_at, driving_licence_verified_by, profiles(full_name), work_phone"
+        "id, status, is_available, applied_at, application_note, declined_at, declined_reason, certificate_series, certificate_number, certificate_verified_at, certificate_verified_by, driving_licence_valid_until, driving_licence_verified_at, driving_licence_verified_by, profiles(full_name), work_phone"
       )
       .order("created_at", { ascending: true });
     if (error || !data) {
@@ -130,6 +136,10 @@ export function AgentsTab() {
       licenceVerifiedAt: row.driving_licence_verified_at,
       licenceVerifiedBy: row.driving_licence_verified_by,
       workPhone: row.work_phone ?? null,
+      appliedAt: row.applied_at ?? null,
+      applicationNote: row.application_note ?? null,
+      declinedAt: row.declined_at ?? null,
+      declinedReason: row.declined_reason ?? null,
     }));
     setAgents(records);
 
@@ -311,6 +321,23 @@ export function AgentsTab() {
                   </td>
                   <td className="py-3 pr-4 text-xs text-[var(--text-secondary)]">
                     {ACCOUNT_STATUS_LABEL[agent.status] ?? agent.status}
+                    {agent.appliedAt && agent.status === "in_review" ? (
+                      <AgentRequest
+                        request={{
+                          id: agent.id,
+                          label: agentDisplayName(agent.fullName, agent.id),
+                          appliedAt: agent.appliedAt,
+                          note: agent.applicationNote,
+                          declinedAt: agent.declinedAt,
+                          declinedReason: agent.declinedReason,
+                          hasName: Boolean(agent.fullName?.trim()),
+                          certificateVerified: agent.certificate !== null,
+                          hasPhone: Boolean(agent.workPhone),
+                        }}
+                        isAdmin={isAdmin}
+                        onChanged={load}
+                      />
+                    ) : null}
                     {agent.status === "active" ? ` · ${agent.isAvailable ? "disponibil" : "indisponibil"}` : ""}
                   </td>
                   <td className="py-3 pr-4">
