@@ -6,6 +6,7 @@ import { bookingServicePath, bookingSituationPath, isNightPricingWindow } from "
 import { CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { useIdentityStatus } from "../../../lib/identity";
 import { ACTIVE_MISSION_STATUSES } from "../../../lib/mission-status";
 import { fetchServicePricing, homePrices, type ServicePricing } from "../../../lib/home-prices";
 import { HomeView } from "../../../screens/client/HomeView";
@@ -29,6 +30,10 @@ export default function ClientHomeScreen() {
   >(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [activeMission, setActiveMission] = useState<{ id: string; status: string } | null>(null);
+  // Whether the identity photos are waiting for the office or were
+  // refused: the card on Home says which, instead of asking again.
+  const identity = useIdentityStatus(session?.user.id);
+  const refreshIdentity = identity.refresh;
   // undefined: not read yet. The prices on the cards come from these
   // settings and from nowhere else; a card whose service has no usable
   // row is shown without a price.
@@ -77,7 +82,8 @@ export default function ClientHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadProfile();
-    }, [loadProfile])
+      void refreshIdentity();
+    }, [loadProfile, refreshIdentity])
   );
 
   const loadPricing = useCallback(async () => {
@@ -159,6 +165,8 @@ export default function ClientHomeScreen() {
       city={PILOT_CITY}
       activeMission={activeMission}
       needsIdentityCheck={Boolean(profile && profile.verification_level < 2)}
+      identityPending={identity.state === "pending"}
+      identityRejected={identity.state === "rejected"}
       needsName={Boolean(profile && profile.verification_level < 2 && !profile.full_name?.trim())}
       onWriteName={() => router.push("/profile")}
       servicePrices={prices.services}

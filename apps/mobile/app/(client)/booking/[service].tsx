@@ -18,6 +18,7 @@ import {
   awaitsPersonChoice,
   bookingPreview,
   computeRiskLevel,
+  mayCompleteBooking,
   bookingStepPosition,
   formatMoneyShort,
   isPositionGoodForPickup,
@@ -77,6 +78,7 @@ import {
 import { supabase } from "../../../lib/supabase";
 import { mapLabels } from "../../../lib/maps";
 import { useAuth } from "../../../lib/auth-context";
+import { useIdentityStatus } from "../../../lib/identity";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { AbandonBooking } from "../../../lib/abandon-booking";
 import { BookingFooter } from "../../../lib/booking-footer";
@@ -171,6 +173,19 @@ export default function BookingWizardScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
+  // Where the client stands with the identity check. The server
+  // confirms a mission only for an approved identity, and it confirms
+  // the moment the money is held: so the last step does not hold money
+  // (or send the request) before the check allows it. While the photos
+  // wait for the office, this asks again by itself.
+  const identity = useIdentityStatus(session?.user.id, { watch: true });
+  const refreshIdentity = identity.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      // Back from the identity screen: what was just sent counts at once.
+      void refreshIdentity();
+    }, [refreshIdentity])
+  );
   const {
     service,
     duration,
@@ -1630,6 +1645,9 @@ export default function BookingWizardScreen() {
     // The button is off until then; this is the same rule, for any
     // other way of getting here.
     if (!isThreatAnswered(hasKnownThreat)) return;
+    // And the identity check (see `identity` above): no money is held,
+    // and no request leaves, before it allows it.
+    if (identity.state === null || !mayCompleteBooking(identity.state, expectsReview)) return;
 
     const { value: scheduledAt, error: scheduleError } = resolveScheduledAt();
     if (scheduleError) {
@@ -2955,6 +2973,32 @@ export default function BookingWizardScreen() {
 
             {error ? <Text style={s.error}>{error}</Text> : null}
 
+            {/* The identity check, once, before the first mission. */}
+            {identity.state === "none" || identity.state === "rejected" ? (
+              <View style={local.identityGate}>
+                <Banner
+                  tone="warn"
+                  title={t(identity.state === "rejected" ? "booking.identityRejectedTitle" : "booking.identityNeededTitle")}
+                >
+                  {identity.state === "rejected"
+                    ? identity.note
+                      ? t("idv.rejectedBodyReason", { reason: identity.note })
+                      : t("idv.rejectedBody")
+                    : t("booking.identityNeededBody")}
+                </Banner>
+                <Button
+                  label={t(identity.state === "rejected" ? "booking.identityRejectedCta" : "booking.identityNeededCta")}
+                  variant="ghost"
+                  onPress={() => router.push("/verify-identity")}
+                />
+              </View>
+            ) : null}
+            {identity.state === "pending" ? (
+              <Banner tone="review" title={t("booking.identityPendingTitle")}>
+                {t(expectsReview ? "booking.identityPendingThreatBody" : "booking.identityPendingBody")}
+              </Banner>
+            ) : null}
+
             <View style={s.grow} />
             {isThreatAnswered(hasKnownThreat) ? null : (
               <Text style={[s.note, local.centerText]}>{t("booking.threatUnanswered")}</Text>
@@ -2970,7 +3014,11 @@ export default function BookingWizardScreen() {
                     : t("booking.reviewNoPriceCta")
               }
               busy={busy}
-              disabled={!isThreatAnswered(hasKnownThreat)}
+              disabled={
+                !isThreatAnswered(hasKnownThreat) ||
+                identity.state === null ||
+                !mayCompleteBooking(identity.state, expectsReview)
+              }
               onPress={() => goToQuote(expectsReview || !fullPreview ? null : fullPreview.hold)}
             />
             <Text style={[s.note, local.centerText]}>
@@ -3047,6 +3095,8 @@ const CONTEXT_KIND_LABEL: Record<ContextKind, string> = {
 };
 
 const local = StyleSheet.create({
+  // The identity notice and the button that leads to the photos.
+  identityGate: { gap: tokens.spacing[2] },
   returnChoice: { marginTop: tokens.spacing[2], gap: tokens.spacing[1] },
   // The pickup of a ride, on one row with "Schimbă".
   pickupRow: {

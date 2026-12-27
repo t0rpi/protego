@@ -40,6 +40,17 @@ Dispeceratul este singurul punct uman care: asignează misiuni manual, monitoriz
 - **Regulă necondiționată:** aceste misiuni **nu se confirmă niciodată automat** — un dispecer trebuie să evalueze explicit și să decidă asignarea (sau să solicite informații suplimentare clientului înainte de a decide).
 - Dacă dispecerul consideră că informațiile disponibile sunt insuficiente pentru o decizie sigură, poate contacta clientul direct înainte de alocare.
 
+### 4a. Verificarea identității clientului (din 2026-12-27)
+
+Un client rezervă prima dată doar după ce dispeceratul i-a verificat identitatea (nivel 2). Clientul trimite din aplicație o fotografie a cărții de identitate și una cu fața lui; cererea apare în consolă, în fila „Identități”, iar numărul celor care așteaptă se vede și sus, la „Ce te așteaptă”.
+
+- **Cum se verifică.** „Arată fotografiile”, apoi dispecerul se uită dacă actul se vede întreg și clar, dacă e în termen și dacă persoana din fotografie e cea din act. Verificarea o face un om; nimic nu e comparat de un program și aplicația nu îi spune clientului altceva.
+- **Numele.** Înainte de aprobare, numele din cont trebuie să fie cel de pe act, prenume și nume („Scrie numele de pe act” / „Corectează numele după act”). Fără el nu se poate aproba. După aprobare clientul nu își mai poate schimba numele din aplicație.
+- **Aprobare / refuz.** „Aprobă identitatea” îl trece pe client la nivelul 2 și el poate rezerva imediat. „Refuză…” cere un motiv dintr-o listă scurtă sau scris de dispecer; clientul citește motivul în aplicație și poate face fotografiile din nou. Cine a hotărât și când rămâne înregistrat.
+- **Fotografiile sunt private.** Se deschid doar la cerere, prin legături care expiră după două minute, și dispar de pe ecran după hotărâre. Nu se copiază, nu se salvează și nu se trimit mai departe.
+- **Risc ridicat.** La o cerere cu amenințare cunoscută clientul poate trimite cererea imediat ce a trimis fotografiile; dispecerul le verifică în timpul apelului, înainte de confirmare (serverul nu confirmă o misiune pentru un client neverificat).
+- **De stabilit cu avocatul (GDPR):** cât timp se păstrează fotografiile după hotărâre și temeiul prelucrării. Până atunci nu se șterge nimic automat.
+
 ## 5. Alerte Shield (nivel gratuit)
 
 - Utilizatorii Shield (fără misiune plătită activă) pot genera: SOS direct, expirare Walk With Me fără check-in, activare manuală a partajării locației către cercul de încredere.
