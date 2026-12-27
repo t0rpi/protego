@@ -43,6 +43,10 @@ interface HomeViewProps {
   activeMission: { status: string } | null;
   /** True until the client has passed identity verification (level 2). */
   needsIdentityCheck: boolean;
+  /** The photos were sent and the office has not decided yet: the card says so instead of asking again. */
+  identityPending?: boolean;
+  /** The office refused the last photos: the card asks for them again. */
+  identityRejected?: boolean;
   /** The account has no name yet and the client may write it: the agent looks for the client by name. */
   needsName?: boolean;
   onWriteName?: () => void;
@@ -139,6 +143,8 @@ export function HomeView({
   city,
   activeMission,
   needsIdentityCheck,
+  identityPending = false,
+  identityRejected = false,
   needsName = false,
   onWriteName,
   servicePrices,
@@ -271,7 +277,9 @@ export function HomeView({
               <ServiceCard
                 size="md"
                 title={t("idv.title")}
-                description={t("home.idvDesc")}
+                description={t(
+                  identityPending ? "home.idvPendingDesc" : identityRejected ? "home.idvRejectedDesc" : "home.idvDesc"
+                )}
                 icon={<Ionicons name="id-card-outline" size={22} color={tokens.color.base.goldHi} />}
                 trailing={chevron}
                 onPress={onVerifyIdentity}

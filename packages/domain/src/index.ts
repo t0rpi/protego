@@ -60,6 +60,14 @@ export {
   MINIMUM_VERIFICATION_LEVEL_TO_CONFIRM_MISSION,
 } from "./verification/rules";
 export type { VerificationGateInput } from "./verification/rules";
+export {
+  IDENTITY_REFUSAL_REASONS,
+  identityPhotoPath,
+  identityState,
+  mayCompleteBooking,
+  photoFileExtension,
+} from "./verification/identity";
+export type { IdentityState, LatestIdentityRequest } from "./verification/identity";
 
 export {
   computeQuote,

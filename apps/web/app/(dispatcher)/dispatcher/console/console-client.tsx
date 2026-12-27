@@ -34,6 +34,7 @@ import { RealMap } from "../../../../lib/maps/real-map";
 import { createClient } from "../../../../lib/supabase/client";
 import { AgentsTab } from "./agents-panel";
 import { FeedbackTab } from "./feedback-panel";
+import { IdentityTab } from "./identity-panel";
 import { TeamTab } from "./team-panel";
 import {
   agentDisplayName,
@@ -46,7 +47,7 @@ import {
   serviceLabel,
 } from "../../../../lib/labels";
 
-type Tab = "map" | "sos" | "risk" | "agents" | "messages" | "handover" | "reports" | "team";
+type Tab = "map" | "sos" | "risk" | "identity" | "agents" | "messages" | "handover" | "reports" | "team";
 
 /**
  * Every hour the console shows is Romania's, whatever the computer in
@@ -59,6 +60,7 @@ const TAB_LABEL: Record<Tab, string> = {
   map: "Misiuni",
   sos: "Alerte SOS",
   risk: "Risc ridicat",
+  identity: "Identități",
   agents: "Agenți",
   messages: "Mesaje clienți",
   handover: "Predare tură",
@@ -168,7 +170,9 @@ function arrivalsLine(arrived: Record<ArrivalKind, number>): string | null {
 const TAB_SUBTITLE: Record<Tab, string> = {
   map: "Fiecare misiune plătită ajunge aici. O trimiți agenților, apoi o urmărești până se încheie.",
   sos: "Preia alerta, sună imediat, bifează pașii protocolului, apoi închide cu jurnal completat.",
-  risk: "Sună clientul, verifică identitatea (nivel 2), apoi decide individual — confirmă sau refuză.",
+  risk: "Sună clientul, verifică identitatea (nivel 2, în „Identități”), apoi decide individual — confirmă sau refuză.",
+  identity:
+    "Un client rezervă prima dată doar după ce i-ai verificat identitatea. Uită-te la fotografia actului și la fotografia lui, apoi aprobă sau refuză cu un motiv.",
   agents:
     "Un agent primește oferte doar după ce i-ai verificat atestatul profesional după original. Seria și numărul înregistrate aici sunt arătate clientului la care merge agentul. Tot aici înregistrezi permisul de conducere: fără el, agentul nu primește misiuni la care conduce.",
   messages:
@@ -562,6 +566,26 @@ export function ConsoleClient() {
     };
   }, [checkWaitingMessages]);
 
+  // Clients whose identity photos wait for a decision ("Identități").
+  // A client cannot book for the first time until someone looks, so the
+  // number is asked as often as the messages' and shown with them.
+  const [waitingIdentities, setWaitingIdentities] = useState(0);
+  const checkWaitingIdentities = useCallback(async () => {
+    const { count } = await createClient()
+      .from("identity_verifications")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending");
+    setWaitingIdentities(typeof count === "number" ? count : 0);
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(checkWaitingIdentities, 0);
+    const interval = setInterval(checkWaitingIdentities, 30000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
+  }, [checkWaitingIdentities]);
+
   // What is waiting, asked for here, in the shell, every five seconds,
   // whichever tab is open (dispatcher pass, 2026-12-23). Until now each
   // tab watched only its own list: an SOS rang only for a dispatcher who
@@ -720,6 +744,13 @@ export function ConsoleClient() {
       fresh: arrived.incident,
     },
     {
+      key: "identity",
+      tab: "identity",
+      label: "Identități de verificat",
+      count: waiting === null ? null : waitingIdentities,
+      fresh: 0,
+    },
+    {
       key: "messages",
       tab: "messages",
       label: "Mesaje de la clienți",
@@ -732,6 +763,7 @@ export function ConsoleClient() {
     map: (waiting?.queue ?? 0) + (waiting?.active ?? 0),
     sos: waiting?.sos ?? 0,
     risk: waiting?.risk ?? 0,
+    identity: waitingIdentities,
     messages: waitingMessages,
   };
 
@@ -888,6 +920,7 @@ export function ConsoleClient() {
       ) : null}
       {tab === "sos" ? <SosTab /> : null}
       {tab === "risk" ? <HighRiskTab /> : null}
+      {tab === "identity" ? <IdentityTab onChanged={checkWaitingIdentities} /> : null}
       {tab === "agents" ? <AgentsTab /> : null}
       {tab === "messages" ? <FeedbackTab onChanged={checkWaitingMessages} /> : null}
       {tab === "handover" ? <HandoverTab /> : null}

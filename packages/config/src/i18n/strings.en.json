@@ -50,15 +50,28 @@
   },
   "idv": {
     "title": "Identity verification",
-    "intro": "Level 2 — required before your first confirmed mission. It protects our agents and you.",
-    "idCard": "ID card",
-    "idCardDesc": "Photograph the front of your ID — data is read automatically",
-    "selfie": "Verification selfie",
-    "selfieDesc": "Automatically compared with your ID photo",
-    "uploaded": "Uploaded",
-    "pending": "In progress…",
-    "finish": "Finish verification",
-    "done": "Identity verified. Welcome!"
+    "intro": "Once, before your first mission: a photo of your identity card and a photo of your face. That is how we know whom we protect, and the agent knows whom to look for.",
+    "idCard": "Identity card",
+    "idCardDesc": "Photograph the front of the card: whole, sharp, no glare.",
+    "selfie": "Your photo",
+    "selfieDesc": "A photo of your face, in good light, without sunglasses.",
+    "finish": "Send for checking",
+    "takeIdCard": "Photograph the card",
+    "takeSelfie": "Take a photo of yourself",
+    "retake": "Take another",
+    "idCardTaken": "The photo of the identity card",
+    "selfieTaken": "Your photo",
+    "whoSees": "Only the PROTEGO dispatch office sees the photos. A person checks them, not a program.",
+    "pendingTitle": "The photos have reached the dispatch office",
+    "pendingBody": "A person from our team checks them. There is nothing you need to do: when it is done, you see it here and you can book.",
+    "verifiedTitle": "Identity verified",
+    "verifiedBody": "There is nothing more to do. The check is done only once.",
+    "rejectedTitle": "The photos could not be accepted",
+    "rejectedBodyReason": "{{reason}} Take them again and send them.",
+    "rejectedBody": "Take them again and send them.",
+    "cameraRefused": "The app is not allowed to use the camera. Allow the camera for PROTEGO in the phone's settings, then try again.",
+    "photoFailed": "The photo did not reach us. Check your internet connection and try again.",
+    "sendFailed": "We could not send the photos for checking. Check your internet connection and try again."
   },
   "home": {
     "question": "What do you need to do?",
@@ -115,7 +128,7 @@
     "hourlyDesc": "An agent stays by your side for as long as you need: a few hours, an evening or a day.",
     "activeMissionTitle": "You have an active mission",
     "activeMissionCta": "View mission",
-    "idvDesc": "Required before your first confirmed mission.",
+    "idvDesc": "Once, before your first mission.",
     "status": {
       "review": "under review",
       "confirmed": "confirmed",
@@ -127,7 +140,9 @@
     "trust": "All agents are <b>IGPR-certified</b>, vetted and insured. Every mission is monitored by the <b>PROTEGO dispatch center</b> from start to finish.",
     "accompanyInsideMeta": "{{service}} · the agent comes in with you",
     "nameTitle": "What is your name?",
-    "nameDesc": "The agent looks for you by name. Write it once, in Profile."
+    "nameDesc": "The agent looks for you by name. Write it once, in Profile.",
+    "idvPendingDesc": "The photos are at the dispatch office, being checked.",
+    "idvRejectedDesc": "The photos were not accepted. Tap to take them again."
   },
   "tabs": {
     "home": "Home",
@@ -485,7 +500,15 @@
     "returnFailed": "We could not measure the way back. Choose the address again or go back to the pickup address.",
     "returnNeeded": "Write the address you go back to, to continue.",
     "optionRoundTripElsewhere": "round trip, back to {{address}}",
-    "roundTripRatePending": "price of the way back: once you choose the address"
+    "roundTripRatePending": "price of the way back: once you choose the address",
+    "identityNeededTitle": "First, the identity check",
+    "identityNeededBody": "Before your first mission we check your identity, once: a photo of the card and one of you. What you chose here stays.",
+    "identityNeededCta": "Verify identity",
+    "identityRejectedTitle": "The photos could not be accepted",
+    "identityRejectedCta": "Take the photos again",
+    "identityPendingTitle": "Your identity is being checked",
+    "identityPendingBody": "The photos are at the dispatch office. Stay here: the button below opens when the check is done.",
+    "identityPendingThreatBody": "The photos are at the dispatch office. You can send the request: the dispatcher checks them when calling you."
   },
   "quote": {
     "estimateNote": "Estimate. The amount is pre-authorized on your card and captured only when the mission ends.",

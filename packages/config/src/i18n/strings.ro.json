@@ -50,15 +50,28 @@
   },
   "idv": {
     "title": "Verificarea identității",
-    "intro": "Nivelul 2 — obligatoriu înainte de prima misiune confirmată. Îi protejează pe agenții noștri și pe tine.",
-    "idCard": "Carte de identitate",
-    "idCardDesc": "Fotografiază fața CI — datele se citesc automat",
-    "selfie": "Selfie de verificare",
-    "selfieDesc": "Se compară automat cu fotografia din CI",
-    "uploaded": "Încărcat",
-    "pending": "În curs…",
-    "finish": "Finalizează verificarea",
-    "done": "Identitate verificată. Bine ai venit!"
+    "intro": "O singură dată, înainte de prima misiune: o fotografie a cărții tale de identitate și una cu fața ta. Așa știm pe cine protejăm, iar agentul știe la cine vine.",
+    "idCard": "Cartea de identitate",
+    "idCardDesc": "Fotografiază fața actului: întreg, clar, fără reflexii.",
+    "selfie": "Fotografia ta",
+    "selfieDesc": "O fotografie cu fața ta, la lumină, fără ochelari de soare.",
+    "finish": "Trimite la verificare",
+    "takeIdCard": "Fotografiază actul",
+    "takeSelfie": "Fă-ți o fotografie",
+    "retake": "Fă alta",
+    "idCardTaken": "Fotografia actului de identitate",
+    "selfieTaken": "Fotografia ta",
+    "whoSees": "Fotografiile le vede doar dispeceratul PROTEGO. Le verifică un om, nu un program.",
+    "pendingTitle": "Fotografiile au ajuns la dispecerat",
+    "pendingBody": "Le verifică un om din echipa noastră. Nu trebuie să faci nimic: când e gata, vezi aici și poți rezerva.",
+    "verifiedTitle": "Identitate verificată",
+    "verifiedBody": "Nu mai trebuie să faci nimic. Verificarea se face o singură dată.",
+    "rejectedTitle": "Fotografiile nu au putut fi acceptate",
+    "rejectedBodyReason": "{{reason}} Fă-le din nou și trimite-le.",
+    "rejectedBody": "Fă-le din nou și trimite-le.",
+    "cameraRefused": "Aplicația nu are voie să folosească camera. Permite camera pentru PROTEGO din setările telefonului, apoi încearcă din nou.",
+    "photoFailed": "Fotografia nu a ajuns la noi. Verifică internetul și încearcă din nou.",
+    "sendFailed": "Nu am putut trimite fotografiile la verificare. Verifică internetul și încearcă din nou."
   },
   "home": {
     "question": "Ce ai de făcut?",
@@ -116,7 +129,7 @@
     "trust": "Toți agenții sunt <b>atestați IGPR</b>, verificați și asigurați. Misiune monitorizată de <b>dispeceratul PROTEGO</b> de la început până la final.",
     "activeMissionTitle": "Ai o misiune activă",
     "activeMissionCta": "Vezi misiunea",
-    "idvDesc": "Obligatorie înainte de prima misiune confirmată.",
+    "idvDesc": "O singură dată, înainte de prima misiune.",
     "status": {
       "review": "în verificare",
       "confirmed": "confirmată",
@@ -127,7 +140,9 @@
     },
     "accompanyInsideMeta": "{{service}} · agentul intră cu tine",
     "nameTitle": "Cum te numești?",
-    "nameDesc": "Agentul te caută după nume. Scrie-l o dată, în Profil."
+    "nameDesc": "Agentul te caută după nume. Scrie-l o dată, în Profil.",
+    "idvPendingDesc": "Fotografiile sunt la dispecerat, în verificare.",
+    "idvRejectedDesc": "Fotografiile nu au fost acceptate. Atinge ca să le faci din nou."
   },
   "tabs": {
     "home": "Acasă",
@@ -485,7 +500,15 @@
     "returnFailed": "Nu am putut măsura drumul de întoarcere. Alege din nou adresa sau întoarce-te la adresa de plecare.",
     "returnNeeded": "Scrie adresa la care te întorci, ca să continui.",
     "optionRoundTripElsewhere": "dus-întors, înapoi la {{address}}",
-    "roundTripRatePending": "prețul întoarcerii: după ce alegi adresa"
+    "roundTripRatePending": "prețul întoarcerii: după ce alegi adresa",
+    "identityNeededTitle": "Mai întâi, verificarea identității",
+    "identityNeededBody": "Înainte de prima misiune îți verificăm identitatea, o singură dată: o fotografie a actului și una cu tine. Ce ai ales aici rămâne.",
+    "identityNeededCta": "Verifică identitatea",
+    "identityRejectedTitle": "Fotografiile nu au putut fi acceptate",
+    "identityRejectedCta": "Fă fotografiile din nou",
+    "identityPendingTitle": "Identitatea ta e în verificare",
+    "identityPendingBody": "Fotografiile sunt la dispecerat. Rămâi aici: butonul de mai jos se deschide când verificarea e gata.",
+    "identityPendingThreatBody": "Fotografiile sunt la dispecerat. Poți trimite cererea: dispecerul le verifică atunci când te sună."
   },
   "quote": {
     "estimateNote": "Estimare. Suma se preautorizează pe card și se încasează doar la finalul misiunii.",

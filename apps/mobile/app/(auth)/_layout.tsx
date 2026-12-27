@@ -36,7 +36,6 @@ export default function AuthLayout() {
         <Stack.Screen name="dev-login" />
         <Stack.Screen name="dev-gallery" />
       </Stack.Protected>
-      <Stack.Screen name="verify-identity" />
     </Stack>
   );
 }
