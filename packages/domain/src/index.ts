@@ -231,3 +231,12 @@ export { formatWorkPhone, normalizeWorkPhone, workPhoneCallUrl } from "./agents/
 export { PERSON_NAME_MAX, PERSON_NAME_MIN, hasFirstAndFamilyName, normalizePersonName } from "./people/person-name";
 export { closeAccountProblem, closeAccountProblemKey } from "./account/close-account";
 export type { CloseAccountProblem } from "./account/close-account";
+export {
+  isMapFrameAddress,
+  MAP_FRAME_VERSION,
+  readMapFrameEvent,
+  readMapFrameOrder,
+  writeMapFrameEvent,
+  writeMapFrameOrder,
+} from "./tracking/map-frame";
+export type { MapFrameEvent, MapFrameKind, MapFrameOrder } from "./tracking/map-frame";

@@ -20,6 +20,7 @@ import { NewVersionBanner } from "../lib/new-version-banner";
 import { useEntrance, WrongEntrance } from "../lib/entrance";
 import { installWebHead } from "../lib/web-head";
 import { installMaps } from "../lib/maps";
+import { isMapFramePath, MapFrame } from "../lib/map-frame";
 
 // Web only: the home-screen icon and name (lib/web-head.ts).
 installWebHead();
@@ -46,6 +47,12 @@ export default function RootLayout() {
   // no screen flashes in the system font first; if loading ever fails
   // the app still opens, in the fallback font.
   const [fontsLoaded, fontError] = useFonts(appFonts);
+
+  // The map page the installed app shows in a frame (lib/map-frame.tsx):
+  // a browser address with nothing of the app around it.
+  if (Platform.OS === "web" && isMapFramePath()) {
+    return <MapFrame />;
+  }
 
   // A build made without the server's address (lib/supabase.ts).
   if (!SERVER_CONFIGURED) {

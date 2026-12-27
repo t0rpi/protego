@@ -19,6 +19,9 @@
       "android": {
         "image": "latest",
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_MAP_FRAME_URL": "https://app.protegoapp.ro/map-frame"
       }
     },
     "preview": {
@@ -26,7 +29,8 @@
       "distribution": "internal",
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_TEST_BUILD": "1"
+        "EXPO_PUBLIC_TEST_BUILD": "1",
+        "EXPO_PUBLIC_MAP_FRAME_URL": "https://app.protegoapp.ro/map-frame"
       },
       "android": {
         "image": "latest",
