@@ -6,6 +6,7 @@ import type { Database } from "@protego/supabase";
 import { Badge, Button, Card, CardSkeleton, Chip, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
+import { CloseAccount } from "../../../lib/close-account";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { PERSON_RELATION_KEY } from "../../../lib/enum-labels";
 
@@ -342,6 +343,7 @@ export default function ProfileScreen() {
         </Card>
 
         <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
+        <CloseAccount />
       </ScrollView>
     </View>
   );

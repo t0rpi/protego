@@ -817,7 +817,20 @@
     "personRemoveFailed": "Nu s-a șters. Încearcă din nou.",
     "languageInfo": "Limba aplicației: română.",
     "paymentInfo": "Plata: cu cardul, la fiecare rezervare. Suma se blochează la rezervare și se încasează la final.",
-    "gdprInfo": "Datele mele (GDPR): copia datelor și ștergerea contului sunt în lucru."
+    "gdprInfo": "Datele mele (GDPR): contul se șterge de aici, de jos. O copie a datelor tale o primești la cerere, de la dispecerat.",
+    "closeLink": "Șterge contul",
+    "closeTitle": "Ștergi contul?",
+    "closeErased": "Se șterg: numele tău, numărul de telefon și e-mailul cu care intri, fotografiile de identitate, cardul ținut minte, persoanele pentru care ai rezervat, adresele salvate și cercul de încredere.",
+    "closeKept": "Rămân în evidența noastră, fără numele și telefonul tău: misiunile făcute și plățile lor, cât cere legea.",
+    "closeFinal": "Nu se poate anula. Dacă vei vrea din nou PROTEGO, îți faci un cont nou.",
+    "closeConfirm": "Șterge contul definitiv",
+    "closeCancel": "Renunță",
+    "closeOpenMission": "Ai o misiune în desfășurare sau în verificare. Contul se poate șterge după ce se încheie sau după ce o anulezi.",
+    "closePendingPayment": "Ai o plată care încă nu s-a încheiat. Contul se poate șterge după ce se încheie.",
+    "closeOpenAlert": "Ai o alertă pe care dispeceratul nu a închis-o încă. Contul se poate șterge după ce e închisă.",
+    "closeNotClient": "Contul acesta nu se șterge din aplicație. Vorbește cu dispeceratul.",
+    "closeRetry": "Nu am putut termina ștergerea. Verifică internetul și apasă din nou: reia de unde a rămas.",
+    "closeDone": "Contul tău a fost șters."
   },
   "subs": {
     "title": "Abonamente",
