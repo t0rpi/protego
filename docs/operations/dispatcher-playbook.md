@@ -87,13 +87,15 @@ Clientul își șterge contul singur, din aplicație: Profil → „Șterge cont
 
 ### 6a. Cererea de agent (din 2026-12-28)
 
-Contul unui agent îl începe agentul, din aplicație: Profil → „Vreau să lucrez ca agent PROTEGO”. Trimite telefonul de lucru și, dacă vrea, câteva cuvinte. Până la aprobare contul rămâne un cont obișnuit: nu primește oferte și nu vede nimic din ce vede un agent.
+Contul unui agent îl începe agentul, din aplicația agenților. Sunt două aplicații făcute din același cod (hotărâre din 2026-12-28): „PROTEGO” pentru clienți și „PROTEGO Agent” pentru agenți, la fel ca cele două adrese de pe web. Cine intră în aplicația agenților cu un cont care nu e încă de agent vede direct cererea: își scrie numele și prenumele ca pe atestat, telefonul de lucru și, dacă vrea, câteva cuvinte. Aplicația clienților nu oferă cererea. Până la aprobare contul rămâne un cont obișnuit: nu primește oferte și nu vede nimic din ce vede un agent; în aplicația agenților vede doar „Cererea ta e la PROTEGO” și butonul „Verifică din nou”.
 
 - **În consolă:** cererea apare în fila „Agenți”, pe rândul persoanei, cu „Cerere de agent · trimisă la …”. Numărul cererilor care așteaptă se vede pe filă și la „Ce te așteaptă”.
 - **Dispecerul** face ce face pentru orice agent: verifică atestatul după original și îl înregistrează, scrie numele ca pe atestat, trece telefonul.
-- **Doar administratorul aprobă sau respinge.** Un agent e colaborator cu contract al firmei licențiate; cine lucrează pentru firmă hotărăște firma. „Aprobă ca agent” se deschide doar când numele, atestatul verificat și telefonul sunt trecute, și se apasă după ce contractul e semnat. După aprobare contul devine de agent, iar aplicația lui se deschide pe partea de agent.
+- **Doar administratorul aprobă sau respinge.** Un agent e colaborator cu contract al firmei licențiate; cine lucrează pentru firmă hotărăște firma. „Aprobă ca agent” se deschide doar când numele, atestatul verificat și telefonul sunt trecute, și se apasă după ce contractul e semnat. După aprobare contul devine de agent; persoana apasă „Verifică din nou” (sau deschide din nou aplicația) și aplicația agenților se deschide pe misiuni.
 - **Respingerea** cere un motiv, pe care persoana îl citește în aplicație; poate trimite cererea din nou.
 - Agenții introduși înainte de 28 decembrie nu au cerere și rămân cum sunt.
+- Un cont de agent nu se folosește în aplicația clienților (îi spune să folosească „PROTEGO Agent”), iar un cont de dispecer sau de administrator nu intră în aplicația agenților.
+- Firmele de securitate partenere nu se înscriu din aplicație în faza 1; vin mai târziu, cu marketplace-ul.
 
 ## 7. Plăți — vizibilitate operațională
 

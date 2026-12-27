@@ -19,3 +19,14 @@
  * the launch-gate checklist, next to EXPO_PUBLIC_DEMO_TOOLS.
  */
 export const TEST_BUILD = process.env.EXPO_PUBLIC_TEST_BUILD === "1";
+
+/**
+ * "Cont nou" with an e-mail and a password, next to the test sign-in.
+ * The real way in is the phone number with a code by SMS, and that
+ * stays off until there is an SMS provider (founder, 2026-12-27). Until
+ * then the builds that go on the team's phones let a person make an
+ * account from nothing, the way a real client or agent would. It is
+ * NOT set on the public test link: a link anyone can open must not let
+ * a stranger make an account. Never in a store build.
+ */
+export const TEST_SIGNUP = TEST_BUILD && process.env.EXPO_PUBLIC_TEST_SIGNUP === "1";

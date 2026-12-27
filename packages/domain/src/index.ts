@@ -207,7 +207,7 @@ export { bookingStepPosition, bookingSteps, nextBookingStep, previousBookingStep
 export type { BookingStep } from "./missions/booking-steps";
 export { pickupRowState } from "./missions/pickup-row";
 export type { PickupRowInput, PickupRowState } from "./missions/pickup-row";
-export { audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
+export { audienceForBuild, audienceForHost, entranceHost, entranceVerdict } from "./entrance/audience";
 export type { Audience, EntranceVerdict } from "./entrance/audience";
 export { agentTeamRole, isNotTeamLeadRefusal, isTeamMission, teamProgress } from "./missions/team";
 export type { AgentTeamRole, TeamProgress } from "./missions/team";
@@ -230,6 +230,7 @@ export { offerDistanceKm } from "./agents/offer-distance";
 export { formatWorkPhone, normalizeWorkPhone, workPhoneCallUrl } from "./agents/work-phone";
 export { PERSON_NAME_MAX, PERSON_NAME_MIN, hasFirstAndFamilyName, normalizePersonName } from "./people/person-name";
 export { closeAccountProblem, closeAccountProblemKey } from "./account/close-account";
+export { TEST_SIGNUP_PASSWORD_MIN, normalizeSignupEmail, testSignupProblemKey } from "./account/test-signup";
 export type { CloseAccountProblem } from "./account/close-account";
 export {
   isMapFrameAddress,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audienceForHost, entranceHost, entranceVerdict } from "./audience";
+import { audienceForHost, entranceHost, entranceVerdict, audienceForBuild } from "./audience";
 
 describe("audienceForHost", () => {
   it("reads the door from the first label of the address", () => {
@@ -66,5 +66,20 @@ describe("entranceVerdict", () => {
     expect(entranceVerdict("client", null)).toEqual({ allowed: true });
     expect(entranceVerdict("agent", undefined)).toEqual({ allowed: true });
     expect(entranceVerdict("agent", "")).toEqual({ allowed: true });
+  });
+});
+
+describe("audienceForBuild", () => {
+  it("reads the two apps", () => {
+    expect(audienceForBuild("client")).toBe("client");
+    expect(audienceForBuild("agent")).toBe("agent");
+    expect(audienceForBuild(" Agent ")).toBe("agent");
+  });
+
+  it("is one door for both when the build says nothing it knows", () => {
+    expect(audienceForBuild(undefined)).toBe("any");
+    expect(audienceForBuild(null)).toBe("any");
+    expect(audienceForBuild("")).toBe("any");
+    expect(audienceForBuild("dispatcher")).toBe("any");
   });
 });

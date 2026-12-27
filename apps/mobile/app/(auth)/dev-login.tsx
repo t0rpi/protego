@@ -15,6 +15,7 @@ import { supabase } from "../../lib/supabase";
 import { authStyles } from "../../lib/auth-styles";
 import { BrandLockup } from "../../lib/brand-lockup";
 import { currentAudience } from "../../lib/entrance";
+import { TEST_SIGNUP } from "../../lib/test-build";
 
 /**
  * Dev/QA-only entry point: email+password sign-in for seeded test accounts
@@ -56,8 +57,16 @@ export default function DevLoginScreen() {
   }
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !loading;
-  // At the agents' door (agent.<domain>) the screen says so.
+  // At the agents' door (agent.<domain>, or the agents' app) the screen says so.
   const forAgents = currentAudience() === "agent";
+  // Where a new account can be made (the phone builds, lib/test-build.ts) the words say that too.
+  const introKey = TEST_SIGNUP
+    ? forAgents
+      ? "testLogin.introAgentPhone"
+      : "testLogin.introPhone"
+    : forAgents
+      ? "testLogin.introAgent"
+      : "testLogin.intro";
 
   return (
     <KeyboardAvoidingView
@@ -67,7 +76,7 @@ export default function DevLoginScreen() {
       <ScrollView contentContainerStyle={authStyles.container} keyboardShouldPersistTaps="handled">
         <BrandLockup tag={forAgents ? t("entrance.agentTag") : undefined} />
         <Text style={authStyles.title}>{t(forAgents ? "testLogin.titleAgent" : "testLogin.title")}</Text>
-        <Text style={authStyles.intro}>{t(forAgents ? "testLogin.introAgent" : "testLogin.intro")}</Text>
+        <Text style={authStyles.intro}>{t(introKey)}</Text>
 
         <View>
           <Text style={authStyles.label}>{t("testLogin.email")}</Text>
@@ -119,6 +128,16 @@ export default function DevLoginScreen() {
             <Text style={authStyles.buttonText}>{t("testLogin.submit")}</Text>
           )}
         </Pressable>
+
+        {TEST_SIGNUP ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push("/dev-signup")}
+            style={{ alignItems: "center", padding: 12 }}
+          >
+            <Text style={authStyles.linkText}>{t("testLogin.newAccount")}</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

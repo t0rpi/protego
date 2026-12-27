@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { TEST_BUILD } from "../../lib/test-build";
+import { TEST_BUILD, TEST_SIGNUP } from "../../lib/test-build";
 
 /**
  * Auth group layout. Explicit `initialRouteName` + declared screens
@@ -23,6 +23,10 @@ import { TEST_BUILD } from "../../lib/test-build";
  * sample gallery exist only in that test build and on a developer's
  * machine. In a build that ships they are not reachable, not even by
  * typing their address or opening a `protego://` link to them.
+ *
+ * "Cont nou" with an e-mail and a password is narrower still: only the
+ * test builds made for the team's phones have it (TEST_SIGNUP), not the
+ * public test link, where a stranger must not be able to make an account.
  */
 export default function AuthLayout() {
   return (
@@ -35,6 +39,9 @@ export default function AuthLayout() {
       <Stack.Protected guard={TEST_BUILD || __DEV__}>
         <Stack.Screen name="dev-login" />
         <Stack.Screen name="dev-gallery" />
+      </Stack.Protected>
+      <Stack.Protected guard={TEST_SIGNUP}>
+        <Stack.Screen name="dev-signup" />
       </Stack.Protected>
     </Stack>
   );

@@ -73,3 +73,15 @@ export function entranceVerdict(audience: Audience, role: string | null | undefi
   if (role === "agent") return { allowed: true };
   return { allowed: false, accountKind: role === "client" ? "client" : "staff" };
 }
+
+/**
+ * Which door an installed app is. There are two apps built from the
+ * same code, "PROTEGO" for clients and "PROTEGO Agent" for agents
+ * (decision of 2026-12-28), and the build says which one it is. A build
+ * that says nothing, or something else, is one door for both, as on a
+ * developer's machine.
+ */
+export function audienceForBuild(setting: string | null | undefined): Audience {
+  const said = (setting ?? "").trim().toLowerCase();
+  return said === "client" || said === "agent" ? said : "any";
+}

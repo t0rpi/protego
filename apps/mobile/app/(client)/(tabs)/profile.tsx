@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardSkeleton, Chip, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { CloseAccount } from "../../../lib/close-account";
+import { currentAudience } from "../../../lib/entrance";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { PERSON_RELATION_KEY } from "../../../lib/enum-labels";
 
@@ -344,9 +345,13 @@ export default function ProfileScreen() {
           <Text style={styles.subsDesc}>{t("subs.drumSigurDesc")}</Text>
         </Card>
 
-        {/* The way in for a person who wants to work as an agent: the
-            request is sent from here and the company approves it. */}
-        <Button label={t("agentApply.profileLink")} variant="ghost" onPress={() => router.push("/agent-application")} />
+        {/* The way in for a person who wants to work as an agent, where
+            one app serves both. With two apps (and at the two web
+            addresses) the request is made in the agents' own, so the
+            clients' app does not offer it. */}
+        {currentAudience() === "any" ? (
+          <Button label={t("agentApply.profileLink")} variant="ghost" onPress={() => router.push("/agent-application")} />
+        ) : null}
         <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
         <CloseAccount />
       </ScrollView>

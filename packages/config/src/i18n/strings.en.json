@@ -1109,16 +1109,19 @@
     "submit": "Sign in",
     "wrong": "The e-mail or the password is not correct.",
     "titleAgent": "Sign in to your agent account",
-    "introAgent": "This is the agents' entrance, in the test version of the PROTEGO app. Only an agent account we gave you can sign in."
+    "introAgent": "This is the agents' entrance, in the test version of the PROTEGO app. Only an agent account we gave you can sign in.",
+    "introPhone": "This is a test version of the PROTEGO app. Sign in with your account or make a new one.",
+    "introAgentPhone": "This is the PROTEGO agents' app, in a test version. Sign in with your account or make a new one; you send the agent request after you sign in.",
+    "newAccount": "No account? Make one"
   },
   "entrance": {
     "agentTag": "Agent",
     "wrongAgentTitle": "This is an agent account",
     "wrongAgentBody": "The client app is not used with an agent account. Agents sign in at:",
     "wrongClientTitle": "Only agents sign in here",
-    "wrongClientBody": "This is a client account. The client app is at:",
     "wrongStaffBody": "This is a dispatcher or administrator account. Only PROTEGO agents sign in here.",
-    "open": "Open {{host}}"
+    "open": "Open {{host}}",
+    "wrongAgentBodyApp": "The client app is not used with an agent account. Agents use the PROTEGO Agent app."
   },
   "push": {
     "channelName": "Missions and alerts",
@@ -1147,6 +1150,32 @@
     "problemNote": "The text is too long. Shorten it.",
     "problemAlready": "Your request was already sent.",
     "problemNotClient": "This account already works with PROTEGO.",
-    "problemRetry": "The request could not be sent. Check your internet connection and try again."
+    "problemRetry": "The request could not be sent. Check your internet connection and try again.",
+    "introDoor": "If you are a security agent and want to work with PROTEGO, send your request from here. The app opens once the company approves you.",
+    "nameLabel": "First and family name, as on the certificate",
+    "problemNameDoor": "Write your first and family name, as on the certificate.",
+    "waitingBodyDoor": "We contact you about the certificate and the contract. There is nothing to do here. Once approved, press “Check again” and the app opens.",
+    "lookAgain": "Check again",
+    "afterSendDoor": "After you send it, we contact you about the certificate and the contract.",
+    "clientHintWeb": "Are you a PROTEGO client? The client app is at:",
+    "clientHintApp": "Are you a PROTEGO client? Clients use the PROTEGO app, not this one."
+  },
+  "testSignup": {
+    "title": "New account",
+    "intro": "Write your e-mail address and choose a password. You sign in with them every time.",
+    "introAgent": "Write your e-mail address and choose a password. After you sign in, you send the agent request.",
+    "passwordHint": "At least 8 characters.",
+    "submit": "Make the account",
+    "haveAccount": "I already have an account",
+    "sentTitle": "Check your e-mail",
+    "sentBody": "We sent a link to {{email}}. Press it, then come back here and sign in with the e-mail and the password. If the address already has an account, sign in with it.",
+    "toSignIn": "Go to sign-in",
+    "problemEmail": "Write a whole e-mail address, for example name@example.com.",
+    "problemPassword": "The password is too short or too simple. Choose one of at least 8 characters.",
+    "problemExists": "This address already has an account. Sign in with it.",
+    "problemNoMail": "The account could not be made: the test server cannot send the confirmation e-mail right now. Tell the PROTEGO team.",
+    "problemClosed": "New accounts are turned off on the test server. Tell the PROTEGO team.",
+    "problemWait": "Too many tries. Try again in a few minutes.",
+    "problemRetry": "The account could not be made. Check your internet and try again."
   }
 }
