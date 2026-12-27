@@ -13,7 +13,11 @@
  *    it is;
  *  - every other build carries no live payment key, so a test build can
  *    never take real money;
- *  - a build that says which app it is says "client" or "agent".
+ *  - a build that says which app it is says "client" or "agent";
+ *  - a build that ships has the Firebase file (GOOGLE_SERVICES_JSON,
+ *    a file setting): without it the phone never gets a notification,
+ *    and an agent who is never told about an offer cannot work. A test
+ *    build without it is made, with a note that says so.
  *
  * It prints the names of the settings, never their values.
  *
@@ -36,6 +40,9 @@ const TEST_SWITCHES = [
   "EXPO_PUBLIC_DEV_GALLERY",
   "EXPO_PUBLIC_TEST_SIGNUP",
 ] as const;
+
+/** The Firebase project's google-services.json, given to the build service as a file setting. */
+const FIREBASE_FILE = "GOOGLE_SERVICES_JSON";
 
 /** Which of the two apps a build is: "PROTEGO" for clients, "PROTEGO Agent" for agents. */
 const APP_AUDIENCE = "EXPO_PUBLIC_APP_AUDIENCE";
@@ -75,6 +82,11 @@ export function buildEnvProblems(env: Env, profile: string | undefined): string[
         `${APP_AUDIENCE} is not set: a build that ships is either the clients' app or the agents' app.`
       );
     }
+    if (!value(FIREBASE_FILE)) {
+      problems.push(
+        `${FIREBASE_FILE} is not set: a build that ships must be able to receive notifications.`
+      );
+    }
     for (const name of TEST_SWITCHES) {
       if (value(name) === "1")
         problems.push(`${name} is on: a test switch must never be in the build that ships.`);
@@ -92,6 +104,17 @@ export function buildEnvProblems(env: Env, profile: string | undefined): string[
   return problems;
 }
 
+/** What is worth knowing about a build that is made anyway. Empty: nothing. */
+export function buildEnvNotes(env: Env, profile: string | undefined): string[] {
+  const notes: string[] = [];
+  if (!isShippingProfile(profile) && !(env[FIREBASE_FILE] ?? "").trim()) {
+    notes.push(
+      `${FIREBASE_FILE} is not set: this build works, but its phone will not receive notifications.`
+    );
+  }
+  return notes;
+}
+
 function selfTest(): void {
   const good = {
     EXPO_PUBLIC_SUPABASE_URL: "https://example.invalid",
@@ -100,7 +123,8 @@ function selfTest(): void {
   };
   const live = { ...good, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_x" };
   const client = { EXPO_PUBLIC_APP_AUDIENCE: "client" };
-  const shipClient = { ...live, ...client };
+  const firebase = { GOOGLE_SERVICES_JSON: "/build/secrets/google-services.json" };
+  const shipClient = { ...live, ...client, ...firebase };
   const cases: [string, Env, string | undefined, number][] = [
     [
       "a test build with everything set passes",
@@ -126,7 +150,12 @@ function selfTest(): void {
     ["so is a development build", live, "development", 1],
     ["and a build with no profile name", live, undefined, 1],
     ["the shipping build with the live key passes", shipClient, "production", 0],
-    ["the shipping build with a test payment key is refused", { ...good, ...client }, "production", 1],
+    [
+      "the shipping build with a test payment key is refused",
+      { ...good, ...client, ...firebase },
+      "production",
+      1,
+    ],
     [
       "the shipping build with the test switch is refused",
       { ...shipClient, EXPO_PUBLIC_TEST_BUILD: "1" },
@@ -151,22 +180,60 @@ function selfTest(): void {
       "production",
       0,
     ],
-    ["the agents' shipping build passes too", { ...live, EXPO_PUBLIC_APP_AUDIENCE: "agent" }, "production-agent", 0],
+    [
+      "the agents' shipping build passes too",
+      { ...live, ...firebase, EXPO_PUBLIC_APP_AUDIENCE: "agent" },
+      "production-agent",
+      0,
+    ],
     [
       "and is held to the same rules as the clients' one",
-      { ...good, EXPO_PUBLIC_APP_AUDIENCE: "agent", EXPO_PUBLIC_TEST_BUILD: "1" },
+      { ...good, ...firebase, EXPO_PUBLIC_APP_AUDIENCE: "agent", EXPO_PUBLIC_TEST_BUILD: "1" },
       "production-agent",
       2,
     ],
-    ["a shipping build that does not say which app it is, is refused", live, "production", 1],
-    ["a test build may say nothing: one door for both", { ...good, EXPO_PUBLIC_TEST_BUILD: "1" }, "development", 0],
+    [
+      "a shipping build that does not say which app it is, is refused",
+      { ...live, ...firebase },
+      "production",
+      1,
+    ],
+    [
+      "a shipping build without the Firebase file is refused",
+      { ...live, ...client },
+      "production",
+      1,
+    ],
+    [
+      "so is the agents', and a blank path counts as missing",
+      { ...live, EXPO_PUBLIC_APP_AUDIENCE: "agent", GOOGLE_SERVICES_JSON: "  " },
+      "production-agent",
+      1,
+    ],
+    ["a test build without the Firebase file is made", good, "preview", 0],
+    [
+      "a test build may say nothing: one door for both",
+      { ...good, EXPO_PUBLIC_TEST_BUILD: "1" },
+      "development",
+      0,
+    ],
     [
       "a test build for the agents' phones passes",
-      { ...good, EXPO_PUBLIC_TEST_BUILD: "1", EXPO_PUBLIC_TEST_SIGNUP: "1", EXPO_PUBLIC_APP_AUDIENCE: "agent" },
+      {
+        ...good,
+        EXPO_PUBLIC_TEST_BUILD: "1",
+        EXPO_PUBLIC_TEST_SIGNUP: "1",
+        EXPO_PUBLIC_APP_AUDIENCE: "agent",
+      },
       "preview-agent",
       0,
     ],
-    ["an app name it does not know is refused", { ...good, EXPO_PUBLIC_APP_AUDIENCE: "agents" }, "preview", 1],
+    [
+      "an app name it does not know is refused",
+      { ...good, EXPO_PUBLIC_APP_AUDIENCE: "agents" },
+      "preview",
+      1,
+    ],
   ];
   let failed = 0;
   for (const [name, env, profile, expected] of cases) {
@@ -184,7 +251,27 @@ function selfTest(): void {
   const quiet = !said.includes("pk_live_x") && !said.includes("example.invalid");
   if (!quiet) failed += 1;
   console.log(`${quiet ? "ok  " : "FAIL"} the messages name the settings and never show a value`);
-  console.log(`${cases.length + 1 - failed}/${cases.length + 1} passed`);
+  // The note about notifications: said for a test build without the file, and only then.
+  const noteCases: [string, Env, string | undefined, number][] = [
+    ["a test build without the Firebase file gets the note", good, "preview", 1],
+    ["with the file there is nothing to note", { ...good, ...firebase }, "preview-agent", 0],
+    [
+      "a shipping build gets no note: it is refused instead",
+      { ...live, ...client },
+      "production",
+      0,
+    ],
+  ];
+  for (const [name, env, profile, expected] of noteCases) {
+    const notes = buildEnvNotes(env, profile);
+    const ok = notes.length === expected && !notes.join(" ").includes("/build/secrets");
+    if (!ok) failed += 1;
+    console.log(
+      `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` (expected ${expected}, got ${notes.length})`}`
+    );
+  }
+  const total = cases.length + 1 + noteCases.length;
+  console.log(`${total - failed}/${total} passed`);
   if (failed > 0) process.exit(1);
 }
 
@@ -204,4 +291,5 @@ if (process.argv.includes("--self-test")) {
     process.exit(1);
   }
   console.log(`PROTEGO: build settings for profile "${profile ?? "unnamed"}" look right.`);
+  for (const note of buildEnvNotes(process.env, profile)) console.log(`PROTEGO: note - ${note}`);
 }

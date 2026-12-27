@@ -26,6 +26,8 @@ function settingsOf(config: { plugins?: unknown[] }, name: string): Record<strin
   return Array.isArray(found) ? ((found[1] ?? {}) as Record<string, unknown>) : {};
 }
 
+const FIREBASE = "/build/secrets/google-services.json";
+
 const client = configFor(base, appVariant("client"));
 const agent = configFor(base, appVariant("agent"));
 const both = configFor(base, appVariant(undefined));
@@ -81,8 +83,31 @@ const checks: [string, boolean][] = [
       ),
   ],
   [
+    "without the Firebase file no build names one",
+    client.android?.googleServicesFile === undefined &&
+      agent.android?.googleServicesFile === undefined,
+  ],
+  [
+    "with it, each app's build points at the file the build service gave",
+    configFor(base, "client", FIREBASE).android?.googleServicesFile === FIREBASE &&
+      configFor(base, "agent", FIREBASE).android?.googleServicesFile === FIREBASE &&
+      configFor(base, "both", FIREBASE).android?.googleServicesFile === FIREBASE,
+  ],
+  [
+    "and keeps everything else of that app",
+    configFor(base, "agent", FIREBASE).android?.package === "ro.protego.agent" &&
+      configFor(base, "agent", FIREBASE).name === "PROTEGO Agent" &&
+      configFor(base, "client", FIREBASE).android?.package === "ro.protego.app",
+  ],
+  [
+    "a blank path is no file",
+    configFor(base, "client", "  ").android?.googleServicesFile === undefined,
+  ],
+  [
     "app.json itself is not changed by any of this",
-    base.name === "PROTEGO" && base.android.package === "ro.protego.app",
+    base.name === "PROTEGO" &&
+      base.android.package === "ro.protego.app" &&
+      !("googleServicesFile" in base.android),
   ],
 ];
 
