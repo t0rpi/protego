@@ -11,7 +11,7 @@
     "web": "expo start --web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types scripts/check-build-env.mts --self-test",
+    "test": "node --experimental-strip-types scripts/check-build-env.mts --self-test && node --experimental-strip-types scripts/check-app-variants.mts",
     "eas-build-pre-install": "node --experimental-strip-types scripts/check-build-env.mts"
   },
   "dependencies": {

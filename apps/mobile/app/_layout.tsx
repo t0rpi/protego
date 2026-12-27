@@ -18,6 +18,7 @@ import { appFonts } from "../lib/fonts";
 import { TestBuildBanner } from "../lib/test-build-banner";
 import { NewVersionBanner } from "../lib/new-version-banner";
 import { useEntrance, WrongEntrance } from "../lib/entrance";
+import { AgentApplicationView } from "../lib/agent-application";
 import { installWebHead } from "../lib/web-head";
 import { installMaps } from "../lib/maps";
 import { isMapFramePath, MapFrame } from "../lib/map-frame";
@@ -231,7 +232,14 @@ function RootNavigator() {
         </Stack>
       </View>
       {entrance.checking ? <BootSpinner /> : null}
-      {entrance.blocked ? <WrongEntrance accountKind={entrance.accountKind} /> : null}
+      {/* The only ordinary account ever stopped is one at the agents'
+          door. It is not sent away: this is where a person asks to work
+          as an agent and waits for the company's answer. */}
+      {!entrance.blocked ? null : entrance.accountKind === "client" ? (
+        <AgentApplicationView atDoor onApproved={entrance.recheck} />
+      ) : (
+        <WrongEntrance accountKind={entrance.accountKind} />
+      )}
     </>
   );
 }

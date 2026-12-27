@@ -30,6 +30,8 @@
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_TEST_BUILD": "1",
+        "EXPO_PUBLIC_TEST_SIGNUP": "1",
+        "EXPO_PUBLIC_APP_AUDIENCE": "client",
         "EXPO_PUBLIC_MAP_FRAME_URL": "https://app.protegoapp.ro/map-frame"
       },
       "android": {
@@ -37,14 +39,37 @@
         "buildType": "apk"
       }
     },
+    "preview-agent": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_TEST_BUILD": "1",
+        "EXPO_PUBLIC_TEST_SIGNUP": "1",
+        "EXPO_PUBLIC_APP_AUDIENCE": "agent",
+        "EXPO_PUBLIC_MAP_FRAME_URL": "https://app.protegoapp.ro/map-frame"
+      }
+    },
     "production": {
       "extends": "base",
       "environment": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_APP_AUDIENCE": "client"
+      }
+    },
+    "production-agent": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_APP_AUDIENCE": "agent"
+      }
     }
   },
   "submit": {
     "production": {
+      "android": {
+        "track": "internal"
+      }
+    },
+    "production-agent": {
       "android": {
         "track": "internal"
       }

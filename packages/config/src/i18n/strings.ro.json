@@ -1109,16 +1109,19 @@
     "submit": "Intră",
     "wrong": "E-mailul sau parola nu sunt corecte.",
     "titleAgent": "Intră în contul de agent",
-    "introAgent": "Aceasta e intrarea agenților, în versiunea de test a aplicației PROTEGO. Se intră doar cu un cont de agent primit de la noi."
+    "introAgent": "Aceasta e intrarea agenților, în versiunea de test a aplicației PROTEGO. Se intră doar cu un cont de agent primit de la noi.",
+    "introPhone": "Aceasta e o versiune de test a aplicației PROTEGO. Intră cu contul tău sau fă-ți unul nou.",
+    "introAgentPhone": "Aceasta e aplicația agenților PROTEGO, în versiune de test. Intră cu contul tău sau fă-ți unul nou; cererea de agent o trimiți după ce intri.",
+    "newAccount": "Nu ai cont? Fă-ți unul"
   },
   "entrance": {
     "agentTag": "Agent",
     "wrongAgentTitle": "Acesta e un cont de agent",
     "wrongAgentBody": "Aplicația pentru clienți nu se folosește cu un cont de agent. Agenții intră la adresa:",
     "wrongClientTitle": "Aici intră doar agenții",
-    "wrongClientBody": "Contul acesta e de client. Aplicația pentru clienți e la adresa:",
     "wrongStaffBody": "Contul acesta e de dispecer sau de administrator. Aici intră doar agenții PROTEGO.",
-    "open": "Deschide {{host}}"
+    "open": "Deschide {{host}}",
+    "wrongAgentBodyApp": "Aplicația pentru clienți nu se folosește cu un cont de agent. Agenții folosesc aplicația PROTEGO Agent."
   },
   "push": {
     "channelName": "Misiuni și alerte",
@@ -1147,6 +1150,32 @@
     "problemNote": "Textul e prea lung. Scurtează-l.",
     "problemAlready": "Cererea ta a fost deja trimisă.",
     "problemNotClient": "Contul acesta lucrează deja cu PROTEGO.",
-    "problemRetry": "Cererea nu a putut fi trimisă. Verifică internetul și încearcă din nou."
+    "problemRetry": "Cererea nu a putut fi trimisă. Verifică internetul și încearcă din nou.",
+    "introDoor": "Dacă ești agent de securitate și vrei să lucrezi cu PROTEGO, trimite cererea de aici. Aplicația se deschide după ce firma te aprobă.",
+    "nameLabel": "Numele și prenumele, ca pe atestat",
+    "problemNameDoor": "Scrie numele și prenumele, ca pe atestat.",
+    "waitingBodyDoor": "Te contactăm pentru atestat și contract. Nu trebuie să faci nimic aici. După aprobare, apasă „Verifică din nou” și aplicația se deschide.",
+    "lookAgain": "Verifică din nou",
+    "afterSendDoor": "După ce trimiți, te contactăm pentru atestat și contract.",
+    "clientHintWeb": "Ești client PROTEGO? Aplicația pentru clienți e la adresa:",
+    "clientHintApp": "Ești client PROTEGO? Pentru clienți e aplicația PROTEGO, nu aceasta."
+  },
+  "testSignup": {
+    "title": "Cont nou",
+    "intro": "Scrie adresa ta de e-mail și alege o parolă. Cu ele intri de fiecare dată.",
+    "introAgent": "Scrie adresa ta de e-mail și alege o parolă. După ce intri, trimiți cererea de agent.",
+    "passwordHint": "Cel puțin 8 caractere.",
+    "submit": "Fă contul",
+    "haveAccount": "Am deja cont",
+    "sentTitle": "Verifică e-mailul",
+    "sentBody": "Am trimis un link la {{email}}. Apasă-l, apoi întoarce-te aici și intră cu e-mailul și parola. Dacă adresa are deja cont, intră direct cu el.",
+    "toSignIn": "Mergi la intrare",
+    "problemEmail": "Scrie o adresă de e-mail întreagă, de exemplu nume@exemplu.ro.",
+    "problemPassword": "Parola e prea scurtă sau prea simplă. Alege una de cel puțin 8 caractere.",
+    "problemExists": "Adresa aceasta are deja cont. Intră cu el.",
+    "problemNoMail": "Contul nu a putut fi făcut: serverul de test nu poate trimite acum e-mailul de confirmare. Spune echipei PROTEGO.",
+    "problemClosed": "Conturile noi sunt oprite pe serverul de test. Spune echipei PROTEGO.",
+    "problemWait": "Prea multe încercări. Mai încearcă peste câteva minute.",
+    "problemRetry": "Contul nu a putut fi făcut. Verifică internetul și încearcă din nou."
   }
 }
