@@ -1034,7 +1034,9 @@
     "locationForOffersTitle": "The app does not have your location",
     "locationForOffersBody": "Without it, offers show only the city, not how far the meeting place is. Your position stays on the phone while you are not on a mission.",
     "locationForOffersAllow": "Allow location",
-    "locationForOffersSettingsHint": "If no question appears, allow location for PROTEGO in the settings of the phone or of the browser."
+    "locationForOffersSettingsHint": "If no question appears, allow location for PROTEGO in the settings of the phone or of the browser.",
+    "pocketTitle": "PROTEGO · mission under way",
+    "pocketBody": "Your position is sent to the dispatch office and to the client until the mission ends."
   },
   "dispatcher": {
     "navMap": "Missions",

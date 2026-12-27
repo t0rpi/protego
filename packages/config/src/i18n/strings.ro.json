@@ -1034,7 +1034,9 @@
     "locationForOffersTitle": "Aplicația nu are locația ta",
     "locationForOffersBody": "Fără ea, ofertele îți arată doar orașul, nu și cât de departe e locul de întâlnire. Poziția rămâne pe telefon cât nu ești într-o misiune.",
     "locationForOffersAllow": "Permite locația",
-    "locationForOffersSettingsHint": "Dacă nu apare nicio întrebare, permite locația pentru PROTEGO din setările telefonului sau ale browserului."
+    "locationForOffersSettingsHint": "Dacă nu apare nicio întrebare, permite locația pentru PROTEGO din setările telefonului sau ale browserului.",
+    "pocketTitle": "PROTEGO · misiune în desfășurare",
+    "pocketBody": "Poziția ta e trimisă dispeceratului și clientului până se încheie misiunea."
   },
   "dispatcher": {
     "navMap": "Misiuni",

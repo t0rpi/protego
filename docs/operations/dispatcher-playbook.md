@@ -40,6 +40,10 @@ Dispeceratul este singurul punct uman care: asignează misiuni manual, monitoriz
 - **Regulă necondiționată:** aceste misiuni **nu se confirmă niciodată automat** — un dispecer trebuie să evalueze explicit și să decidă asignarea (sau să solicite informații suplimentare clientului înainte de a decide).
 - Dacă dispecerul consideră că informațiile disponibile sunt insuficiente pentru o decizie sigură, poate contacta clientul direct înainte de alocare.
 
+### 2a. Poziția agentului cu telefonul în buzunar (din 2026-12-27, aplicația instalată pe Android)
+
+Între „pe drum” și sfârșitul misiunii, telefonul agentului trimite poziția și cu ecranul stins sau cu altă aplicație în față. Cât timp o trimite, pe telefon stă o notificare: „PROTEGO · misiune în desfășurare”. Se oprește singură când misiunea se încheie sau e anulată și când agentul închide aplicația. Cere doar permisiunea de locație „cât timp folosești aplicația”, nu „tot timpul”. Dacă pe hartă semnul agentului nu se mai mișcă mult timp, sună agentul: fie a închis aplicația, fie telefonul nu are semnal. În browser și pe iPhone poziția pleacă, deocamdată, doar cu ecranul misiunii deschis.
+
 ### 4a. Verificarea identității clientului (din 2026-12-27)
 
 Un client rezervă prima dată doar după ce dispeceratul i-a verificat identitatea (nivel 2). Clientul trimite din aplicație o fotografie a cărții de identitate și una cu fața lui; cererea apare în consolă, în fila „Identități”, iar numărul celor care așteaptă se vede și sus, la „Ce te așteaptă”.
