@@ -14,7 +14,9 @@
     "later": "Fac asta mai târziu",
     "lei": "{{amount}} lei",
     "perHour": "{{amount}} lei/h",
-    "newVersion": "Există o versiune nouă. Atinge aici ca să o încarci."
+    "newVersion": "Există o versiune nouă. Atinge aici ca să o încarci.",
+    "notConfiguredTitle": "Această versiune nu poate porni",
+    "notConfiguredBody": "Versiunea aceasta a fost făcută fără adresa serverului PROTEGO, așa că nu are cu cine vorbi. Nu e nimic de făcut pe telefon: spune-i echipei PROTEGO, ca să primești o versiune bună."
   },
   "legal": {
     "licensed": "Operat de o firmă de pază licențiată · Lege 333/2003",
@@ -1079,5 +1081,9 @@
     "wrongClientBody": "Contul acesta e de client. Aplicația pentru clienți e la adresa:",
     "wrongStaffBody": "Contul acesta e de dispecer sau de administrator. Aici intră doar agenții PROTEGO.",
     "open": "Deschide {{host}}"
+  },
+  "push": {
+    "channelName": "Misiuni și alerte",
+    "channelDescription": "Oferte de misiune, pașii misiunii tale și răspunsul dispeceratului la o alertă."
   }
 }

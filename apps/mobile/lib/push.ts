@@ -2,7 +2,35 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { router } from "expo-router";
+import i18n from "./i18n";
 import { supabase } from "./supabase";
+
+/**
+ * The one Android channel PROTEGO's notifications arrive on. The same
+ * name is in app.json (the notifications plugin's `defaultChannel`).
+ */
+export const PUSH_CHANNEL_ID = "protego";
+
+/**
+ * Android only. From Android 13 the phone does not even ask "allow
+ * notifications?" until the app has a channel, and no push token is
+ * given without one (Expo's notifications guide). So the channel is
+ * made first, every time: making it again changes nothing but its name
+ * and description. Its importance is the highest: a mission offer has a
+ * time limit and must come up over whatever is on the screen, with
+ * sound. Android lets the person lower that in the phone's settings.
+ */
+async function ensureAndroidChannel(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await Notifications.setNotificationChannelAsync(PUSH_CHANNEL_ID, {
+    name: i18n.t("push.channelName"),
+    description: i18n.t("push.channelDescription"),
+    importance: Notifications.AndroidImportance.MAX,
+    sound: "default",
+    vibrationPattern: [0, 250, 250, 250],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+}
 
 // Founder QA (2026-08-04): this runs unconditionally at module scope
 // (imported from auth-context.tsx, mounted at the root layout), so a
@@ -47,6 +75,7 @@ export async function registerForPushNotifications(userId: string): Promise<void
   if (Platform.OS === "web") return;
 
   try {
+    await ensureAndroidChannel();
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== "granted") {

@@ -1,27 +1,49 @@
 {
   "cli": {
     "version": ">= 21.0.0",
-    "appVersionSource": "local"
+    "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "node": "22.14.0",
+      "pnpm": "9.15.4",
+      "android": {
+        "image": "latest"
+      }
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
+      "environment": "development",
       "android": {
+        "image": "latest",
         "buildType": "apk"
       }
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_TEST_BUILD": "1"
+      },
       "android": {
+        "image": "latest",
         "buildType": "apk"
       }
     },
     "production": {
+      "extends": "base",
+      "environment": "production",
       "autoIncrement": true
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
   }
 }

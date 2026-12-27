@@ -11,7 +11,8 @@
     "web": "expo start --web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"no tests yet — apps/mobile\" && exit 0"
+    "test": "node --experimental-strip-types scripts/check-build-env.mts --self-test",
+    "eas-build-pre-install": "node --experimental-strip-types scripts/check-build-env.mts"
   },
   "dependencies": {
     "@expo-google-fonts/cinzel": "^0.4.2",
@@ -34,7 +35,9 @@
     "expo-notifications": "~57.0.8",
     "expo-router": "~57.0.8",
     "expo-secure-store": "~57.0.1",
+    "expo-splash-screen": "~57.0.5",
     "expo-status-bar": "~57.0.1",
+    "expo-system-ui": "~57.0.1",
     "i18next": "^26.3.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",

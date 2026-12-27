@@ -1,9 +1,12 @@
 import "../lib/i18n";
-import { useEffect } from "react";
-import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { useEffect, type ReactNode } from "react";
+import { ActivityIndicator, Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
-import { tokens } from "@protego/ui";
+import { useTranslation } from "react-i18next";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
+import { tokens, ui } from "@protego/ui";
+import { SERVER_CONFIGURED } from "../lib/supabase";
 import { AuthProvider, useAuth } from "../lib/auth-context";
 import { StripeKeyBootWarning } from "../lib/stripe-key-guard";
 import { setupNotificationNavigation } from "../lib/push";
@@ -41,10 +44,19 @@ export default function RootLayout() {
   // the app still opens, in the fallback font.
   const [fontsLoaded, fontError] = useFonts(appFonts);
 
+  // A build made without the server's address (lib/supabase.ts).
+  if (!SERVER_CONFIGURED) {
+    return (
+      <View style={styles.page}>
+        <DeviceFrame>{fontsLoaded || fontError ? <NotConfigured /> : <BootSpinner />}</DeviceFrame>
+      </View>
+    );
+  }
+
   return (
     <AuthProvider>
       <View style={styles.page}>
-        <View style={styles.frame}>
+        <DeviceFrame>
           {/* Only in the build of the public test link (lib/test-build.ts). */}
           {fontsLoaded || fontError ? <TestBuildBanner /> : null}
           {/* Web only: a tab left open says when a newer version exists. */}
@@ -55,9 +67,54 @@ export default function RootLayout() {
               to reach a payment step. __DEV__-only, see stripe-key-guard.tsx. */}
           <StripeKeyBootWarning />
           <NoticeHost />
-        </View>
+        </DeviceFrame>
       </View>
     </AuthProvider>
+  );
+}
+
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The frame every screen is drawn in.
+ *
+ * The installed app is drawn under the phone's status bar and under its
+ * gesture bar (Android does that by itself now). Most screens were
+ * written in a browser and start at the very top, where the clock is.
+ * So the room for the two bars is kept here, once, for every screen,
+ * and the screens that already kept it for themselves are told there is
+ * nothing left to keep, so none keeps it twice. In a browser nothing
+ * changes: the frame is the plain one it always was.
+ */
+function DeviceFrame({ children }: { children: ReactNode }) {
+  if (Platform.OS === "web") return <View style={styles.frame}>{children}</View>;
+  return <PhoneFrame>{children}</PhoneFrame>;
+}
+
+function PhoneFrame({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.frame,
+        { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      {/* The app is dark: the clock and the battery are drawn light. */}
+      <StatusBar barStyle="light-content" />
+      <SafeAreaInsetsContext.Provider value={NO_INSETS}>{children}</SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
+
+/** The one screen of a build that has no server to talk to. */
+function NotConfigured() {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.notConfigured} accessibilityRole="alert">
+      <Text style={styles.notConfiguredTitle}>{t("common.notConfiguredTitle")}</Text>
+      <Text style={styles.notConfiguredBody}>{t("common.notConfiguredBody")}</Text>
+    </View>
   );
 }
 
@@ -97,6 +154,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: tokens.color.semantic.surfaceApp,
+  },
+  notConfigured: {
+    flex: 1,
+    justifyContent: "center",
+    padding: tokens.spacing[6],
+    gap: tokens.spacing[3],
+    backgroundColor: tokens.color.semantic.surfaceApp,
+  },
+  notConfiguredTitle: {
+    ...ui(700),
+    fontSize: 20,
+    color: tokens.color.semantic.textPrimary,
+  },
+  notConfiguredBody: {
+    ...ui(500),
+    fontSize: 15,
+    lineHeight: 22,
+    color: tokens.color.semantic.textSecondary,
   },
 });
 

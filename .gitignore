@@ -30,3 +30,7 @@ npm-debug.log*
 pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
+
+# the native projects are generated at build time (expo prebuild), never kept
+apps/mobile/android/
+apps/mobile/ios/
