@@ -817,7 +817,20 @@
     "personRemoveFailed": "It was not removed. Try again.",
     "languageInfo": "App language: Romanian.",
     "paymentInfo": "Payment: by card, at each booking. The amount is held at booking and charged at the end.",
-    "gdprInfo": "My data (GDPR): a copy of your data and deleting the account are being built."
+    "gdprInfo": "My data (GDPR): the account is deleted from here, below. A copy of your data is given on request, by the dispatch office.",
+    "closeLink": "Delete account",
+    "closeTitle": "Delete your account?",
+    "closeErased": "Erased: your name, the phone number and e-mail you sign in with, the identity photos, the saved card, the people you booked for, saved addresses and your trusted circle.",
+    "closeKept": "Kept in our records, without your name and phone: the missions you had and their payments, for as long as the law requires.",
+    "closeFinal": "This cannot be undone. If you want PROTEGO again, you open a new account.",
+    "closeConfirm": "Delete the account for good",
+    "closeCancel": "Cancel",
+    "closeOpenMission": "You have a mission under way or being reviewed. The account can be deleted after it ends or after you cancel it.",
+    "closePendingPayment": "You have a payment that has not finished yet. The account can be deleted after it does.",
+    "closeOpenAlert": "You have an alert the dispatch office has not closed yet. The account can be deleted after it is closed.",
+    "closeNotClient": "This account is not deleted from the app. Talk to the dispatch office.",
+    "closeRetry": "We could not finish deleting the account. Check your internet connection and press again: it picks up where it stopped.",
+    "closeDone": "Your account has been deleted."
   },
   "subs": {
     "title": "Subscriptions",

@@ -1435,6 +1435,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          closed_at: string | null
           created_at: string
           full_name: string | null
           id: string
@@ -1444,6 +1445,7 @@ export type Database = {
           verification_level: number
         }
         Insert: {
+          closed_at?: string | null
           created_at?: string
           full_name?: string | null
           id: string
@@ -1453,6 +1455,7 @@ export type Database = {
           verification_level?: number
         }
         Update: {
+          closed_at?: string | null
           created_at?: string
           full_name?: string | null
           id?: string
@@ -2287,6 +2290,10 @@ export type Database = {
           p_urgent?: boolean
           p_weekend?: boolean
         }
+        Returns: Json
+      }
+      close_client_account: {
+        Args: { p_user_id: string }
         Returns: Json
       }
       compute_quote: {

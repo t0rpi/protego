@@ -229,3 +229,5 @@ export type { AgentAtTheWheel, DrivingLicenceState, WhoDrives } from "./agents/d
 export { offerDistanceKm } from "./agents/offer-distance";
 export { formatWorkPhone, normalizeWorkPhone, workPhoneCallUrl } from "./agents/work-phone";
 export { PERSON_NAME_MAX, PERSON_NAME_MIN, hasFirstAndFamilyName, normalizePersonName } from "./people/person-name";
+export { closeAccountProblem, closeAccountProblemKey } from "./account/close-account";
+export type { CloseAccountProblem } from "./account/close-account";

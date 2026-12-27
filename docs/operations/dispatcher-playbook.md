@@ -55,6 +55,17 @@ Un client rezervă prima dată doar după ce dispeceratul i-a verificat identita
 - **Risc ridicat.** La o cerere cu amenințare cunoscută clientul poate trimite cererea imediat ce a trimis fotografiile; dispecerul le verifică în timpul apelului, înainte de confirmare (serverul nu confirmă o misiune pentru un client neverificat).
 - **De stabilit cu avocatul (GDPR):** cât timp se păstrează fotografiile după hotărâre și temeiul prelucrării. Până atunci nu se șterge nimic automat.
 
+### 4b. Când un client își șterge contul (din 2026-12-27)
+
+Clientul își șterge contul singur, din aplicație: Profil → „Șterge contul”. Aplicația îi spune înainte ce se șterge și ce rămâne. Nu se poate șterge cât are o misiune în desfășurare sau în verificare, o plată neîncheiată sau o alertă pe care dispeceratul nu a închis-o; aplicația îi spune care dintre ele.
+
+- **Se șterg:** numele, telefonul și e-mailul cu care intra, fotografiile de identitate, cardul ținut minte, persoanele pentru care a rezervat (cele care au fost într-o misiune rămân fără nume și fără dată de naștere), adresele salvate, cercul de încredere, codurile de notificare.
+- **Rămân, fără nume:** misiunile lui și plățile lor, conversațiile, notele, rapoartele de incident, alertele și jurnalul. În consolă, o misiune veche a unui cont șters apare fără numele clientului.
+- **Nu se poate anula.** Același număr de telefon poate face mai târziu un cont nou, care trece din nou prin verificarea identității.
+- **Agenții și dispecerii** nu își șterg contul din aplicație; trece prin administrator.
+- **O copie a datelor** (dreptul de acces, GDPR) se dă la cerere, de către dispecerat, în cel mult o lună.
+- **De stabilit cu avocatul:** cât se păstrează misiunile, adresele și conversațiile unui cont șters.
+
 ## 5. Alerte Shield (nivel gratuit)
 
 - Utilizatorii Shield (fără misiune plătită activă) pot genera: SOS direct, expirare Walk With Me fără check-in, activare manuală a partajării locației către cercul de încredere.
