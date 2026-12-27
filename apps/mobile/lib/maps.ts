@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { Platform } from "react-native";
 import { configureMaps } from "@protego/ui";
 
 /**
@@ -10,11 +11,17 @@ import { configureMaps } from "@protego/ui";
  * and to a daily limit. It is NOT the server key that looks up
  * addresses and routes; that one stays in the edge functions.
  *
- * Without it (a build that does not set it, or the installed app) the
- * Map component draws the schematic map.
+ * Without it in a browser, and without EXPO_PUBLIC_MAP_FRAME_URL in the
+ * installed app, the Map component draws the schematic map.
  */
 export function installMaps(): void {
-  configureMaps({ browserKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY });
+  configureMaps({
+    browserKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY,
+    // The installed app: where the web app's map page is, so the real
+    // map can be shown in a frame (packages/ui MapFrameView). A browser
+    // draws the map itself and needs no frame.
+    frameUrl: Platform.OS === "web" ? null : process.env.EXPO_PUBLIC_MAP_FRAME_URL,
+  });
 }
 
 /** The words on the map's own buttons, in the user's language. */

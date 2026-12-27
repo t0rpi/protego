@@ -292,7 +292,9 @@ export default function BookingWizardScreen() {
   // "not known yet"; it turns false when the real map cannot be shown,
   // and the screen then works as it did before, from the address field.
   const [pickerAvailable, setPickerAvailable] = useState<boolean | null>(null);
-  const usePicker = Platform.OS === "web" && pickerAvailable !== false;
+  // A browser draws the map itself; the installed app shows it in a
+  // frame and says, like a browser without a map key, when it has none.
+  const usePicker = pickerAvailable !== false;
   const [pickerCenter, setPickerCenter] = useState<LatLng | null>(null);
   // The pin was moved since the last confirmed address.
   const [pickerMoved, setPickerMoved] = useState(false);
