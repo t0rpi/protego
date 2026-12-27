@@ -42,6 +42,7 @@ import { mapLabels } from "../../../../lib/maps";
 import { useAuth } from "../../../../lib/auth-context";
 import { captureMissionPayment } from "../../../../lib/payments";
 import { getCurrentDevicePosition, type DevicePositionResult } from "../../../../lib/gps-location";
+import { pocketTrackedMission, startMissionTracking, stopMissionTracking } from "../../../../lib/mission-tracking";
 import { useMissionRoute } from "../../../../lib/use-mission-route";
 import { bookingStyles as s } from "../../../../lib/booking-styles";
 import {
@@ -425,6 +426,11 @@ export default function MissionScreen() {
   // would make it jump between two places. A mark for every agent comes
   // with the second part of the team work.
   const tracking = Boolean(brief && leads && ["enroute", "arrived", "active"].includes(brief.mission_status));
+  // True while the phone itself follows the mission (Android, see
+  // lib/mission-tracking.ts): the position then goes out from there,
+  // also with the phone locked, and this screen only reads it for its
+  // own map so the same point is not sent twice.
+  const pocketTracking = useRef(false);
   useEffect(() => {
     if (!missionId || !tracking) return;
     let cancelled = false;
@@ -434,6 +440,17 @@ export default function MissionScreen() {
       setLocationState(position.status);
       if (position.status !== "ok") return;
       setOwnPosition({ lat: position.lat, lng: position.lng });
+      // The location is allowed and the app is in front: the moment the
+      // phone lets a mission be followed from the pocket.
+      if (!pocketTracking.current) {
+        const started = await startMissionTracking(missionId as string, {
+          title: t("agentApp.pocketTitle"),
+          body: t("agentApp.pocketBody"),
+        });
+        if (cancelled) return;
+        pocketTracking.current = started === "started";
+      }
+      if (pocketTracking.current) return;
       await supabase.rpc("record_mission_location", {
         p_mission_id: missionId as string,
         p_lat: position.lat,
@@ -446,7 +463,20 @@ export default function MissionScreen() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [missionId, tracking]);
+  }, [missionId, tracking, t]);
+
+  // The mission is known and is no longer followed (it ended, it was
+  // cancelled, or this agent is not the one whose position is shown):
+  // the phone stops sending. Leaving this screen does not stop it; the
+  // mission goes on with the phone in a pocket.
+  const followedNoMore = Boolean(brief) && !tracking;
+  useEffect(() => {
+    if (!followedNoMore) return;
+    pocketTracking.current = false;
+    // Only this mission's: looking at an older mission must not stop
+    // the one that is under way.
+    if (pocketTrackedMission() === missionId) void stopMissionTracking();
+  }, [followedNoMore, missionId]);
 
   async function sendMessage() {
     if (!missionId || !session || !messageBody.trim()) return;

@@ -50,7 +50,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "PROTEGO folosește locația ta pentru adresa de preluare, pentru Shield și, dacă ești agent, pentru poziția ta în timpul unei misiuni."
+          "locationWhenInUsePermission": "PROTEGO folosește locația ta pentru adresa de preluare, pentru Shield și, dacă ești agent, pentru poziția ta în timpul unei misiuni.",
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-font",

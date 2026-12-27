@@ -1,4 +1,7 @@
 import "../lib/i18n";
+// Defines the task that follows a mission from the agent's pocket; the
+// phone wants it defined when the app's code is first loaded.
+import "../lib/mission-tracking";
 import { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
