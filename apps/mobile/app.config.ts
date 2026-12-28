@@ -16,6 +16,14 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  *  - anything else: app.json as it is, one app for both, as on a
  *    developer's machine.
  *
+ * Notifications on Android need the Firebase project's
+ * google-services.json in the build. The file is not in the
+ * repository: it is given to Expo's build service as a file setting,
+ * GOOGLE_SERVICES_JSON, and the build service hands this file its
+ * path. One file holds both apps. A build made without it works, but
+ * its phone never gets a notification (scripts/check-build-env.mts
+ * says so, and refuses a build that ships without it).
+ *
  * scripts/check-app-variants.mts checks the three of them.
  */
 export type AppVariant = "client" | "agent" | "both";
@@ -40,7 +48,22 @@ function withPluginSettings(
   });
 }
 
-export function configFor(base: ExpoConfig, variant: AppVariant): ExpoConfig {
+/** The build with the Firebase file in it, when the build service gave one. */
+function withFirebaseFile(config: ExpoConfig, firebaseFile: string | undefined): ExpoConfig {
+  const path = (firebaseFile ?? "").trim();
+  if (!path) return config;
+  return { ...config, android: { ...config.android, googleServicesFile: path } };
+}
+
+export function configFor(
+  base: ExpoConfig,
+  variant: AppVariant,
+  firebaseFile?: string
+): ExpoConfig {
+  return withFirebaseFile(variantOf(base, variant), firebaseFile);
+}
+
+function variantOf(base: ExpoConfig, variant: AppVariant): ExpoConfig {
   const plugins = base.plugins ?? [];
 
   if (variant === "client") {
@@ -85,4 +108,8 @@ export function configFor(base: ExpoConfig, variant: AppVariant): ExpoConfig {
 }
 
 export default ({ config }: ConfigContext): ExpoConfig =>
-  configFor(config as ExpoConfig, appVariant(process.env.EXPO_PUBLIC_APP_AUDIENCE));
+  configFor(
+    config as ExpoConfig,
+    appVariant(process.env.EXPO_PUBLIC_APP_AUDIENCE),
+    process.env.GOOGLE_SERVICES_JSON
+  );
