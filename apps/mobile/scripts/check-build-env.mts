@@ -14,6 +14,11 @@
  *  - every other build carries no live payment key, so a test build can
  *    never take real money;
  *  - a build that says which app it is says "client" or "agent";
+ *  - a build that ships has the addresses of the terms and of the
+ *    privacy policy (EXPO_PUBLIC_TERMS_URL, EXPO_PUBLIC_PRIVACY_URL):
+ *    Google Play asks for the policy to be linked inside the app, and
+ *    a sign-up screen cannot ask a person to accept what they cannot
+ *    read;
  *  - a build that ships has the Firebase file (GOOGLE_SERVICES_JSON,
  *    a file setting): without it the phone never gets a notification,
  *    and an agent who is never told about an offer cannot work. A test
@@ -43,6 +48,9 @@ const TEST_SWITCHES = [
 
 /** The Firebase project's google-services.json, given to the build service as a file setting. */
 const FIREBASE_FILE = "GOOGLE_SERVICES_JSON";
+
+/** Where the terms and the privacy policy can be read: public https pages. */
+const DOCUMENTS = ["EXPO_PUBLIC_TERMS_URL", "EXPO_PUBLIC_PRIVACY_URL"] as const;
 
 /** Which of the two apps a build is: "PROTEGO" for clients, "PROTEGO Agent" for agents. */
 const APP_AUDIENCE = "EXPO_PUBLIC_APP_AUDIENCE";
@@ -76,7 +84,20 @@ export function buildEnvProblems(env: Env, profile: string | undefined): string[
     problems.push(`${APP_AUDIENCE} must be "client" or "agent".`);
   }
 
+  for (const name of DOCUMENTS) {
+    const address = value(name);
+    if (address && !address.startsWith("https://"))
+      problems.push(`${name} must start with https://.`);
+  }
+
   if (isShippingProfile(profile)) {
+    for (const name of DOCUMENTS) {
+      if (!value(name)) {
+        problems.push(
+          `${name} is not set: a build that ships links to the terms and to the privacy policy.`
+        );
+      }
+    }
     if (!audience) {
       problems.push(
         `${APP_AUDIENCE} is not set: a build that ships is either the clients' app or the agents' app.`
@@ -124,7 +145,11 @@ function selfTest(): void {
   const live = { ...good, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_x" };
   const client = { EXPO_PUBLIC_APP_AUDIENCE: "client" };
   const firebase = { GOOGLE_SERVICES_JSON: "/build/secrets/google-services.json" };
-  const shipClient = { ...live, ...client, ...firebase };
+  const docs = {
+    EXPO_PUBLIC_TERMS_URL: "https://example.invalid/termeni",
+    EXPO_PUBLIC_PRIVACY_URL: "https://example.invalid/confidentialitate",
+  };
+  const shipClient = { ...live, ...client, ...firebase, ...docs };
   const cases: [string, Env, string | undefined, number][] = [
     [
       "a test build with everything set passes",
@@ -152,7 +177,7 @@ function selfTest(): void {
     ["the shipping build with the live key passes", shipClient, "production", 0],
     [
       "the shipping build with a test payment key is refused",
-      { ...good, ...client, ...firebase },
+      { ...good, ...client, ...firebase, ...docs },
       "production",
       1,
     ],
@@ -182,35 +207,71 @@ function selfTest(): void {
     ],
     [
       "the agents' shipping build passes too",
-      { ...live, ...firebase, EXPO_PUBLIC_APP_AUDIENCE: "agent" },
+      { ...live, ...firebase, ...docs, EXPO_PUBLIC_APP_AUDIENCE: "agent" },
       "production-agent",
       0,
     ],
     [
       "and is held to the same rules as the clients' one",
-      { ...good, ...firebase, EXPO_PUBLIC_APP_AUDIENCE: "agent", EXPO_PUBLIC_TEST_BUILD: "1" },
+      {
+        ...good,
+        ...firebase,
+        ...docs,
+        EXPO_PUBLIC_APP_AUDIENCE: "agent",
+        EXPO_PUBLIC_TEST_BUILD: "1",
+      },
       "production-agent",
       2,
     ],
     [
       "a shipping build that does not say which app it is, is refused",
-      { ...live, ...firebase },
+      { ...live, ...firebase, ...docs },
       "production",
       1,
     ],
     [
       "a shipping build without the Firebase file is refused",
-      { ...live, ...client },
+      { ...live, ...client, ...docs },
       "production",
       1,
     ],
     [
       "so is the agents', and a blank path counts as missing",
-      { ...live, EXPO_PUBLIC_APP_AUDIENCE: "agent", GOOGLE_SERVICES_JSON: "  " },
+      { ...live, ...docs, EXPO_PUBLIC_APP_AUDIENCE: "agent", GOOGLE_SERVICES_JSON: "  " },
       "production-agent",
       1,
     ],
     ["a test build without the Firebase file is made", good, "preview", 0],
+    [
+      "a shipping build without the terms and the privacy policy is refused, once for each",
+      { ...live, ...client, ...firebase },
+      "production",
+      2,
+    ],
+    [
+      "so is the agents', with only one of the two",
+      {
+        ...live,
+        ...firebase,
+        EXPO_PUBLIC_APP_AUDIENCE: "agent",
+        EXPO_PUBLIC_TERMS_URL: docs.EXPO_PUBLIC_TERMS_URL,
+      },
+      "production-agent",
+      1,
+    ],
+    [
+      "a document address that is not https is refused, in a shipping build",
+      { ...shipClient, EXPO_PUBLIC_PRIVACY_URL: "http://example.invalid/p" },
+      "production",
+      1,
+    ],
+    [
+      "and in a test build",
+      { ...good, EXPO_PUBLIC_TERMS_URL: "www.example.invalid/t" },
+      "preview",
+      1,
+    ],
+    ["a test build may have no documents yet", good, "preview-agent", 0],
     [
       "a test build may say nothing: one door for both",
       { ...good, EXPO_PUBLIC_TEST_BUILD: "1" },

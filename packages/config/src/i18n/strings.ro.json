@@ -19,10 +19,13 @@
     "notConfiguredBody": "Versiunea aceasta a fost făcută fără adresa serverului PROTEGO, așa că nu are cu cine vorbi. Nu e nimic de făcut pe telefon: spune-i echipei PROTEGO, ca să primești o versiune bună."
   },
   "legal": {
-    "licensed": "Operat de o firmă de pază licențiată · Lege 333/2003",
     "not112": "PROTEGO nu înlocuiește 112. Dacă ești în pericol imediat, sună mai întâi la 112.",
     "not112Short": "PROTEGO nu înlocuiește 112.",
-    "gdpr": "Datele sunt criptate și folosite doar pentru verificare (GDPR). Poți cere ștergerea lor oricând din Profil."
+    "docsTitle": "Documente",
+    "terms": "Termeni și condiții",
+    "privacy": "Politica de confidențialitate",
+    "accountDeletion": "Cum se șterge contul",
+    "acceptBycontinuing": "Continuând, accepți Termenii și Politica de confidențialitate. Le poți citi aici:"
   },
   "splash": {
     "lexicon": "protegō — lat. „a proteja, a acoperi, a apăra”",
@@ -43,10 +46,10 @@
     "phone": "Telefon",
     "email": "Email (facturi & rapoarte)",
     "sendCode": "Trimite codul",
-    "terms": "Primești un cod SMS de 6 cifre. Continuând, accepți Termenii și Politica de confidențialitate.",
     "otpTitle": "Confirmă numărul",
     "otpSentTo": "Codul trimis la {{phone}}",
-    "otpResend": "Retrimite codul în {{time}}"
+    "otpResend": "Retrimite codul în {{time}}",
+    "smsNote": "Primești un cod SMS de 6 cifre."
   },
   "idv": {
     "title": "Verificarea identității",
@@ -1045,7 +1048,7 @@
     "reserveOver": "Timpul plătit de client s-a terminat, cu tot cu rezervă. Întreabă-l acum: prelungește din aplicație sau încheiați misiunea. Dispeceratul vede depășirea și te poate suna. Dacă clientul nu e în siguranță, rămâi cu el și sună dispeceratul.",
     "offerCityDistance": "{{city}} · aprox. {{km}} km în linie dreaptă",
     "locationForOffersTitle": "Aplicația nu are locația ta",
-    "locationForOffersBody": "Fără ea, ofertele îți arată doar orașul, nu și cât de departe e locul de întâlnire. Poziția rămâne pe telefon cât nu ești într-o misiune.",
+    "locationForOffersBody": "Fără ea, ofertele îți arată doar orașul, nu și cât de departe e locul de întâlnire. Cât nu ești într-o misiune, poziția rămâne pe telefon. În timpul unei misiuni, poziția ta e trimisă dispeceratului și clientului, până la sfârșitul misiunii; în aplicația instalată, și cu ecranul stins.",
     "locationForOffersAllow": "Permite locația",
     "locationForOffersSettingsHint": "Dacă nu apare nicio întrebare, permite locația pentru PROTEGO din setările telefonului sau ale browserului.",
     "pocketTitle": "PROTEGO · misiune în desfășurare",

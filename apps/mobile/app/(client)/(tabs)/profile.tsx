@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardSkeleton, Chip, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
 import { CloseAccount } from "../../../lib/close-account";
+import { LegalDocuments } from "../../../lib/legal-links";
 import { currentAudience } from "../../../lib/entrance";
 import { bookingStyles as s } from "../../../lib/booking-styles";
 import { PERSON_RELATION_KEY } from "../../../lib/enum-labels";
@@ -344,6 +345,8 @@ export default function ProfileScreen() {
           </Text>
           <Text style={styles.subsDesc}>{t("subs.drumSigurDesc")}</Text>
         </Card>
+
+        <LegalDocuments />
 
         {/* The way in for a person who wants to work as an agent, where
             one app serves both. With two apps (and at the two web

@@ -19,10 +19,13 @@
     "notConfiguredBody": "This version was made without the address of the PROTEGO server, so it has no one to talk to. There is nothing to do on the phone: tell the PROTEGO team, to get a working version."
   },
   "legal": {
-    "licensed": "Operated by a licensed security company · Law 333/2003",
     "not112": "PROTEGO does not replace 112. If you are in immediate danger, call 112 first.",
     "not112Short": "PROTEGO does not replace 112.",
-    "gdpr": "Your data is encrypted and used for verification only (GDPR). You can request deletion anytime from Profile."
+    "docsTitle": "Documents",
+    "terms": "Terms and conditions",
+    "privacy": "Privacy policy",
+    "accountDeletion": "How an account is deleted",
+    "acceptBycontinuing": "By continuing, you accept the Terms and the Privacy Policy. You can read them here:"
   },
   "splash": {
     "lexicon": "protegō — Latin: “to protect, to cover, to defend”",
@@ -43,10 +46,10 @@
     "phone": "Phone",
     "email": "Email (invoices & reports)",
     "sendCode": "Send code",
-    "terms": "You'll receive a 6-digit SMS code. By continuing you accept the Terms and the Privacy Policy.",
     "otpTitle": "Confirm your number",
     "otpSentTo": "Code sent to {{phone}}",
-    "otpResend": "Resend code in {{time}}"
+    "otpResend": "Resend code in {{time}}",
+    "smsNote": "You will get a 6-digit SMS code."
   },
   "idv": {
     "title": "Identity verification",
@@ -1045,7 +1048,7 @@
     "reserveOver": "The time the client paid for has run out, the reserve included. Ask them now: they extend in the app or you end the mission. Dispatch sees the overrun and may call you. If the client is not safe, stay with them and call dispatch.",
     "offerCityDistance": "{{city}} · about {{km}} km in a straight line",
     "locationForOffersTitle": "The app does not have your location",
-    "locationForOffersBody": "Without it, offers show only the city, not how far the meeting place is. Your position stays on the phone while you are not on a mission.",
+    "locationForOffersBody": "Without it, offers show you only the city, not how far the meeting place is. While you are not on a mission, your position stays on the phone. During a mission your position is sent to the dispatch office and to the client, until the mission ends; in the installed app, with the screen off as well.",
     "locationForOffersAllow": "Allow location",
     "locationForOffersSettingsHint": "If no question appears, allow location for PROTEGO in the settings of the phone or of the browser.",
     "pocketTitle": "PROTEGO · mission under way",

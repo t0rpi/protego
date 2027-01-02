@@ -4,6 +4,7 @@ import { Link, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
 import { authStyles } from "../../lib/auth-styles";
+import { SignUpLegalNote } from "../../lib/legal-links";
 
 /**
  * Registration — phone OTP + email (MASTERPROMPT §5A: "Cont: telefon OTP +
@@ -65,7 +66,7 @@ export default function RegisterScreen() {
           style={authStyles.input}
           value={email}
           onChangeText={setEmail}
-          placeholder="you@example.com"
+          placeholder="nume@exemplu.ro"
           placeholderTextColor="#6B7178"
           keyboardType="email-address"
           autoCapitalize="none"
@@ -74,7 +75,8 @@ export default function RegisterScreen() {
         />
       </View>
 
-      <Text style={authStyles.note}>{t("auth.terms")}</Text>
+      {/* What continuing means, with the documents at hand; without them, only what happens next. */}
+      <SignUpLegalNote next={t("auth.smsNote")} />
 
       {error ? <Text style={authStyles.error}>{error}</Text> : null}
 

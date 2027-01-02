@@ -245,3 +245,5 @@ export { agentApplicationProblemKey, agentApplicationState, agentApprovalMissing
 export type { AgentApplicationState, OwnAgentRow } from "./agents/application";
 export { notificationOpenMoment, notificationTarget } from "./notifications/open-target";
 export type { NotificationOpenMoment } from "./notifications/open-target";
+export { ACCOUNT_DELETION_URL, canAskToAcceptDocuments, legalLinks } from "./legal/links";
+export type { LegalLinks } from "./legal/links";
