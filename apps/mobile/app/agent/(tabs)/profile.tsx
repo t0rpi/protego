@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, Card, CardSkeleton, tokens } from "@protego/ui";
 import { supabase } from "../../../lib/supabase";
+import { LegalDocuments } from "../../../lib/legal-links";
 import { useAuth } from "../../../lib/auth-context";
 import { fetchOwnCertificate, type OwnCertificate } from "../../../lib/agent-certificate";
 
@@ -110,6 +111,8 @@ export default function AgentProfileScreen() {
             )}
           </Card>
         ) : null}
+
+        <LegalDocuments />
 
         <Button label={t("common.signOut")} variant="ghost" onPress={() => supabase.auth.signOut()} />
       </ScrollView>

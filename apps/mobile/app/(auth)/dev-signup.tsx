@@ -20,6 +20,7 @@ import { supabase } from "../../lib/supabase";
 import { authStyles } from "../../lib/auth-styles";
 import { BrandLockup } from "../../lib/brand-lockup";
 import { currentAudience } from "../../lib/entrance";
+import { SignUpLegalNote } from "../../lib/legal-links";
 
 /**
  * "Cont nou" with an e-mail and a password (lib/test-build.ts,
@@ -150,6 +151,8 @@ export default function DevSignupScreen() {
               </View>
               <Text style={authStyles.intro}>{t("testSignup.passwordHint")}</Text>
             </View>
+
+            <SignUpLegalNote next="" />
 
             {problem ? (
               <Text style={authStyles.error} accessibilityRole="alert">
